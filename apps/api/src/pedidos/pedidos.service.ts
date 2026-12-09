@@ -25,10 +25,12 @@ import { idValido } from '../comum/validar.js';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
 import { EntregadoresService } from '../entregadores/entregadores.service.js';
+import { FuncionariosService } from '../funcionarios/funcionarios.service.js';
 import { NotificacoesService } from '../notificacoes/notificacoes.service.js';
 import {
   contasMesa,
   entregadores,
+  funcionarios,
   historicoStatusPedido,
   itensPedido,
   mesas,
@@ -51,6 +53,7 @@ export class PedidosService {
     private readonly gateway: GatewayPagamento,
     private readonly entregadoresService: EntregadoresService,
     private readonly notificacoes: NotificacoesService,
+    private readonly funcionariosService: FuncionariosService,
   ) {}
 
   // ---------- Criação ----------
@@ -124,6 +127,8 @@ export class PedidosService {
     if (!loja.aberto) throw new ConflictException('O restaurante não está recebendo pedidos agora.');
 
     const { linhas, subtotalCentavos } = precificar(dados.itens, await this.itensDoCardapio(loja.id));
+    const garcom = await this.garcomDaMesa(loja.id, mesa.garcomId);
+    const comissao = loja.comissaoGarcons ? (garcom?.comissaoPontosBase ?? null) : null;
 
     const pedido = await this.db.transaction(async (tx) => {
       let [conta] = await tx
@@ -141,6 +146,8 @@ export class PedidosService {
           status: statusInicial('mesa'),
           contaMesaId: conta.id,
           nomeCliente: dados.nome ?? null,
+          garcomId: garcom?.id ?? null,
+          comissaoPontosBase: comissao,
           subtotalCentavos,
           totalCentavos: subtotalCentavos,
           observacao: dados.observacao ?? null,
@@ -392,8 +399,17 @@ export class PedidosService {
             .from(entregadores)
             .where(inArray(entregadores.id, idsEntregadores))
         : [];
+    const idsGarcons = [...new Set(lista.map((p) => p.garcomId).filter((id): id is string => !!id))];
+    const garcons =
+      idsGarcons.length > 0
+        ? await this.db
+            .select({ id: funcionarios.id, nome: funcionarios.nome })
+            .from(funcionarios)
+            .where(inArray(funcionarios.id, idsGarcons))
+        : [];
     return lista.map((p) => ({
       ...this.publicar(p, opcoes),
+      garcom: garcons.find((g) => g.id === p.garcomId) ?? null,
       entregador: publicarEntregador(doPedido.find((e) => e.id === p.entregadorId), p.status),
       itens: itens
         .filter((i) => i.pedidoId === p.id)
@@ -409,7 +425,8 @@ export class PedidosService {
 
   /** O código de entrega só vai para o cliente; o restaurante e o entregador não o veem. */
   private publicar(p: Pedido, { comCodigoEntrega = false } = {}) {
-    const { codigoEntrega, pagamentoGatewayId: _gateway, ...resto } = p;
+    // A comissão do garçom é assunto do restaurante: não vai para o cliente.
+    const { codigoEntrega, pagamentoGatewayId: _gateway, comissaoPontosBase: _comissao, ...resto } = p;
     return { ...resto, numero: p.id.slice(0, 4).toUpperCase(), ...(comCodigoEntrega ? { codigoEntrega } : {}) };
   }
 
@@ -504,6 +521,7 @@ export class PedidosService {
     return Promise.all(
       lista.map(async (m) => ({
         ...(await this.linkDaMesa(m.id, m.numero, m.codigoQr)),
+        garcomId: m.garcomId,
         conta: await this.contaAberta(m.id),
       })),
     );
@@ -528,6 +546,41 @@ export class PedidosService {
     const link = `${this.config.appUrl}/mesa/${codigoQr}`;
     const qrCodePng = await QRCode.toDataURL(link, { width: 512, margin: 2 });
     return { id, numero, link, qrCodePng };
+  }
+
+  /** Garçom padrão da mesa (null tira). Vale para os próximos pedidos dela. */
+  async definirGarcomDaMesa(restauranteId: string, mesaId: string, garcomId: string | null) {
+    const mesa = await this.mesaDoRestaurante(restauranteId, mesaId);
+    if (garcomId) await this.funcionariosService.garcom(restauranteId, garcomId);
+    await this.db.update(mesas).set({ garcomId }).where(eq(mesas.id, mesa.id));
+    return { id: mesa.id, numero: mesa.numero, garcomId };
+  }
+
+  /** Troca o garçom de um pedido de mesa (ex.: outro garçom atendeu). A comissão passa a ser a dele. */
+  async definirGarcomDoPedido(restauranteId: string, pedidoId: string, garcomId: string | null) {
+    const pedido = await this.buscar(pedidoId);
+    if (pedido.restauranteId !== restauranteId) throw new NotFoundException('Pedido não encontrado.');
+    if (pedido.modo !== 'mesa') throw new BadRequestException('Só pedidos de mesa têm garçom.');
+    const garcom = garcomId ? await this.funcionariosService.garcom(restauranteId, garcomId) : null;
+    const [loja] = await this.db
+      .select({ comissaoGarcons: restaurantes.comissaoGarcons })
+      .from(restaurantes)
+      .where(eq(restaurantes.id, restauranteId));
+    await this.db
+      .update(pedidos)
+      .set({
+        garcomId: garcom?.id ?? null,
+        comissaoPontosBase: loja?.comissaoGarcons ? (garcom?.comissaoPontosBase ?? null) : null,
+      })
+      .where(eq(pedidos.id, pedido.id));
+    const [atualizado] = await this.comItens([await this.buscar(pedido.id)]);
+    return atualizado;
+  }
+
+  /** Garçom da mesa, se ainda estiver na equipe como garçom. */
+  private async garcomDaMesa(restauranteId: string, garcomId: string | null) {
+    if (!garcomId) return null;
+    return this.funcionariosService.garcom(restauranteId, garcomId).catch(() => null);
   }
 
   async desativarMesa(restauranteId: string, mesaId: string) {

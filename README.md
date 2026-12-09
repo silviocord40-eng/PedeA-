@@ -34,7 +34,10 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | Rota | Quem usa | O que faz |
 | --- | --- | --- |
 | `POST /auth/codigo` | Todos | Envia um código de 6 dígitos por SMS para o celular |
-| `POST /auth/entrar` | Todos | Confere o código e devolve o token; no primeiro acesso, pede o nome |
+| `POST /auth/cadastrar` | Todos | Cadastre-se: nome, celular, senha e o código recebido por SMS |
+| `POST /auth/login` | Todos | Entra com celular e senha (trava 15 min após 5 erros) |
+| `POST /auth/redefinir-senha` | Todos | Esqueci minha senha: código por SMS e nova senha |
+| `POST /auth/entrar` | Todos | Entrar só com o código (contas antigas); no primeiro acesso, pede o nome |
 | `GET /auth/eu` | Logado | Dados do usuário |
 | `POST /restaurantes` | Logado | Cadastra o restaurante (fica pendente) |
 | `GET /restaurantes/meu` | Dono | Restaurante e situação da assinatura |
@@ -64,6 +67,9 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `POST /imagens` | Logado | Envia uma foto (JPG, PNG ou WebP até 1 MB, em base64); devolve `/imagens/<id>` |
 | `GET /imagens/:id` | Público | Mostra a foto (logomarca, foto da loja, produto, entregador) |
 | `GET/POST/DELETE /restaurantes/meu/mesas` | Dono | Mesas com link do QR Code e conta aberta |
+| `GET/POST/PATCH/DELETE /restaurantes/meu/funcionarios` | Dono | Equipe com cargo, foto e comissão do garçom (em %) |
+| `PATCH /restaurantes/meu/mesas/:id` | Dono | Garçom padrão da mesa (`garcomId`) |
+| `POST /restaurantes/meu/pedidos/:id/garcom` | Dono | Troca o garçom de um pedido de mesa |
 | `POST /restaurantes/meu/mesas/:id/fechar-conta` | Dono | Fecha a conta depois do pagamento no caixa ou na maquininha |
 | `GET /mesas/:codigo` | Público | Página do QR Code: restaurante, mesa e conta |
 | `POST /mesas/:codigo/pedidos` | Público | Pedido feito na mesa, sem login |

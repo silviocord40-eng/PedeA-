@@ -103,6 +103,7 @@ export class RestaurantesService {
       taxaEntregaCentavos?: number;
       logoUrl?: string | null;
       fotoUrl?: string | null;
+      comissaoGarcons?: boolean;
     },
   ) {
     const atual = await this.doDono(donoId);

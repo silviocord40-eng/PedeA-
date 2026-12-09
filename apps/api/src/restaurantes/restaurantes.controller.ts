@@ -37,6 +37,7 @@ export class RestaurantesController {
       taxaEntregaCentavos: inteiroOpcional(corpo, 'taxaEntregaCentavos', 'A taxa de entrega'),
       logoUrl: fotoAnulavel(corpo, 'logoUrl'),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
+      comissaoGarcons: booleanoOpcional(corpo, 'comissaoGarcons'),
     };
     return this.restaurantes.ajustar(
       usuario.id,

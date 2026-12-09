@@ -1,7 +1,7 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.js';
-import { historicoStatusPedido, itensPedido, pedidos } from '../db/schema.js';
+import { funcionarios, historicoStatusPedido, itensPedido, pedidos, restaurantes } from '../db/schema.js';
 
 /** Pedidos que contam como venda: pagos (delivery) ou recebidos (mesa), e não cancelados/recusados. */
 const VENDAS = ['pago', 'recebido', 'aceito', 'em_preparo', 'pronto', 'em_rota', 'entregue', 'servido'] as const;
@@ -63,10 +63,15 @@ export class MetricasService {
       lt(pedidos.criadoEm, fim),
     ];
     if (modo !== 'todos') condicoes.push(eq(pedidos.modo, modo));
-    const todos = await this.db.select().from(pedidos).where(and(...condicoes));
+    const todos = await this.db
+      .select()
+      .from(pedidos)
+      .where(and(...condicoes));
 
     const vendas = todos.filter((p) => (VENDAS as readonly string[]).includes(p.status));
-    const cancelados = await this.contarCancelados(todos.filter((p) => p.status === 'cancelado' || p.status === 'recusado'));
+    const cancelados = await this.contarCancelados(
+      todos.filter((p) => p.status === 'cancelado' || p.status === 'recusado'),
+    );
 
     const linhas = vendas.length
       ? await this.db
@@ -112,13 +117,27 @@ export class MetricasService {
     // ---- Por produto ----
     const porProduto = new Map<
       string,
-      { itemId: string | null; nome: string; quantidade: number; pedidos: Set<string>; faturamentoCentavos: number; custoCentavos: number; semCusto: number }
+      {
+        itemId: string | null;
+        nome: string;
+        quantidade: number;
+        pedidos: Set<string>;
+        faturamentoCentavos: number;
+        custoCentavos: number;
+        semCusto: number;
+      }
     >();
     for (const l of linhas) {
       const chave = l.itemId ?? `nome:${l.nome}`;
-      const atual =
-        porProduto.get(chave) ??
-        { itemId: l.itemId, nome: l.nome, quantidade: 0, pedidos: new Set<string>(), faturamentoCentavos: 0, custoCentavos: 0, semCusto: 0 };
+      const atual = porProduto.get(chave) ?? {
+        itemId: l.itemId,
+        nome: l.nome,
+        quantidade: 0,
+        pedidos: new Set<string>(),
+        faturamentoCentavos: 0,
+        custoCentavos: 0,
+        semCusto: 0,
+      };
       atual.nome = l.nome;
       atual.quantidade += l.quantidade;
       atual.pedidos.add(l.pedidoId);
@@ -147,7 +166,9 @@ export class MetricasService {
       })
       .sort((a, b) => b.faturamentoCentavos - a.faturamentoCentavos);
 
-    const maisPedido = [...produtos].sort((a, b) => b.quantidade - a.quantidade || b.faturamentoCentavos - a.faturamentoCentavos)[0] ?? null;
+    const maisPedido =
+      [...produtos].sort((a, b) => b.quantidade - a.quantidade || b.faturamentoCentavos - a.faturamentoCentavos)[0] ??
+      null;
     const maisRentavel =
       produtos.filter((p) => p.lucroCentavos !== null).sort((a, b) => b.lucroCentavos! - a.lucroCentavos!)[0] ?? null;
 
@@ -162,6 +183,34 @@ export class MetricasService {
       }
       return r;
     };
+
+    // ---- Comissão dos garçons (pedidos de mesa) ----
+    const daMesa = vendas.filter((p) => p.modo === 'mesa');
+    const idsGarcons = [...new Set(daMesa.map((p) => p.garcomId).filter((id): id is string => !!id))];
+    const nomes = idsGarcons.length
+      ? await this.db
+          .select({ id: funcionarios.id, nome: funcionarios.nome })
+          .from(funcionarios)
+          .where(inArray(funcionarios.id, idsGarcons))
+      : [];
+    const garcons = idsGarcons
+      .map((id) => {
+        const dele = daMesa.filter((p) => p.garcomId === id);
+        return {
+          garcomId: id,
+          nome: nomes.find((n) => n.id === id)?.nome ?? 'Garçom',
+          pedidos: dele.length,
+          vendasCentavos: soma(dele, (p) => p.subtotalCentavos),
+          // A comissão de cada pedido usa a porcentagem do garçom quando ele foi atribuído.
+          comissaoCentavos: soma(dele, (p) => Math.round((p.subtotalCentavos * (p.comissaoPontosBase ?? 0)) / 10000)),
+        };
+      })
+      .sort((a, b) => b.comissaoCentavos - a.comissaoCentavos || b.vendasCentavos - a.vendasCentavos);
+    const semGarcom = daMesa.filter((p) => !p.garcomId);
+    const [loja] = await this.db
+      .select({ comissaoGarcons: restaurantes.comissaoGarcons })
+      .from(restaurantes)
+      .where(eq(restaurantes.id, restauranteId));
 
     return {
       periodo: { de, ate, modo },
@@ -189,7 +238,15 @@ export class MetricasService {
       produtos,
       porModo: grupo((p) => p.modo),
       // Na mesa, o pagamento é no caixa ou na maquininha: fica como "no local".
-      porPagamento: grupo((p) => (p.modo === 'mesa' ? 'no_local' : p.formaPagamento ?? null)),
+      porPagamento: grupo((p) => (p.modo === 'mesa' ? 'no_local' : (p.formaPagamento ?? null))),
+      // Só para quem trabalha com comissão dos garçons.
+      comissoes: loja?.comissaoGarcons
+        ? {
+            garcons,
+            totalCentavos: soma(garcons, (g) => g.comissaoCentavos),
+            semGarcom: { pedidos: semGarcom.length, vendasCentavos: soma(semGarcom, (p) => p.subtotalCentavos) },
+          }
+        : null,
     };
   }
 

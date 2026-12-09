@@ -37,7 +37,7 @@ export default function Inicio() {
     <Tela>
       <ThemedText type="subtitle">{usuario ? `Olá, ${usuario.nome.split(' ')[0]}!` : 'PedeAí'}</ThemedText>
       <ThemedText themeColor="textSecondary">Delivery e pedidos na mesa dos restaurantes de Vila Velha.</ThemedText>
-      {!usuario ? <Botao titulo="Entrar com meu celular" onPress={() => router.push('/entrar')} /> : null}
+      {!usuario ? <Botao titulo="Entrar ou cadastre-se" onPress={() => router.push('/entrar')} /> : null}
 
       <ThemedText type="smallBold">Restaurantes</ThemedText>
       <Erro mensagem={erro} />
