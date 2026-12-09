@@ -3,6 +3,7 @@ import {
   codigoEntregaConfere,
   exigeEstorno,
   gerarCodigoEntrega,
+  pagaNaEntrega,
   podeTransicionar,
   proximosStatus,
   statusFinal,
@@ -96,5 +97,27 @@ describe('retirada na loja', () => {
     expect(podeTransicionar('retirada', s, 'em_rota', 'restaurante')).toBe(false);
     expect(transicionar('retirada', s, 'entregue', 'restaurante')).toBe('entregue');
     expect(exigeEstorno('retirada', 'pago', 'recusado')).toBe(true);
+  });
+});
+
+describe('pagamento na entrega (dinheiro e débito)', () => {
+  it('o pedido nasce recebido, sem esperar pagamento', () => {
+    expect(statusInicial('delivery', 'dinheiro')).toBe('recebido');
+    expect(statusInicial('retirada', 'debito')).toBe('recebido');
+    expect(statusInicial('delivery', 'pix')).toBe('aguardando_pagamento');
+    expect(statusInicial('delivery', 'cartao')).toBe('aguardando_pagamento');
+  });
+
+  it('o restaurante aceita ou recusa, e o cliente pode cancelar antes de aceito', () => {
+    expect(proximosStatus('delivery', 'recebido', 'restaurante')).toEqual(['aceito', 'recusado', 'cancelado']);
+    expect(proximosStatus('delivery', 'recebido', 'cliente')).toEqual(['cancelado']);
+    expect(proximosStatus('retirada', 'recebido', 'restaurante')).toEqual(['aceito', 'recusado', 'cancelado']);
+  });
+
+  it('pagaNaEntrega', () => {
+    expect(pagaNaEntrega('dinheiro')).toBe(true);
+    expect(pagaNaEntrega('debito')).toBe(true);
+    expect(pagaNaEntrega('pix')).toBe(false);
+    expect(pagaNaEntrega(null)).toBe(false);
   });
 });

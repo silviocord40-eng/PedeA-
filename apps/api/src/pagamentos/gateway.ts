@@ -1,12 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 
-export type FormaPagamento = 'pix' | 'cartao';
+import type { FormaPagamento as Forma } from '@pedeai/shared';
+
+export type FormaPagamento = Forma;
+/** Formas cobradas pelo gateway (pagas pelo app). */
+export type FormaOnline = 'pix' | 'cartao';
 
 export interface NovaCobranca {
   pedidoId: string;
   valorCentavos: number;
-  forma: FormaPagamento;
+  forma: FormaOnline;
   descricao: string;
 }
 

@@ -44,7 +44,8 @@ export const statusPedido = pgEnum('status_pedido', [
   'cancelado',
 ]);
 export const statusCobranca = pgEnum('status_cobranca', ['pendente', 'paga', 'falhou', 'estornada']);
-export const formaPagamento = pgEnum('forma_pagamento', ['pix', 'cartao']);
+/** pix e cartao (crédito) são pagos pelo app; dinheiro e debito, na entrega ou na retirada. */
+export const formaPagamento = pgEnum('forma_pagamento', ['pix', 'cartao', 'dinheiro', 'debito']);
 
 /** Qualquer pessoa que entra no app: cliente, equipe do restaurante, entregador ou admin. */
 export const usuarios = pgTable('usuarios', {
@@ -285,6 +286,8 @@ export const pedidos = pgTable(
     /** Endereço de entrega copiado no momento do pedido. */
     enderecoEntrega: text('endereco_entrega'),
     formaPagamento: formaPagamento('forma_pagamento'),
+    /** Dinheiro: o cliente paga com uma nota maior e o entregador leva o troco. */
+    trocoParaCentavos: integer('troco_para_centavos'),
     entregadorId: uuid('entregador_id').references(() => entregadores.id),
     codigoEntrega: text('codigo_entrega'),
     taxaEntregaCentavos: integer('taxa_entrega_centavos').notNull().default(0),

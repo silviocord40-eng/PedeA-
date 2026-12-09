@@ -9,7 +9,7 @@ import { linkDaPosicao } from '@/components/mapa-url';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { api, ErroApi, type Pagamento, type Pedido, ROTULO_STATUS, STATUS_FINAIS } from '@/lib/api';
+import { api, ErroApi, type Pagamento, type Pedido, ROTULO_STATUS, STATUS_FINAIS, pagaNaEntrega } from '@/lib/api';
 import { formatarData, formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
@@ -127,7 +127,11 @@ export default function PedidoTela() {
         </Cartao>
       ) : !aguardando ? (
         <Cartao>
-          <AcompanharPedido modo={pedido.modo} status={pedido.status} />
+          <AcompanharPedido
+            modo={pedido.modo}
+            status={pedido.status}
+            pagaNaEntrega={pagaNaEntrega(pedido.formaPagamento)}
+          />
         </Cartao>
       ) : null}
 
@@ -210,6 +214,15 @@ export default function PedidoTela() {
           </ThemedText>
         ) : null}
         <ThemedText type="smallBold">Total {formatarPreco(pedido.totalCentavos)}</ThemedText>
+        {pagaNaEntrega(pedido.formaPagamento) ? (
+          <ThemedText type="small">
+            {pedido.formaPagamento === 'dinheiro'
+              ? `Pagamento em dinheiro ${pedido.modo === 'retirada' ? 'na retirada' : 'na entrega'}${
+                  pedido.trocoParaCentavos ? ` · troco para ${formatarPreco(pedido.trocoParaCentavos)}` : ''
+                }`
+              : `Pagamento no cartão de débito ${pedido.modo === 'retirada' ? 'na retirada' : 'na entrega'}`}
+          </ThemedText>
+        ) : null}
         {pedido.enderecoEntrega ? (
           <ThemedText type="small" themeColor="textSecondary">
             Entregar em: {pedido.enderecoEntrega}

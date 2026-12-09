@@ -5,7 +5,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ErroApi, type Pedido } from '@/lib/api';
+import { api, ErroApi, type Pedido, resumoPagamento } from '@/lib/api';
 import { avisar, pedirPermissao, podePedirPermissao } from '@/lib/avisar';
 import { formatarData } from '@/lib/formatar';
 import { useEnviarLocalizacao } from '@/lib/localizacao';
@@ -164,7 +164,13 @@ function CartaoEntrega({
       </ThemedText>
       <ThemedText type="smallBold">Entregar em</ThemedText>
       <ThemedText>{entrega.enderecoEntrega}</ThemedText>
-      <Botao titulo="Abrir no mapa" onPress={() => entrega.enderecoEntrega && abrirMapa(entrega.enderecoEntrega)} />
+      <Botao titulo="Abrir no Maps" onPress={() => entrega.enderecoEntrega && abrirMapa(entrega.enderecoEntrega)} />
+      {resumoPagamento(entrega) ? (
+        <>
+          <ThemedText type="smallBold">Pagamento</ThemedText>
+          <ThemedText>{resumoPagamento(entrega)}</ThemedText>
+        </>
+      ) : null}
       <ThemedText type="smallBold">Produtos</ThemedText>
       {entrega.itens.map((i, n) => (
         <ThemedText key={n} type="small">
