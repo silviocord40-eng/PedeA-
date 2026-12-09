@@ -18,3 +18,6 @@ android/
 *.p12
 *.key
 *.mobileprovision
+
+# Banco embutido de desenvolvimento
+.pglite/

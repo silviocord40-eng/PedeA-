@@ -11,6 +11,7 @@ Nest has first-party packages for databases (`@nestjs/drizzle`), WebSockets, con
 ## Neste projeto
 
 - `src/main.ts` cria o app e escuta em `PORT` (3000 por padrão).
-- `src/db/schema.ts` é o esquema do banco (Drizzle + PostgreSQL). Migrações: `pnpm db:generate`.
+- `src/db/schema.ts` é o esquema do banco (Drizzle + PostgreSQL). Depois de mudar o esquema, rode `pnpm db:generate`. Com `DATABASE_URL=pglite:...` as migrações rodam na inicialização.
+- Os testes e2e sobem a API com PGlite em memória (`vitest.config.e2e.ts`); o SMS é trocado por um fake.
 - Regras de negócio puras (status do pedido, assinatura) ficam em `packages/shared`, não aqui.
 - Testes unitários ficam ao lado do código (`*.spec.ts`); o e2e fica em `test/`.
