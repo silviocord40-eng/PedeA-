@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { CardapioModule } from '../cardapio/cardapio.module.js';
 import { EntregadoresModule } from '../entregadores/entregadores.module.js';
+import { NotificacoesModule } from '../notificacoes/notificacoes.module.js';
 import { PagamentosModule } from '../pagamentos/pagamentos.module.js';
 import {
   ClientePedidosController,
@@ -13,7 +14,7 @@ import {
 import { PedidosService } from './pedidos.service.js';
 
 @Module({
-  imports: [AuthModule, CardapioModule, EntregadoresModule, PagamentosModule],
+  imports: [AuthModule, CardapioModule, EntregadoresModule, NotificacoesModule, PagamentosModule],
   controllers: [ClientePedidosController, EntregadorController, RestaurantePedidosController, MesaPublicaController, PagamentosController],
   providers: [PedidosService],
 })

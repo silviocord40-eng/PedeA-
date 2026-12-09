@@ -7,11 +7,12 @@ import { ConfigModule } from './config.module.js';
 import { DbModule } from './db/db.module.js';
 import { EntregadoresModule } from './entregadores/entregadores.module.js';
 import { MetricasModule } from './metricas/metricas.module.js';
+import { NotificacoesModule } from './notificacoes/notificacoes.module.js';
 import { PedidosModule } from './pedidos/pedidos.module.js';
 import { RestaurantesModule } from './restaurantes/restaurantes.module.js';
 
 @Module({
-  imports: [ConfigModule, DbModule, AuthModule, RestaurantesModule, CardapioModule, EntregadoresModule, PedidosModule, MetricasModule],
+  imports: [ConfigModule, DbModule, AuthModule, RestaurantesModule, CardapioModule, EntregadoresModule, PedidosModule, MetricasModule, NotificacoesModule],
   controllers: [AppController],
   providers: [AppService],
 })

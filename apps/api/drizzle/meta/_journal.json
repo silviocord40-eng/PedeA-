@@ -36,6 +36,13 @@
       "when": 1796792090491,
       "tag": "0004_custo_itens",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796805011958,
+      "tag": "0005_localizacao_e_push",
+      "breakpoints": true
     }
   ]
 }

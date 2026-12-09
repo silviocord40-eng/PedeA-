@@ -1,5 +1,6 @@
 import {
   boolean,
+  doublePrecision,
   index,
   integer,
   pgEnum,
@@ -121,6 +122,10 @@ export const entregadores = pgTable(
     nome: text('nome').notNull(),
     telefone: text('telefone').notNull(),
     marcaMoto: text('marca_moto'),
+    /** Última posição enviada pelo celular do entregador (só aparece para o cliente com o pedido em rota). */
+    latitude: doublePrecision('latitude'),
+    longitude: doublePrecision('longitude'),
+    localizacaoEm: timestamp('localizacao_em', { withTimezone: true }),
     modeloMoto: text('modelo_moto'),
     disponivel: boolean('disponivel').notNull().default(false),
     ativo: boolean('ativo').notNull().default(true),
@@ -298,3 +303,14 @@ export const pagamentos = pgTable(
   },
   (t) => [uniqueIndex('pagamento_gateway').on(t.gateway, t.gatewayId)],
 );
+
+/** Celulares que recebem notificações push de um usuário (token do Expo). */
+export const dispositivos = pgTable('dispositivos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  usuarioId: uuid('usuario_id')
+    .notNull()
+    .references(() => usuarios.id, { onDelete: 'cascade' }),
+  token: text('token').notNull().unique(),
+  plataforma: text('plataforma').notNull(),
+  criadoEm: criadoEm(),
+});

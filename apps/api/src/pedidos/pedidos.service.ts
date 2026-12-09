@@ -25,6 +25,7 @@ import { idValido } from '../comum/validar.js';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
 import { EntregadoresService } from '../entregadores/entregadores.service.js';
+import { NotificacoesService } from '../notificacoes/notificacoes.service.js';
 import {
   contasMesa,
   entregadores,
@@ -49,6 +50,7 @@ export class PedidosService {
     private readonly cardapio: CardapioService,
     private readonly gateway: GatewayPagamento,
     private readonly entregadoresService: EntregadoresService,
+    private readonly notificacoes: NotificacoesService,
   ) {}
 
   // ---------- Criação ----------
@@ -148,6 +150,7 @@ export class PedidosService {
       await tx.insert(historicoStatusPedido).values({ pedidoId: p.id, para: p.status, ator: 'cliente' });
       return p;
     });
+    this.notificacoes.aoMudarStatus(pedido, 'recebido');
     return this.detalhe(pedido.id);
   }
 
@@ -242,6 +245,7 @@ export class PedidosService {
     await this.db
       .insert(historicoStatusPedido)
       .values({ pedidoId: pedido.id, de: pedido.status, para, ator, usuarioId: usuarioId ?? null });
+    this.notificacoes.aoMudarStatus(atualizado, para);
 
     if (exigeEstorno(pedido.modo, pedido.status, para) && pedido.pagamentoGatewayId) {
       const [pagamento] = await this.db
@@ -291,6 +295,16 @@ export class PedidosService {
       restaurante: lista[i]!.restaurante,
       enderecoRestaurante: lista[i]!.enderecoRestaurante,
     }));
+  }
+
+  /** O celular do entregador manda a posição enquanto tem entrega; o cliente vê no mapa. */
+  async atualizarLocalizacao(usuario: Usuario, latitude: number, longitude: number) {
+    const ids = await this.cadastrosDoEntregador(usuario);
+    if (ids.length === 0) throw new ForbiddenException('Seu celular não está cadastrado como entregador de nenhum restaurante.');
+    await this.db
+      .update(entregadores)
+      .set({ latitude, longitude, localizacaoEm: new Date() })
+      .where(inArray(entregadores.id, ids));
   }
 
   /** O entregador confirma a entrega com o código que o cliente vê no app. */
@@ -370,13 +384,16 @@ export class PedidosService {
               telefone: entregadores.telefone,
               marcaMoto: entregadores.marcaMoto,
               modeloMoto: entregadores.modeloMoto,
+              latitude: entregadores.latitude,
+              longitude: entregadores.longitude,
+              localizacaoEm: entregadores.localizacaoEm,
             })
             .from(entregadores)
             .where(inArray(entregadores.id, idsEntregadores))
         : [];
     return lista.map((p) => ({
       ...this.publicar(p, opcoes),
-      entregador: doPedido.find((e) => e.id === p.entregadorId) ?? null,
+      entregador: publicarEntregador(doPedido.find((e) => e.id === p.entregadorId), p.status),
       itens: itens
         .filter((i) => i.pedidoId === p.id)
         .map((i) => ({
@@ -559,4 +576,32 @@ function conferirCodigo(pedido: Pedido, codigo: string | undefined) {
   if (pedido.codigoEntrega && codigo?.replace(/\D/g, '') !== pedido.codigoEntrega) {
     throw new BadRequestException('Código de entrega errado. Peça ao cliente o código que aparece no app.');
   }
+}
+
+/** A posição do entregador só aparece enquanto o pedido está em rota, e só se for recente (até 10 minutos). */
+function publicarEntregador(
+  e:
+    | {
+        id: string;
+        nome: string;
+        telefone: string;
+        marcaMoto: string | null;
+        modeloMoto: string | null;
+        latitude: number | null;
+        longitude: number | null;
+        localizacaoEm: Date | null;
+      }
+    | undefined,
+  status: StatusPedido,
+) {
+  if (!e) return null;
+  const { latitude, longitude, localizacaoEm, ...resto } = e;
+  const recente = localizacaoEm && Date.now() - localizacaoEm.getTime() < 10 * 60 * 1000;
+  return {
+    ...resto,
+    localizacao:
+      status === 'em_rota' && recente && latitude !== null && longitude !== null
+        ? { latitude, longitude, em: localizacaoEm }
+        : null,
+  };
 }

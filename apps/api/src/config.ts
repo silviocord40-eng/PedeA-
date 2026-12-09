@@ -12,6 +12,10 @@ export interface Config {
   appUrl: string;
   /** Gateway de pagamento. Só "simulado" por enquanto, até a conta real ser aberta. */
   gatewayPagamento: 'simulado';
+  /** "expo" envia notificações de verdade; "console" só mostra no terminal. */
+  push: 'expo' | 'console';
+  /** Token de acesso do Expo, se a conta exigir push com segurança extra. */
+  expoAccessToken?: string;
 }
 
 export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -31,6 +35,8 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .filter(Boolean),
     appUrl: (env.APP_URL ?? 'http://localhost:8081').replace(/\/$/, ''),
     gatewayPagamento: 'simulado',
+    push: env.PUSH === 'expo' ? 'expo' : 'console',
+    expoAccessToken: env.EXPO_ACCESS_TOKEN || undefined,
   };
 }
 
