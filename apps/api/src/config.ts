@@ -1,0 +1,31 @@
+import { Logger } from '@nestjs/common';
+
+const logger = new Logger('Config');
+
+export interface Config {
+  /** postgres://... para PostgreSQL, ou pglite:<pasta> / pglite:memoria para o banco embutido. */
+  databaseUrl: string;
+  jwtSecret: string;
+  /** Telefones (E.164) que entram como admin. */
+  adminTelefones: string[];
+}
+
+export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const producao = env.NODE_ENV === 'production';
+  let jwtSecret = env.JWT_SECRET ?? '';
+  if (!jwtSecret) {
+    if (producao) throw new Error('JWT_SECRET é obrigatório em produção.');
+    jwtSecret = 'segredo-de-desenvolvimento-nao-use-em-producao';
+    logger.warn('JWT_SECRET não definido: usando um segredo de desenvolvimento.');
+  }
+  return {
+    databaseUrl: env.DATABASE_URL ?? 'pglite:./.pglite',
+    jwtSecret,
+    adminTelefones: (env.ADMIN_TELEFONES ?? '')
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean),
+  };
+}
+
+export const CONFIG = Symbol('CONFIG');

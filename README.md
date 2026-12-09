@@ -25,4 +25,21 @@ pnpm web         # app no navegador
 pnpm app         # app no celular (Expo Go ou build de desenvolvimento)
 ```
 
-Para a API usar o banco, copie `apps/api/.env.example` para `apps/api/.env`, ajuste `DATABASE_URL` e rode `pnpm --filter api db:migrate`.
+A API funciona sem instalar nada além do Node: por padrão ela usa um PostgreSQL embutido (PGlite), salvo em `apps/api/.pglite`, e aplica as migrações sozinha. Para usar um PostgreSQL de verdade, copie `apps/api/.env.example` para `apps/api/.env` e ajuste `DATABASE_URL`.
+
+Enquanto não houver provedor de SMS, o código de login aparece no terminal da API.
+
+## API
+
+| Rota | Quem usa | O que faz |
+| --- | --- | --- |
+| `POST /auth/codigo` | Todos | Envia um código de 6 dígitos por SMS para o celular |
+| `POST /auth/entrar` | Todos | Confere o código e devolve o token; no primeiro acesso, pede o nome |
+| `GET /auth/eu` | Logado | Dados do usuário |
+| `POST /restaurantes` | Logado | Cadastra o restaurante (fica pendente) |
+| `GET /restaurantes/meu` | Dono | Restaurante e situação da assinatura |
+| `GET /admin/restaurantes` | Admin | Lista restaurantes, com filtro `?situacao=pendente` |
+| `POST /admin/restaurantes/:id/aprovar` | Admin | Aprova e começa o teste grátis de 30 dias |
+| `POST /admin/restaurantes/:id/recusar` | Admin | Recusa o cadastro |
+
+O token vai no cabeçalho `Authorization: Bearer <token>`. Admins são os celulares listados em `ADMIN_TELEFONES`.

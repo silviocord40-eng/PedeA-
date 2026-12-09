@@ -250,3 +250,18 @@ export const historicoStatusPedido = pgTable('historico_status_pedido', {
   usuarioId: uuid('usuario_id').references(() => usuarios.id),
   criadoEm: criadoEm(),
 });
+
+/** Códigos de login enviados por SMS. Guardamos só o hash do código. */
+export const codigosLogin = pgTable(
+  'codigos_login',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    telefone: text('telefone').notNull(),
+    codigoHash: text('codigo_hash').notNull(),
+    expiraEm: timestamp('expira_em', { withTimezone: true }).notNull(),
+    tentativas: integer('tentativas').notNull().default(0),
+    usadoEm: timestamp('usado_em', { withTimezone: true }),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('codigo_login_telefone').on(t.telefone, t.criadoEm)],
+);
