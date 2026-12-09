@@ -46,6 +46,13 @@ export default function CarrinhoTela() {
   const retirada = tipo === 'retirada';
   const taxa = retirada ? 0 : (loja?.taxaEntregaCentavos ?? 0);
 
+  /** Volta ao cardápio do restaurante, sem perder o que já está no carrinho. */
+  function continuar() {
+    if (router.canGoBack()) router.back();
+    else if (loja?.slug) router.replace({ pathname: '/r/[slug]', params: { slug: loja.slug } });
+    else router.replace('/');
+  }
+
   async function finalizar() {
     if (!token) {
       router.push({ pathname: '/entrar', params: { perfil: 'cliente' } });
@@ -184,11 +191,12 @@ export default function CarrinhoTela() {
 
       <Erro mensagem={erro} />
       <Botao
-        titulo={token ? 'Fazer pedido' : 'Entrar para pedir'}
+        titulo={token ? `Fechar pedido · ${formatarPreco(carrinho.subtotalCentavos + taxa)}` : 'Entrar e fechar pedido'}
         onPress={finalizar}
         carregando={enviando}
         desativado={!!token && !retirada && !endereco.trim()}
       />
+      <Botao titulo="Continuar escolhendo" variante="secundario" onPress={continuar} />
     </Tela>
   );
 }

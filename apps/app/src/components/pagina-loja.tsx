@@ -4,6 +4,7 @@ import { ActivityIndicator } from 'react-native';
 
 import { CabecalhoLoja } from '@/components/cabecalho-loja';
 import { CardapioCliente } from '@/components/cardapio-cliente';
+import { resumoDaSelecao, type Selecao } from '@/components/escolher-item';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { useSessao } from '@/lib/sessao';
@@ -21,6 +22,7 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
   const { usuario } = useSessao();
   const [dados, setDados] = useState<CardapioPublico | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [selecao, setSelecao] = useState<Selecao>({});
 
   useEffect(() => {
     api<CardapioPublico>(caminho)
@@ -38,9 +40,43 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
   const { restaurante: r } = dados;
   const podePedir = r.aberto && (r.aceitaDelivery || r.aceitaRetirada);
   const doCarrinho = carrinho.restauranteId === r.id ? carrinho : null;
+  const resumo = resumoDaSelecao(dados, selecao);
+  const escolheu = resumo.quantidade > 0 || resumo.pendentes.length > 0;
+
+  function salvarPedido() {
+    for (const e of resumo.escolhas) carrinho.adicionar(r.id, e);
+    setSelecao({});
+    router.push('/carrinho');
+  }
+
+  const rodape = escolheu ? (
+    <>
+      {resumo.pendentes.length ? (
+        <ThemedText type="small" style={{ textAlign: 'center' }}>
+          Escolha as opções de {resumo.pendentes.join(', ')}.
+        </ThemedText>
+      ) : null}
+      {resumo.quantidade ? (
+        <ThemedText type="small" style={{ textAlign: 'center' }}>
+          {resumo.quantidade} {resumo.quantidade === 1 ? 'item escolhido' : 'itens escolhidos'} ·{' '}
+          {formatarPreco(resumo.totalCentavos)}
+        </ThemedText>
+      ) : null}
+      <Botao
+        titulo="Salvar pedido e ir ao carrinho"
+        onPress={salvarPedido}
+        desativado={resumo.quantidade === 0 || resumo.pendentes.length > 0}
+      />
+    </>
+  ) : doCarrinho && doCarrinho.quantidadeTotal > 0 ? (
+    <Botao
+      titulo={`Ver carrinho (${doCarrinho.quantidadeTotal}) · ${formatarPreco(doCarrinho.subtotalCentavos)}`}
+      onPress={() => router.push('/carrinho')}
+    />
+  ) : null;
 
   return (
-    <Tela>
+    <Tela rodape={rodape}>
       <CabecalhoLoja restaurante={r}>
         <ThemedText type="small" themeColor="textSecondary">
           {r.endereco}
@@ -73,14 +109,7 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
       ) : (
         <Erro mensagem="Fechado agora. Você pode ver o cardápio." />
       )}
-      <CardapioCliente cardapio={dados} aoAdicionar={(e) => carrinho.adicionar(r.id, e)} />
-      {doCarrinho && doCarrinho.quantidadeTotal > 0 ? (
-        <Botao
-          titulo={`Ver carrinho (${doCarrinho.quantidadeTotal}) · ${formatarPreco(doCarrinho.subtotalCentavos)}`}
-          onPress={() => router.push('/carrinho')}
-          desativado={!podePedir}
-        />
-      ) : null}
+      <CardapioCliente cardapio={dados} selecao={selecao} aoMudar={setSelecao} />
       {usuario ? <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} /> : null}
     </Tela>
   );
