@@ -9,6 +9,7 @@ import {
   textoAnulavel,
   textoObrigatorio,
   textoOpcional,
+  fotoAnulavel,
 } from '../comum/validar.js';
 import { CardapioService, type DadosGrupo, type DadosItem } from './cardapio.service.js';
 
@@ -33,13 +34,10 @@ function lerItem(corpo: unknown): DadosItem {
     precoCentavos: inteiroOpcional(corpo, 'precoCentavos', 'O preço'),
     custoCentavos: inteiroAnulavel(corpo, 'custoCentavos', 'O custo'),
     categoriaId: textoAnulavel(corpo, 'categoriaId'),
-    fotoUrl: textoAnulavel(corpo, 'fotoUrl'),
+    fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
     disponivel: booleanoOpcional(corpo, 'disponivel'),
     ordem: inteiroOpcional(corpo, 'ordem', 'A ordem'),
   };
-  if (dados.fotoUrl && !dados.fotoUrl.startsWith('https://')) {
-    throw new BadRequestException('O link da foto deve começar com https://');
-  }
   return Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined)) as DadosItem;
 }
 

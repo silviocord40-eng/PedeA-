@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
 
+import { CampoFoto } from '@/components/campo-foto';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -37,7 +38,7 @@ export default function ItemTela() {
   const [preco, setPreco] = useState('');
   const [custo, setCusto] = useState('');
   const [categoriaId, setCategoriaId] = useState<string | null>(null);
-  const [fotoUrl, setFotoUrl] = useState('');
+  const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [disponivel, setDisponivel] = useState(true);
   const [grupos, setGrupos] = useState<GrupoAdicionais[]>([]);
   const [erro, setErro] = useState<string | null>(null);
@@ -61,7 +62,7 @@ export default function ItemTela() {
         setPreco(precoParaCampo(item.precoCentavos));
         setCusto(item.custoCentavos != null ? precoParaCampo(item.custoCentavos) : '');
         setCategoriaId(item.categoriaId);
-        setFotoUrl(item.fotoUrl ?? '');
+        setFotoUrl(item.fotoUrl);
         setDisponivel(item.disponivel);
         setGrupos(item.grupos);
       }
@@ -208,14 +209,11 @@ export default function ItemTela() {
         </View>
       </View>
 
-      <Campo
-        rotulo="Link da foto (opcional)"
-        placeholder="https://..."
-        autoCapitalize="none"
-        keyboardType="url"
-        value={fotoUrl}
-        onChangeText={setFotoUrl}
-        dica="O envio de fotos pelo app entra numa próxima etapa."
+      <CampoFoto
+        rotulo="Foto do produto (opcional)"
+        valor={fotoUrl}
+        aoMudar={setFotoUrl}
+        dica="Pratos com foto costumam vender mais."
       />
       <View style={estilos.linha}>
         <ThemedText style={{ flex: 1 }}>Disponível para pedidos</ThemedText>

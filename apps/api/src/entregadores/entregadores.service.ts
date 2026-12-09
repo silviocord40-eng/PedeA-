@@ -10,6 +10,7 @@ export interface DadosEntregador {
   telefone: string;
   marcaMoto: string;
   modeloMoto: string;
+  fotoUrl?: string | null;
 }
 
 type Entregador = typeof entregadores.$inferSelect;
@@ -110,5 +111,6 @@ export function publicar(e: Entregador) {
     telefone: e.telefone,
     marcaMoto: e.marcaMoto,
     modeloMoto: e.modeloMoto,
+    fotoUrl: e.fotoUrl,
   };
 }

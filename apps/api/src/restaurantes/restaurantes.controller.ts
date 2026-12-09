@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { AutenticadoGuard, Papeis, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
-import { booleanoOpcional, inteiroOpcional, textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import { booleanoOpcional, fotoAnulavel, inteiroOpcional, textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import { RestaurantesService } from './restaurantes.service.js';
 
 @Controller('restaurantes')
@@ -18,6 +18,8 @@ export class RestaurantesController {
       endereco: textoObrigatorio(corpo, 'endereco', 'o endereço do restaurante'),
       cidade: textoOpcional(corpo, 'cidade'),
       uf: textoOpcional(corpo, 'uf'),
+      logoUrl: fotoAnulavel(corpo, 'logoUrl'),
+      fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
     });
   }
 
@@ -33,6 +35,8 @@ export class RestaurantesController {
       aberto: booleanoOpcional(corpo, 'aberto'),
       aceitaDelivery: booleanoOpcional(corpo, 'aceitaDelivery'),
       taxaEntregaCentavos: inteiroOpcional(corpo, 'taxaEntregaCentavos', 'A taxa de entrega'),
+      logoUrl: fotoAnulavel(corpo, 'logoUrl'),
+      fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
     };
     return this.restaurantes.ajustar(
       usuario.id,

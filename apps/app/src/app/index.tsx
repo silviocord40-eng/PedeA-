@@ -1,9 +1,11 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
+import { Miniatura } from '@/components/campo-foto';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Tela } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Loja } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
@@ -51,17 +53,22 @@ export default function Inicio() {
           accessibilityRole="link"
           onPress={() => router.push({ pathname: '/loja/[id]', params: { id: l.id } })}>
           <Cartao>
-            <ThemedText type="smallBold">{l.nome}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {l.endereco}
-            </ThemedText>
-            <ThemedText type="small" style={{ color: l.aberto ? tema.success : tema.textSecondary }}>
-              {l.aberto
-                ? l.aceitaDelivery
-                  ? `Aberto · entrega ${l.taxaEntregaCentavos ? formatarPreco(l.taxaEntregaCentavos) : 'grátis'}`
-                  : 'Aberto · só no salão'
-                : 'Fechado agora'}
-            </ThemedText>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+              <Miniatura url={l.logoUrl} rotulo={l.nome} tamanho={56} />
+              <View style={{ flex: 1, gap: Spacing.half }}>
+                <ThemedText type="smallBold">{l.nome}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {l.endereco}
+                </ThemedText>
+                <ThemedText type="small" style={{ color: l.aberto ? tema.success : tema.textSecondary }}>
+                  {l.aberto
+                    ? l.aceitaDelivery
+                      ? `Aberto · entrega ${l.taxaEntregaCentavos ? formatarPreco(l.taxaEntregaCentavos) : 'grátis'}`
+                      : 'Aberto · só no salão'
+                    : 'Fechado agora'}
+                </ThemedText>
+              </View>
+            </View>
           </Cartao>
         </Pressable>
       ))}

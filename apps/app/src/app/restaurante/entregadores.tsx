@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { CampoFoto, Miniatura } from '@/components/campo-foto';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api, type Entregador, ErroApi } from '@/lib/api';
 import { mascaraCelular } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
-const VAZIO = { nome: '', telefone: '', marcaMoto: '', modeloMoto: '' };
+const VAZIO = { nome: '', telefone: '', marcaMoto: '', modeloMoto: '', fotoUrl: null as string | null };
 
 /** Cadastro dos entregadores da equipe do restaurante: nome, telefone e a moto. */
 export default function EntregadoresTela() {
@@ -78,7 +79,7 @@ export default function EntregadoresTela() {
     <Tela>
       <ThemedText type="subtitle">Entregadores</ThemedText>
       <ThemedText themeColor="textSecondary">
-        Sua equipe de entrega. Ao despachar um pedido, você escolhe quem leva, e o cliente vê o nome e a moto.
+        Sua equipe de entrega. Ao despachar um pedido, você escolhe quem leva, e o cliente vê o nome, a foto e a moto.
       </ThemedText>
 
       <Cartao>
@@ -108,6 +109,12 @@ export default function EntregadoresTela() {
           value={form.modeloMoto}
           onChangeText={(modeloMoto) => setForm((f) => ({ ...f, modeloMoto }))}
         />
+        <CampoFoto
+          rotulo="Foto do entregador (opcional)"
+          valor={form.fotoUrl}
+          aoMudar={(fotoUrl) => setForm((f) => ({ ...f, fotoUrl }))}
+          dica="O cliente vê a foto ao acompanhar a entrega."
+        />
         <Erro mensagem={erro} />
         <Botao
           titulo={editando ? 'Salvar alterações' : 'Cadastrar entregador'}
@@ -133,11 +140,16 @@ export default function EntregadoresTela() {
       ) : null}
       {lista?.map((e) => (
         <Cartao key={e.id}>
-          <ThemedText type="smallBold">{e.nome}</ThemedText>
-          <ThemedText type="small">{mascaraCelular(e.telefone.replace('+55', ''))}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            Moto: {[e.marcaMoto, e.modeloMoto].filter(Boolean).join(' ') || 'não informada'}
-          </ThemedText>
+          <View style={{ flexDirection: 'row', gap: Spacing.three, alignItems: 'center' }}>
+            <Miniatura url={e.fotoUrl} rotulo={e.nome} tamanho={56} redonda />
+            <View style={{ flex: 1, gap: Spacing.half }}>
+              <ThemedText type="smallBold">{e.nome}</ThemedText>
+              <ThemedText type="small">{mascaraCelular(e.telefone.replace('+55', ''))}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Moto: {[e.marcaMoto, e.modeloMoto].filter(Boolean).join(' ') || 'não informada'}
+              </ThemedText>
+            </View>
+          </View>
           <View style={{ flexDirection: 'row', gap: Spacing.two }}>
             <View style={{ flex: 1 }}>
               <Botao
@@ -150,6 +162,7 @@ export default function EntregadoresTela() {
                     telefone: mascaraCelular(e.telefone.replace('+55', '')),
                     marcaMoto: e.marcaMoto ?? '',
                     modeloMoto: e.modeloMoto ?? '',
+                    fotoUrl: e.fotoUrl,
                   });
                 }}
               />

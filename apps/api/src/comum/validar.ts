@@ -46,6 +46,18 @@ export function textoAnulavel(corpo: unknown, campo: string): string | null | un
   return valor.trim() || null;
 }
 
+/**
+ * Foto que pode ser apagada: uma enviada pelo app (/imagens/<id>) ou um link https.
+ * null ou vazio apaga; ausente vira undefined.
+ */
+export function fotoAnulavel(corpo: unknown, campo: string): string | null | undefined {
+  const valor = textoAnulavel(corpo, campo);
+  if (!valor) return valor;
+  if (/^\/imagens\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(valor)) return valor;
+  if (/^https:\/\/\S+$/.test(valor)) return valor;
+  throw new BadRequestException('Foto inválida. Envie a foto pelo app ou use um link https://');
+}
+
 export function idValido(id: string | null | undefined): boolean {
   return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 }
