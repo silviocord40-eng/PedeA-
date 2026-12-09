@@ -16,6 +16,9 @@ export interface DadosFuncionario {
   telefone: string | null;
   cargo: Cargo;
   cargoDescricao: string | null;
+  /** Descrição da função, em texto livre. */
+  funcaoDescricao: string | null;
+  endereco: string | null;
   /** Em %, ex.: 10 ou 2,5. Só vale para garçom. */
   comissaoPercentual: number | null;
   fotoUrl: string | null;
@@ -97,6 +100,8 @@ function paraBanco(d: DadosFuncionario) {
     telefone,
     cargo: d.cargo,
     cargoDescricao: d.cargo === 'outro' ? d.cargoDescricao!.trim() : null,
+    funcaoDescricao: d.funcaoDescricao?.trim() || null,
+    endereco: d.endereco?.trim() || null,
     comissaoPontosBase: garcom && d.comissaoPercentual ? Math.round(d.comissaoPercentual * 100) : null,
     fotoUrl: d.fotoUrl,
   };
@@ -109,6 +114,8 @@ export function publicarFuncionario(f: Funcionario) {
     telefone: f.telefone,
     cargo: f.cargo as Cargo,
     cargoDescricao: f.cargoDescricao,
+    funcaoDescricao: f.funcaoDescricao,
+    endereco: f.endereco,
     comissaoPercentual: f.comissaoPontosBase === null ? null : f.comissaoPontosBase / 100,
     fotoUrl: f.fotoUrl,
   };

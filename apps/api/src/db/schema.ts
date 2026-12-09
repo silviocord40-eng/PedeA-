@@ -4,6 +4,7 @@ import {
   doublePrecision,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   text,
@@ -11,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { Horario } from '../comum/horarios.js';
 
 /*
  * Esquema do banco do PedeAí (PostgreSQL).
@@ -98,6 +100,10 @@ export const restaurantes = pgTable('restaurantes', {
   /** O restaurante paga comissão aos garçons sobre os pedidos de mesa. */
   comissaoGarcons: boolean('comissao_garcons').notNull().default(false),
   fotoUrl: text('foto_url'),
+  /** Texto curto que aparece no cardápio (especialidade, história da casa...). */
+  descricao: text('descricao'),
+  /** Dias e horário de atendimento: [{ dia: 0-6 (domingo = 0), abre: "11:00", fecha: "15:00" }]. */
+  horarios: jsonb('horarios').$type<Horario[]>().notNull().default([]),
   cidade: text('cidade').notNull().default('Vila Velha'),
   uf: text('uf').notNull().default('ES'),
   situacao: situacaoCadastro('situacao').notNull().default('pendente'),
@@ -174,6 +180,9 @@ export const funcionarios = pgTable(
     cargo: text('cargo').notNull(),
     /** Nome do cargo quando é "outro" (ex.: Barman). */
     cargoDescricao: text('cargo_descricao'),
+    /** O que a pessoa faz no restaurante, em texto livre. */
+    funcaoDescricao: text('funcao_descricao'),
+    endereco: text('endereco'),
     /** Só para garçom: comissão em pontos-base (1000 = 10%). */
     comissaoPontosBase: integer('comissao_pontos_base'),
     fotoUrl: text('foto_url'),
@@ -233,6 +242,8 @@ export const itensCardapio = pgTable(
     /** Quanto custa fazer o item (opcional). Só o dono vê; serve para calcular o lucro. */
     custoCentavos: integer('custo_centavos'),
     fotoUrl: text('foto_url'),
+    /** Tempo de preparo em minutos (opcional). */
+    tempoPreparoMin: integer('tempo_preparo_min'),
     disponivel: boolean('disponivel').notNull().default(true),
     ordem: integer('ordem').notNull().default(0),
   },

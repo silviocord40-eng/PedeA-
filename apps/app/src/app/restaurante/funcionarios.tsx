@@ -15,6 +15,8 @@ const VAZIO = {
   telefone: '',
   cargo: null as Cargo | null,
   cargoDescricao: '',
+  funcaoDescricao: '',
+  endereco: '',
   comissao: '',
   fotoUrl: null as string | null,
 };
@@ -93,6 +95,8 @@ export default function FuncionariosTela() {
           telefone: form.telefone.replace(/\D/g, '') || null,
           cargo: form.cargo,
           cargoDescricao: form.cargo === 'outro' ? form.cargoDescricao : null,
+          funcaoDescricao: form.funcaoDescricao.trim() || null,
+          endereco: form.endereco.trim() || null,
           // Com a comissão desligada, o valor guardado não muda.
           ...(garcom && comComissao ? { comissaoPercentual: comissao ?? null } : {}),
           fotoUrl: form.fotoUrl,
@@ -124,37 +128,13 @@ export default function FuncionariosTela() {
 
   return (
     <Tela>
-      <ThemedText type="subtitle">Funcionários</ThemedText>
+      <ThemedText type="subtitle">Profissionais</ThemedText>
       <ThemedText themeColor="textSecondary">
-        Sua equipe e o cargo de cada um. Os entregadores têm cadastro próprio, na tela Entregadores.
+        Sua equipe e a função de cada um. Os entregadores têm cadastro próprio, na tela Entregadores.
       </ThemedText>
 
       <Cartao>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
-          <View style={{ flex: 1, gap: Spacing.half }}>
-            <ThemedText type="smallBold">Trabalhar com comissão dos garçons</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {comComissao
-                ? 'Cada garçom ganha a porcentagem dele sobre os pedidos das mesas que atende.'
-                : 'Desligado: não há comissão no cadastro nem nas métricas.'}
-            </ThemedText>
-          </View>
-          {comComissao === null ? (
-            <ActivityIndicator />
-          ) : (
-            <Switch
-              accessibilityLabel="Trabalhar com comissão dos garçons"
-              value={comComissao}
-              onValueChange={ligarComissao}
-              trackColor={{ true: tema.primary, false: tema.border }}
-              thumbColor="#ffffff"
-            />
-          )}
-        </View>
-      </Cartao>
-
-      <Cartao>
-        <ThemedText type="smallBold">{editando ? 'Editar funcionário' : 'Novo funcionário'}</ThemedText>
+        <ThemedText type="smallBold">{editando ? 'Editar profissional' : 'Novo profissional'}</ThemedText>
         <Campo
           rotulo="Nome"
           value={form.nome}
@@ -168,17 +148,53 @@ export default function FuncionariosTela() {
           value={form.telefone}
           onChangeText={(t) => setForm((f) => ({ ...f, telefone: mascaraCelular(t) }))}
         />
+        <Campo
+          rotulo="Endereço (opcional)"
+          placeholder="Rua, número, bairro"
+          value={form.endereco}
+          onChangeText={(endereco) => setForm((f) => ({ ...f, endereco }))}
+        />
         <View style={{ gap: Spacing.one }}>
-          <ThemedText type="smallBold">Cargo</ThemedText>
+          <ThemedText type="smallBold">Função</ThemedText>
           <Pilulas opcoes={CARGOS} valor={form.cargo} aoEscolher={(cargo) => setForm((f) => ({ ...f, cargo }))} />
         </View>
         {form.cargo === 'outro' ? (
           <Campo
-            rotulo="Nome do cargo"
+            rotulo="Nome da função"
             placeholder="Ex.: Barman"
             value={form.cargoDescricao}
             onChangeText={(cargoDescricao) => setForm((f) => ({ ...f, cargoDescricao }))}
           />
+        ) : null}
+        <Campo
+          rotulo="Descrição da função (opcional)"
+          placeholder="Ex.: Atende as mesas do salão e do deck, abre e fecha as contas."
+          value={form.funcaoDescricao}
+          onChangeText={(funcaoDescricao) => setForm((f) => ({ ...f, funcaoDescricao }))}
+          multiline
+        />
+        {garcom ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+            <View style={{ flex: 1, gap: Spacing.half }}>
+              <ThemedText type="smallBold">Comissão dos garçons</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {comComissao
+                  ? 'Ligada: cada garçom ganha a porcentagem dele sobre os pedidos das mesas que atende.'
+                  : 'Desligada: o restaurante não paga comissão aos garçons.'}
+              </ThemedText>
+            </View>
+            {comComissao === null ? (
+              <ActivityIndicator />
+            ) : (
+              <Switch
+                accessibilityLabel="Trabalhar com comissão dos garçons"
+                value={comComissao}
+                onValueChange={ligarComissao}
+                trackColor={{ true: tema.primary, false: tema.border }}
+                thumbColor="#ffffff"
+              />
+            )}
+          </View>
         ) : null}
         {garcom && comComissao ? (
           <Campo
@@ -201,7 +217,7 @@ export default function FuncionariosTela() {
         />
         <Erro mensagem={erro} />
         <Botao
-          titulo={editando ? 'Salvar alterações' : 'Cadastrar funcionário'}
+          titulo={editando ? 'Salvar alterações' : 'Cadastrar profissional'}
           carregando={ocupado}
           desativado={!completo}
           onPress={salvar}
@@ -220,7 +236,7 @@ export default function FuncionariosTela() {
 
       {!lista ? <ActivityIndicator /> : null}
       {lista?.length === 0 ? (
-        <ThemedText themeColor="textSecondary">Nenhum funcionário cadastrado ainda.</ThemedText>
+        <ThemedText themeColor="textSecondary">Nenhum profissional cadastrado ainda.</ThemedText>
       ) : null}
       {lista?.map((f) => (
         <Cartao key={f.id}>
@@ -234,9 +250,16 @@ export default function FuncionariosTela() {
                   ? ` · comissão ${formatarComissao(f.comissaoPercentual)}`
                   : ''}
               </ThemedText>
-              {f.telefone ? (
+              {f.funcaoDescricao ? (
                 <ThemedText type="small" themeColor="textSecondary">
-                  {mascaraCelular(f.telefone.replace('+55', ''))}
+                  {f.funcaoDescricao}
+                </ThemedText>
+              ) : null}
+              {f.telefone || f.endereco ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {[f.telefone ? mascaraCelular(f.telefone.replace('+55', '')) : null, f.endereco]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </ThemedText>
               ) : null}
             </View>
@@ -253,6 +276,8 @@ export default function FuncionariosTela() {
                     telefone: f.telefone ? mascaraCelular(f.telefone.replace('+55', '')) : '',
                     cargo: f.cargo,
                     cargoDescricao: f.cargoDescricao ?? '',
+                    funcaoDescricao: f.funcaoDescricao ?? '',
+                    endereco: f.endereco ?? '',
                     comissao: f.comissaoPercentual ? String(f.comissaoPercentual).replace('.', ',') : '',
                     fotoUrl: f.fotoUrl,
                   });

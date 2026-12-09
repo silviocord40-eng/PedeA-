@@ -69,6 +69,11 @@ export function ItemParaEscolher({ item, aoAdicionar }: { item: ItemCardapio; ao
               {item.descricao}
             </ThemedText>
           ) : null}
+          {item.tempoPreparoMin ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              Preparo: {item.tempoPreparoMin} min
+            </ThemedText>
+          ) : null}
         </View>
         <ThemedText type="smallBold">{formatarPreco(item.precoCentavos)}</ThemedText>
       </Pressable>
@@ -80,7 +85,9 @@ export function ItemParaEscolher({ item, aoAdicionar }: { item: ItemCardapio; ao
               <ThemedText type="smallBold">
                 {g.nome}{' '}
                 <ThemedText type="small" themeColor="textSecondary">
-                  {g.minimo > 0 ? `(obrigatório, escolha ${g.minimo === g.maximo ? g.minimo : `${g.minimo} a ${g.maximo}`})` : `(opcional, até ${g.maximo})`}
+                  {g.minimo > 0
+                    ? `(obrigatório, escolha ${g.minimo === g.maximo ? g.minimo : `${g.minimo} a ${g.maximo}`})`
+                    : `(opcional, até ${g.maximo})`}
                 </ThemedText>
               </ThemedText>
               {g.adicionais.map((a) => {
@@ -113,7 +120,11 @@ export function ItemParaEscolher({ item, aoAdicionar }: { item: ItemCardapio; ao
             <Botao titulo="+" variante="secundario" onPress={() => setQuantidade(Math.min(50, quantidade + 1))} />
           </View>
           <Botao
-            titulo={faltando ? `Escolha: ${faltando.nome}` : `Adicionar ${formatarPreco((item.precoCentavos + extras) * quantidade)}`}
+            titulo={
+              faltando
+                ? `Escolha: ${faltando.nome}`
+                : `Adicionar ${formatarPreco((item.precoCentavos + extras) * quantidade)}`
+            }
             onPress={adicionar}
             desativado={!!faltando}
           />
