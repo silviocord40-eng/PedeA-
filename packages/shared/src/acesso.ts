@@ -15,7 +15,16 @@ export const ROTULO_AREA: Record<Area, string> = {
   loja: 'Minha loja (dados, horários, abrir e fechar)',
 };
 
-export const CARGOS = ['garcom', 'atendente', 'caixa', 'cozinheiro', 'auxiliar_cozinha', 'gerente', 'outro'] as const;
+export const CARGOS = [
+  'garcom',
+  'atendente',
+  'caixa',
+  'cozinheiro',
+  'auxiliar_cozinha',
+  'entregador',
+  'gerente',
+  'outro',
+] as const;
 export type Cargo = (typeof CARGOS)[number];
 
 export const PERMISSOES_PADRAO: Record<Cargo, readonly Area[]> = {
@@ -24,6 +33,7 @@ export const PERMISSOES_PADRAO: Record<Cargo, readonly Area[]> = {
   caixa: ['pedidos', 'mesas', 'relatorios'],
   cozinheiro: ['pedidos'],
   auxiliar_cozinha: ['pedidos'],
+  entregador: ['pedidos', 'entregadores'],
   gerente: AREAS,
   outro: ['pedidos'],
 };

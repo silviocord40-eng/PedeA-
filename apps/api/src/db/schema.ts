@@ -181,7 +181,7 @@ export const funcionarios = pgTable(
       .references(() => restaurantes.id, { onDelete: 'cascade' }),
     nome: text('nome').notNull(),
     telefone: text('telefone'),
-    /** garcom, atendente, caixa, cozinheiro, auxiliar_cozinha, gerente ou outro. */
+    /** garcom, atendente, caixa, cozinheiro, auxiliar_cozinha, entregador, gerente ou outro. */
     cargo: text('cargo').notNull(),
     /** Nome do cargo quando é "outro" (ex.: Barman). */
     cargoDescricao: text('cargo_descricao'),
