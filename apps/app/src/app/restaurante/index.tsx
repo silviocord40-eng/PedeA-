@@ -1,15 +1,14 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 
-import { CampoFoto } from '@/components/campo-foto';
-import { LinkDePedidos } from '@/components/link-pedidos';
+import { Miniatura } from '@/components/campo-foto';
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type MeuRestaurante } from '@/lib/api';
-import { formatarData, lerPreco, mascaraCelular, mascaraCnpj, precoParaCampo } from '@/lib/formatar';
+import { formatarData } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
@@ -68,43 +67,73 @@ export default function MeuRestauranteTela() {
   }
 
   const { restaurante } = estado;
+  const aprovado = restaurante.situacao === 'aprovado';
   return (
     <Tela>
-      <ThemedText type="subtitle">{restaurante.nome}</ThemedText>
-      <SituacaoCadastro situacao={restaurante.situacao} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+        {restaurante.logoUrl ? (
+          <Miniatura url={restaurante.logoUrl} rotulo={restaurante.nome} tamanho={56} redonda />
+        ) : null}
+        <ThemedText type="subtitle" style={{ flex: 1 }}>
+          {restaurante.nome}
+        </ThemedText>
+      </View>
+      {aprovado ? null : <SituacaoCadastro situacao={restaurante.situacao} />}
       <SituacaoAssinatura assinatura={restaurante.assinatura} />
-      <LinkDePedidos token={token} aprovado={restaurante.situacao === 'aprovado'} />
-      {restaurante.situacao === 'aprovado' ? (
-        <AjustesLoja
+      {aprovado ? (
+        <AbrirLoja
           restaurante={restaurante}
           aoMudar={(r) => setEstado({ tipo: 'ok', restaurante: { ...restaurante, ...r } })}
         />
       ) : null}
-      <Botao titulo="Pedidos" onPress={() => router.push('/restaurante/pedidos')} />
-      <Botao
-        titulo="Métricas e faturamento"
-        variante="secundario"
-        onPress={() => router.push('/restaurante/metricas')}
-      />
-      <Botao titulo="Montar cardápio" variante="secundario" onPress={() => router.push('/restaurante/cardapio')} />
-      <Botao titulo="Mesas e QR Codes" variante="secundario" onPress={() => router.push('/restaurante/mesas')} />
-      <Botao titulo="Funcionários" variante="secundario" onPress={() => router.push('/restaurante/funcionarios')} />
-      <Botao titulo="Entregadores" variante="secundario" onPress={() => router.push('/restaurante/entregadores')} />
-      <Cartao>
-        <ThemedText type="smallBold">Dados do cadastro</ThemedText>
-        <ThemedText type="small">CNPJ: {mascaraCnpj(restaurante.cnpj)}</ThemedText>
-        <ThemedText type="small">Celular: {mascaraCelular(restaurante.telefone.replace('+55', ''))}</ThemedText>
-        <ThemedText type="small">Endereço: {restaurante.enderecoTexto}</ThemedText>
-      </Cartao>
-      <FotosLoja
-        restaurante={restaurante}
-        aoMudar={(r) => setEstado({ tipo: 'ok', restaurante: { ...restaurante, ...r } })}
-      />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
+        {ATALHOS.map((a) => (
+          <Atalho key={a.titulo} {...a} />
+        ))}
+      </View>
     </Tela>
   );
 }
 
-function AjustesLoja({
+const ATALHOS = [
+  { icone: '🧾', titulo: 'Pedidos', dica: 'Delivery, retirada e mesa', rota: '/restaurante/pedidos' },
+  { icone: '🍽️', titulo: 'Cardápio', dica: 'Produtos, fotos e preços', rota: '/restaurante/cardapio' },
+  { icone: '👥', titulo: 'Profissionais', dica: 'Equipe, funções e comissão', rota: '/restaurante/funcionarios' },
+  { icone: '🏪', titulo: 'Minha loja', dica: 'Dados, horários e link', rota: '/restaurante/loja' },
+  { icone: '📊', titulo: 'Relatórios gerenciais', dica: 'Vendas, lucro e comissões', rota: '/restaurante/metricas' },
+  { icone: '🪑', titulo: 'Mesas e QR Code', dica: 'Pedidos na mesa', rota: '/restaurante/mesas' },
+  { icone: '🛵', titulo: 'Entregadores', dica: 'Quem leva os pedidos', rota: '/restaurante/entregadores' },
+] as const;
+
+function Atalho({ icone, titulo, dica, rota }: (typeof ATALHOS)[number]) {
+  const tema = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={titulo}
+      onPress={() => router.push(rota)}
+      style={({ pressed }) => ({
+        width: '48%',
+        flexGrow: 1,
+        minHeight: 116,
+        padding: Spacing.three,
+        gap: Spacing.one,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderColor: tema.border,
+        backgroundColor: pressed ? tema.backgroundElement : tema.background,
+      })}>
+      <ThemedText style={{ fontSize: 30, lineHeight: 36 }}>{icone}</ThemedText>
+      <ThemedText type="smallBold">{titulo}</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        {dica}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+/** Abrir e fechar a loja fica à mão, na tela inicial. */
+function AbrirLoja({
   restaurante,
   aoMudar,
 }: {
@@ -113,28 +142,9 @@ function AjustesLoja({
 }) {
   const { token } = useSessao();
   const tema = useTheme();
-  const [taxa, setTaxa] = useState(precoParaCampo(restaurante.taxaEntregaCentavos));
-  const [tempos, setTempos] = useState({
-    entregaMin: String(restaurante.tempoEntregaMin),
-    entregaMax: String(restaurante.tempoEntregaMax),
-    retiradaMin: String(restaurante.tempoRetiradaMin),
-    retiradaMax: String(restaurante.tempoRetiradaMax),
-  });
-  const mudarTempo = (campo: keyof typeof tempos, valor: string) =>
-    setTempos((t) => ({ ...t, [campo]: valor.replace(/\D/g, '').slice(0, 3) }));
-  const temposMudaram =
-    Number(tempos.entregaMin) !== restaurante.tempoEntregaMin ||
-    Number(tempos.entregaMax) !== restaurante.tempoEntregaMax ||
-    Number(tempos.retiradaMin) !== restaurante.tempoRetiradaMin ||
-    Number(tempos.retiradaMax) !== restaurante.tempoRetiradaMax;
-  const temposValidos =
-    Object.values(tempos).every((v) => Number(v) >= 1 && Number(v) <= 240) &&
-    Number(tempos.entregaMin) <= Number(tempos.entregaMax) &&
-    Number(tempos.retiradaMin) <= Number(tempos.retiradaMax);
-  const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-
-  async function salvar(dados: Record<string, unknown>) {
+  const [erro, setErro] = useState<string | null>(null);
+  async function alternar() {
     setErro(null);
     setOcupado(true);
     try {
@@ -142,7 +152,7 @@ function AjustesLoja({
         await api<MeuRestaurante>('/restaurantes/meu', {
           metodo: 'PATCH',
           token,
-          corpo: dados,
+          corpo: { aberto: !restaurante.aberto },
         }),
       );
     } catch (e) {
@@ -151,135 +161,16 @@ function AjustesLoja({
       setOcupado(false);
     }
   }
-
-  const taxaCentavos = lerPreco(taxa);
   return (
     <Cartao>
-      <ThemedText
-        type="smallBold"
-        style={{
-          color: restaurante.aberto ? tema.success : tema.textSecondary,
-        }}>
+      <ThemedText type="smallBold" style={{ color: restaurante.aberto ? tema.success : tema.textSecondary }}>
         {restaurante.aberto ? 'Loja aberta, recebendo pedidos' : 'Loja fechada'}
       </ThemedText>
       <Botao
         titulo={restaurante.aberto ? 'Fechar a loja' : 'Abrir a loja'}
         variante={restaurante.aberto ? 'secundario' : 'primario'}
         carregando={ocupado}
-        onPress={() => salvar({ aberto: !restaurante.aberto })}
-      />
-      <Botao
-        titulo={restaurante.aceitaDelivery ? 'Parar de fazer entregas' : 'Voltar a fazer entregas'}
-        variante="secundario"
-        desativado={ocupado}
-        onPress={() => salvar({ aceitaDelivery: !restaurante.aceitaDelivery })}
-      />
-      <Botao
-        titulo={restaurante.aceitaRetirada ? 'Parar a retirada na loja' : 'Aceitar retirada na loja'}
-        variante="secundario"
-        desativado={ocupado}
-        onPress={() => salvar({ aceitaRetirada: !restaurante.aceitaRetirada })}
-      />
-      <ThemedText type="smallBold">Tempo que o cliente vê (minutos)</ThemedText>
-      <View style={{ flexDirection: 'row', gap: Spacing.two }}>
-        <View style={{ flex: 1 }}>
-          <Campo
-            rotulo="Entrega: de"
-            keyboardType="number-pad"
-            value={tempos.entregaMin}
-            onChangeText={(v) => mudarTempo('entregaMin', v)}
-          />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Campo
-            rotulo="até"
-            keyboardType="number-pad"
-            value={tempos.entregaMax}
-            onChangeText={(v) => mudarTempo('entregaMax', v)}
-          />
-        </View>
-      </View>
-      <View style={{ flexDirection: 'row', gap: Spacing.two }}>
-        <View style={{ flex: 1 }}>
-          <Campo
-            rotulo="Retirada: de"
-            keyboardType="number-pad"
-            value={tempos.retiradaMin}
-            onChangeText={(v) => mudarTempo('retiradaMin', v)}
-          />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Campo
-            rotulo="até"
-            keyboardType="number-pad"
-            value={tempos.retiradaMax}
-            onChangeText={(v) => mudarTempo('retiradaMax', v)}
-          />
-        </View>
-      </View>
-      {temposMudaram ? (
-        <Botao
-          titulo="Salvar tempos"
-          desativado={ocupado || !temposValidos}
-          onPress={() =>
-            salvar({
-              tempoEntregaMin: Number(tempos.entregaMin),
-              tempoEntregaMax: Number(tempos.entregaMax),
-              tempoRetiradaMin: Number(tempos.retiradaMin),
-              tempoRetiradaMax: Number(tempos.retiradaMax),
-            })
-          }
-        />
-      ) : null}
-      <Campo
-        rotulo="Taxa de entrega (R$)"
-        keyboardType="decimal-pad"
-        placeholder="0,00"
-        value={taxa}
-        onChangeText={setTaxa}
-      />
-      {taxaCentavos !== null && taxaCentavos !== restaurante.taxaEntregaCentavos ? (
-        <Botao
-          titulo="Salvar taxa de entrega"
-          desativado={ocupado}
-          onPress={() => salvar({ taxaEntregaCentavos: taxaCentavos })}
-        />
-      ) : null}
-      <Erro mensagem={erro} />
-    </Cartao>
-  );
-}
-
-/** Logomarca e foto do restaurante: salvam assim que a foto termina de enviar. */
-function FotosLoja({
-  restaurante,
-  aoMudar,
-}: {
-  restaurante: MeuRestaurante;
-  aoMudar: (r: Partial<MeuRestaurante>) => void;
-}) {
-  const { token } = useSessao();
-  const [erro, setErro] = useState<string | null>(null);
-
-  async function salvar(dados: { logoUrl?: string | null; fotoUrl?: string | null }) {
-    setErro(null);
-    try {
-      const r = await api<MeuRestaurante>('/restaurantes/meu', { metodo: 'PATCH', token, corpo: dados });
-      aoMudar({ logoUrl: r.logoUrl, fotoUrl: r.fotoUrl });
-    } catch (e) {
-      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
-    }
-  }
-
-  return (
-    <Cartao>
-      <CampoFoto rotulo="Logomarca" valor={restaurante.logoUrl} aoMudar={(logoUrl) => salvar({ logoUrl })} />
-      <CampoFoto
-        rotulo="Foto do restaurante"
-        valor={restaurante.fotoUrl}
-        aoMudar={(fotoUrl) => salvar({ fotoUrl })}
-        formato="largo"
-        dica="Aparece no topo do seu cardápio."
+        onPress={alternar}
       />
       <Erro mensagem={erro} />
     </Cartao>

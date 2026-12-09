@@ -11,6 +11,7 @@ import {
 import { desc, eq, like, or } from 'drizzle-orm';
 import QRCode from 'qrcode';
 import type { Usuario } from '../auth/auth.service.js';
+import type { Horario } from '../comum/horarios.js';
 import { gerarSlug, slugValido } from '../comum/slug.js';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
@@ -30,6 +31,8 @@ export interface DadosCadastro {
   fotoUrl?: string | null;
   /** Link escolhido pelo dono (/r/<slug>). Se não vier, é gerado pelo nome. */
   slug?: string;
+  descricao?: string | null;
+  horarios?: Horario[];
 }
 
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
@@ -113,6 +116,8 @@ export class RestaurantesService {
         ...(uf ? { uf } : {}),
         logoUrl: dados.logoUrl ?? null,
         fotoUrl: dados.fotoUrl ?? null,
+        descricao: dados.descricao ?? null,
+        horarios: dados.horarios ?? [],
       })
       .returning();
     if (dono.papel === 'cliente') {
@@ -147,7 +152,7 @@ export class RestaurantesService {
     };
   }
 
-  /** Abrir/fechar a loja, aceitar delivery, taxa de entrega, logomarca e foto. */
+  /** Dados da loja e ajustes: abrir/fechar, entrega, retirada, tempos, horários, link, logomarca e foto. */
   async ajustar(
     donoId: string,
     dados: {
@@ -163,6 +168,10 @@ export class RestaurantesService {
       tempoRetiradaMin?: number;
       tempoRetiradaMax?: number;
       slug?: string;
+      nome?: string;
+      enderecoTexto?: string;
+      descricao?: string | null;
+      horarios?: Horario[];
     },
   ) {
     const atual = await this.doDono(donoId);

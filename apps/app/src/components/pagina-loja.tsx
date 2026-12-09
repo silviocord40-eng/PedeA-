@@ -5,9 +5,9 @@ import { ActivityIndicator } from 'react-native';
 import { CabecalhoLoja } from '@/components/cabecalho-loja';
 import { CardapioCliente } from '@/components/cardapio-cliente';
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Erro, Tela } from '@/components/ui';
+import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { useSessao } from '@/lib/sessao';
-import { api, type CardapioPublico, ErroApi, faixaDeTempo } from '@/lib/api';
+import { api, type CardapioPublico, ErroApi, faixaDeTempo, resumoHorarios } from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
 import { formatarPreco } from '@/lib/formatar';
 
@@ -46,6 +46,17 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
           {r.endereco}
         </ThemedText>
       </CabecalhoLoja>
+      {r.descricao ? <ThemedText type="small">{r.descricao}</ThemedText> : null}
+      {r.horarios?.length ? (
+        <Cartao>
+          <ThemedText type="smallBold">Horário de atendimento</ThemedText>
+          {resumoHorarios(r.horarios).map((l) => (
+            <ThemedText key={l} type="small">
+              {l}
+            </ThemedText>
+          ))}
+        </Cartao>
+      ) : null}
       {r.aberto ? (
         <>
           {r.aceitaDelivery ? (

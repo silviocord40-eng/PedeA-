@@ -23,7 +23,9 @@ function lerOpcoes(texto: string): { nome: string; precoCentavos: number }[] | n
     const centavos = lerPreco(preco);
     return centavos === null ? null : { nome, precoCentavos: centavos };
   });
-  return opcoes.every((o) => o !== null) && opcoes.length ? (opcoes as { nome: string; precoCentavos: number }[]) : null;
+  return opcoes.every((o) => o !== null) && opcoes.length
+    ? (opcoes as { nome: string; precoCentavos: number }[])
+    : null;
 }
 
 export default function ItemTela() {
@@ -39,6 +41,7 @@ export default function ItemTela() {
   const [custo, setCusto] = useState('');
   const [categoriaId, setCategoriaId] = useState<string | null>(null);
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
+  const [preparo, setPreparo] = useState('');
   const [disponivel, setDisponivel] = useState(true);
   const [grupos, setGrupos] = useState<GrupoAdicionais[]>([]);
   const [erro, setErro] = useState<string | null>(null);
@@ -63,6 +66,7 @@ export default function ItemTela() {
         setCusto(item.custoCentavos != null ? precoParaCampo(item.custoCentavos) : '');
         setCategoriaId(item.categoriaId);
         setFotoUrl(item.fotoUrl);
+        setPreparo(item.tempoPreparoMin ? String(item.tempoPreparoMin) : '');
         setDisponivel(item.disponivel);
         setGrupos(item.grupos);
       }
@@ -104,6 +108,7 @@ export default function ItemTela() {
         custoCentavos,
         categoriaId,
         fotoUrl: fotoUrl || null,
+        tempoPreparoMin: Number(preparo) || null,
         disponivel,
       };
       if (id) {
@@ -156,10 +161,16 @@ export default function ItemTela() {
   return (
     <Tela>
       <ThemedText type="subtitle">{id ? 'Editar item' : 'Novo item'}</ThemedText>
+      <CampoFoto
+        rotulo="Foto do produto (opcional)"
+        valor={fotoUrl}
+        aoMudar={setFotoUrl}
+        dica="Pratos com foto costumam vender mais."
+      />
       <Campo rotulo="Nome" placeholder="Ex.: Moqueca capixaba" value={nome} onChangeText={setNome} />
       <Campo
-        rotulo="Descrição"
-        placeholder="Ex.: Serve 2 pessoas"
+        rotulo="Composição"
+        placeholder="Ex.: Peixe, camarão, tomate, coentro e urucum. Serve 2 pessoas."
         value={descricao}
         onChangeText={setDescricao}
         multiline
@@ -171,6 +182,13 @@ export default function ItemTela() {
         value={preco}
         onChangeText={setPreco}
         dica={preco && precoCentavos === null ? 'Use o formato 25,90.' : undefined}
+      />
+      <Campo
+        rotulo="Tempo de preparo (minutos, opcional)"
+        placeholder="Ex.: 25"
+        keyboardType="number-pad"
+        value={preparo}
+        onChangeText={(v) => setPreparo(v.replace(/\D/g, '').slice(0, 3))}
       />
       <Campo
         rotulo="Custo para fazer (R$, opcional)"
@@ -198,7 +216,10 @@ export default function ItemTela() {
                 onPress={() => setCategoriaId(c.id)}
                 style={[
                   estilos.chip,
-                  { borderColor: ativa ? tema.primary : tema.border, backgroundColor: ativa ? tema.primary : 'transparent' },
+                  {
+                    borderColor: ativa ? tema.primary : tema.border,
+                    backgroundColor: ativa ? tema.primary : 'transparent',
+                  },
                 ]}>
                 <ThemedText type="small" style={{ color: ativa ? tema.onPrimary : tema.text }}>
                   {c.nome}
@@ -209,12 +230,6 @@ export default function ItemTela() {
         </View>
       </View>
 
-      <CampoFoto
-        rotulo="Foto do produto (opcional)"
-        valor={fotoUrl}
-        aoMudar={setFotoUrl}
-        dica="Pratos com foto costumam vender mais."
-      />
       <View style={estilos.linha}>
         <ThemedText style={{ flex: 1 }}>Disponível para pedidos</ThemedText>
         <Switch
@@ -222,7 +237,7 @@ export default function ItemTela() {
           value={disponivel}
           onValueChange={setDisponivel}
           trackColor={{ true: tema.primary, false: tema.border }}
-            thumbColor="#ffffff"
+          thumbColor="#ffffff"
         />
       </View>
 
@@ -243,7 +258,9 @@ export default function ItemTela() {
             <Cartao key={g.id}>
               <ThemedText type="smallBold">{g.nome}</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                {g.minimo > 0 ? `Obrigatório, escolha ${g.minimo === g.maximo ? g.minimo : `de ${g.minimo} a ${g.maximo}`}` : `Opcional, até ${g.maximo}`}
+                {g.minimo > 0
+                  ? `Obrigatório, escolha ${g.minimo === g.maximo ? g.minimo : `de ${g.minimo} a ${g.maximo}`}`
+                  : `Opcional, até ${g.maximo}`}
               </ThemedText>
               {g.adicionais.map((a) => (
                 <ThemedText key={a.id} type="small">
@@ -256,7 +273,12 @@ export default function ItemTela() {
           ))}
           <Cartao>
             <ThemedText type="smallBold">Novo grupo de adicionais</ThemedText>
-            <Campo rotulo="Nome do grupo" placeholder="Ex.: Acompanhamento" value={grupoNome} onChangeText={setGrupoNome} />
+            <Campo
+              rotulo="Nome do grupo"
+              placeholder="Ex.: Acompanhamento"
+              value={grupoNome}
+              onChangeText={setGrupoNome}
+            />
             <View style={estilos.linha}>
               <View style={{ flex: 1 }}>
                 <Campo rotulo="Mínimo" keyboardType="number-pad" value={grupoMin} onChangeText={setGrupoMin} />

@@ -15,6 +15,7 @@ export interface DadosItem {
   custoCentavos?: number | null;
   categoriaId?: string | null;
   fotoUrl?: string | null;
+  tempoPreparoMin?: number | null;
   disponivel?: boolean;
   ordem?: number;
 }
@@ -77,6 +78,7 @@ export class CardapioService {
         custoCentavos: dados.custoCentavos ?? null,
         categoriaId: dados.categoriaId ?? null,
         fotoUrl: dados.fotoUrl ?? null,
+        tempoPreparoMin: dados.tempoPreparoMin ?? null,
         disponivel: dados.disponivel ?? true,
         ordem: dados.ordem ?? 0,
       })
@@ -246,6 +248,8 @@ export class CardapioService {
       endereco: loja.enderecoTexto,
       logoUrl: loja.logoUrl,
       fotoUrl: loja.fotoUrl,
+      descricao: loja.descricao,
+      horarios: loja.horarios,
       slug: loja.slug,
       aceitaRetirada: loja.aceitaRetirada,
       tempoEntrega: { min: loja.tempoEntregaMin, max: loja.tempoEntregaMax },

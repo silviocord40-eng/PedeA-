@@ -62,6 +62,40 @@ export interface Usuario {
   temSenha?: boolean;
 }
 
+/** Período de atendimento. dia: 0 = domingo ... 6 = sábado. */
+export interface Horario {
+  dia: number;
+  abre: string;
+  fecha: string;
+}
+
+export const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+
+/** "Seg a Sex: 11:00–15:00 e 18:00–23:00" agrupando dias seguidos com o mesmo horário. */
+export function resumoHorarios(horarios: Horario[]): string[] {
+  const porDia = DIAS_SEMANA.map((_, d) =>
+    horarios
+      .filter((h) => h.dia === d)
+      .map((h) => `${h.abre}–${h.fecha}`)
+      .join(' e '),
+  );
+  const ordem = [1, 2, 3, 4, 5, 6, 0];
+  const linhas: string[] = [];
+  let i = 0;
+  while (i < ordem.length) {
+    const texto = porDia[ordem[i]!];
+    let j = i;
+    while (j + 1 < ordem.length && porDia[ordem[j + 1]!] === texto) j++;
+    if (texto) {
+      const curto = (d: number) => DIAS_SEMANA[d]!.slice(0, 3);
+      const dias = i === j ? DIAS_SEMANA[ordem[i]!] : `${curto(ordem[i]!)} a ${curto(ordem[j]!)}`;
+      linhas.push(`${dias}: ${texto}`);
+    }
+    i = j + 1;
+  }
+  return linhas;
+}
+
 export type StatusAssinatura = 'aguardando_aprovacao' | 'teste' | 'ativa' | 'carencia' | 'bloqueada';
 
 export interface MeuRestaurante {
@@ -84,6 +118,8 @@ export interface MeuRestaurante {
   tempoEntregaMax: number;
   tempoRetiradaMin: number;
   tempoRetiradaMax: number;
+  descricao: string | null;
+  horarios: Horario[];
   assinatura: {
     status: StatusAssinatura;
     precoMensal: string;
@@ -114,6 +150,8 @@ export interface ItemCardapio {
   custoCentavos?: number | null;
   categoriaId: string | null;
   fotoUrl: string | null;
+  /** Minutos, opcional. */
+  tempoPreparoMin: number | null;
   disponivel: boolean;
   grupos: GrupoAdicionais[];
 }
@@ -144,6 +182,8 @@ export interface Loja {
   aceitaRetirada: boolean;
   tempoEntrega: { min: number; max: number };
   tempoRetirada: { min: number; max: number };
+  descricao: string | null;
+  horarios: Horario[];
 }
 
 /** "40–60 min" */
@@ -307,6 +347,8 @@ export interface Funcionario {
   telefone: string | null;
   cargo: Cargo;
   cargoDescricao: string | null;
+  funcaoDescricao: string | null;
+  endereco: string | null;
   /** Em %, só para garçom. */
   comissaoPercentual: number | null;
   fotoUrl: string | null;

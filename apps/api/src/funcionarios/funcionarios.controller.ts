@@ -38,6 +38,8 @@ export class FuncionariosController {
       telefone: textoAnulavel(corpo, 'telefone') ?? null,
       cargo: lerCargo(corpo) ?? semCargo(),
       cargoDescricao: textoAnulavel(corpo, 'cargoDescricao') ?? null,
+      funcaoDescricao: textoAnulavel(corpo, 'funcaoDescricao') ?? null,
+      endereco: textoAnulavel(corpo, 'endereco') ?? null,
       comissaoPercentual: lerComissao(corpo) ?? null,
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl') ?? null,
     };
@@ -51,6 +53,8 @@ export class FuncionariosController {
       telefone: textoAnulavel(corpo, 'telefone'),
       cargo: lerCargo(corpo),
       cargoDescricao: textoAnulavel(corpo, 'cargoDescricao'),
+      funcaoDescricao: textoAnulavel(corpo, 'funcaoDescricao'),
+      endereco: textoAnulavel(corpo, 'endereco'),
       comissaoPercentual: lerComissao(corpo),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
     };

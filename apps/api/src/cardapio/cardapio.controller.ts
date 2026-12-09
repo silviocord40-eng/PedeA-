@@ -35,6 +35,7 @@ function lerItem(corpo: unknown): DadosItem {
     custoCentavos: inteiroAnulavel(corpo, 'custoCentavos', 'O custo'),
     categoriaId: textoAnulavel(corpo, 'categoriaId'),
     fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
+    tempoPreparoMin: inteiroAnulavel(corpo, 'tempoPreparoMin', 'O tempo de preparo', 1),
     disponivel: booleanoOpcional(corpo, 'disponivel'),
     ordem: inteiroOpcional(corpo, 'ordem', 'A ordem'),
   };
