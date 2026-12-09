@@ -1,0 +1,284 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { api, type Cardapio, ErroApi, type GrupoAdicionais, type ItemCardapio } from '@/lib/api';
+import { formatarPreco, lerPreco, precoParaCampo } from '@/lib/formatar';
+import { useExigirLogin } from '@/lib/use-exigir-login';
+
+/** Lê as opções digitadas, uma por linha: "Pirão" ou "Pirão - 5,00". */
+function lerOpcoes(texto: string): { nome: string; precoCentavos: number }[] | null {
+  const linhas = texto
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const opcoes = linhas.map((linha) => {
+    const [nome, preco] = linha.split(/\s+-\s+/);
+    if (preco === undefined) return { nome, precoCentavos: 0 };
+    const centavos = lerPreco(preco);
+    return centavos === null ? null : { nome, precoCentavos: centavos };
+  });
+  return opcoes.every((o) => o !== null) && opcoes.length ? (opcoes as { nome: string; precoCentavos: number }[]) : null;
+}
+
+export default function ItemTela() {
+  const { token } = useExigirLogin();
+  const tema = useTheme();
+  const { id: idParam } = useLocalSearchParams<{ id?: string }>();
+  const [id, setId] = useState<string | undefined>(idParam);
+  const [carregando, setCarregando] = useState(true);
+  const [categorias, setCategorias] = useState<{ id: string; nome: string }[]>([]);
+  const [nome, setNome] = useState('');
+  const [descricao, setDescricao] = useState('');
+  const [preco, setPreco] = useState('');
+  const [categoriaId, setCategoriaId] = useState<string | null>(null);
+  const [fotoUrl, setFotoUrl] = useState('');
+  const [disponivel, setDisponivel] = useState(true);
+  const [grupos, setGrupos] = useState<GrupoAdicionais[]>([]);
+  const [erro, setErro] = useState<string | null>(null);
+  const [salvando, setSalvando] = useState(false);
+
+  const [grupoNome, setGrupoNome] = useState('');
+  const [grupoMin, setGrupoMin] = useState('0');
+  const [grupoMax, setGrupoMax] = useState('1');
+  const [grupoOpcoes, setGrupoOpcoes] = useState('');
+
+  const carregar = useCallback(async () => {
+    if (!token) return;
+    try {
+      const cardapio = await api<Cardapio>('/restaurantes/meu/cardapio', { token });
+      setCategorias(cardapio.categorias.map((c) => ({ id: c.id, nome: c.nome })));
+      const todos: ItemCardapio[] = [...cardapio.categorias.flatMap((c) => c.itens), ...cardapio.semCategoria];
+      const item = id ? todos.find((i) => i.id === id) : undefined;
+      if (item) {
+        setNome(item.nome);
+        setDescricao(item.descricao ?? '');
+        setPreco(precoParaCampo(item.precoCentavos));
+        setCategoriaId(item.categoriaId);
+        setFotoUrl(item.fotoUrl ?? '');
+        setDisponivel(item.disponivel);
+        setGrupos(item.grupos);
+      }
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setCarregando(false);
+    }
+  }, [token, id]);
+
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+
+  async function executar(acao: () => Promise<void>) {
+    setErro(null);
+    setSalvando(true);
+    try {
+      await acao();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  const precoCentavos = lerPreco(preco);
+
+  const salvar = () =>
+    executar(async () => {
+      if (precoCentavos === null) throw new ErroApi(400, 'Preço inválido. Use o formato 25,90.');
+      const corpo = {
+        nome,
+        descricao: descricao || null,
+        precoCentavos,
+        categoriaId,
+        fotoUrl: fotoUrl || null,
+        disponivel,
+      };
+      if (id) {
+        await api(`/restaurantes/meu/itens/${id}`, { metodo: 'PATCH', token, corpo });
+        router.back();
+      } else {
+        const novo = await api<ItemCardapio>('/restaurantes/meu/itens', { metodo: 'POST', token, corpo });
+        // Fica na tela para o restaurante poder adicionar os adicionais.
+        setId(novo.id);
+        router.setParams({ id: novo.id });
+      }
+    });
+
+  const apagar = () =>
+    executar(async () => {
+      await api(`/restaurantes/meu/itens/${id}`, { metodo: 'DELETE', token });
+      router.back();
+    });
+
+  const criarGrupo = () =>
+    executar(async () => {
+      const opcoes = lerOpcoes(grupoOpcoes);
+      if (!opcoes) throw new ErroApi(400, 'Confira as opções: uma por linha, com o preço depois de " - " se houver.');
+      const grupo = await api<GrupoAdicionais>(`/restaurantes/meu/itens/${id}/grupos`, {
+        metodo: 'POST',
+        token,
+        corpo: { nome: grupoNome, minimo: Number(grupoMin) || 0, maximo: Number(grupoMax) || 1, opcoes },
+      });
+      setGrupos((g) => [...g, grupo]);
+      setGrupoNome('');
+      setGrupoOpcoes('');
+      setGrupoMin('0');
+      setGrupoMax('1');
+    });
+
+  const apagarGrupo = (grupoId: string) =>
+    executar(async () => {
+      await api(`/restaurantes/meu/grupos/${grupoId}`, { metodo: 'DELETE', token });
+      setGrupos((g) => g.filter((x) => x.id !== grupoId));
+    });
+
+  if (carregando) {
+    return (
+      <Tela>
+        <ActivityIndicator />
+      </Tela>
+    );
+  }
+
+  return (
+    <Tela>
+      <ThemedText type="subtitle">{id ? 'Editar item' : 'Novo item'}</ThemedText>
+      <Campo rotulo="Nome" placeholder="Ex.: Moqueca capixaba" value={nome} onChangeText={setNome} />
+      <Campo
+        rotulo="Descrição"
+        placeholder="Ex.: Serve 2 pessoas"
+        value={descricao}
+        onChangeText={setDescricao}
+        multiline
+      />
+      <Campo
+        rotulo="Preço (R$)"
+        placeholder="25,90"
+        keyboardType="decimal-pad"
+        value={preco}
+        onChangeText={setPreco}
+        dica={preco && precoCentavos === null ? 'Use o formato 25,90.' : undefined}
+      />
+
+      <View style={{ gap: Spacing.one }}>
+        <ThemedText type="smallBold">Categoria</ThemedText>
+        <View style={estilos.chips}>
+          {[{ id: null, nome: 'Sem categoria' }, ...categorias].map((c) => {
+            const ativa = categoriaId === c.id;
+            return (
+              <Pressable
+                key={c.id ?? 'nenhuma'}
+                accessibilityRole="radio"
+                accessibilityState={{ checked: ativa }}
+                onPress={() => setCategoriaId(c.id)}
+                style={[
+                  estilos.chip,
+                  { borderColor: ativa ? tema.primary : tema.border, backgroundColor: ativa ? tema.primary : 'transparent' },
+                ]}>
+                <ThemedText type="small" style={{ color: ativa ? tema.onPrimary : tema.text }}>
+                  {c.nome}
+                </ThemedText>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <Campo
+        rotulo="Link da foto (opcional)"
+        placeholder="https://..."
+        autoCapitalize="none"
+        keyboardType="url"
+        value={fotoUrl}
+        onChangeText={setFotoUrl}
+        dica="O envio de fotos pelo app entra numa próxima etapa."
+      />
+      <View style={estilos.linha}>
+        <ThemedText style={{ flex: 1 }}>Disponível para pedidos</ThemedText>
+        <Switch
+          accessibilityLabel="Disponível para pedidos"
+          value={disponivel}
+          onValueChange={setDisponivel}
+          trackColor={{ true: tema.primary, false: tema.border }}
+            thumbColor="#ffffff"
+        />
+      </View>
+
+      <Erro mensagem={erro} />
+      <Botao
+        titulo={id ? 'Salvar alterações' : 'Criar item'}
+        onPress={salvar}
+        carregando={salvando}
+        desativado={!nome.trim() || precoCentavos === null}
+      />
+
+      {id ? (
+        <>
+          <ThemedText type="smallBold" style={{ marginTop: Spacing.three }}>
+            Adicionais
+          </ThemedText>
+          {grupos.map((g) => (
+            <Cartao key={g.id}>
+              <ThemedText type="smallBold">{g.nome}</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {g.minimo > 0 ? `Obrigatório, escolha ${g.minimo === g.maximo ? g.minimo : `de ${g.minimo} a ${g.maximo}`}` : `Opcional, até ${g.maximo}`}
+              </ThemedText>
+              {g.adicionais.map((a) => (
+                <ThemedText key={a.id} type="small">
+                  {a.nome}
+                  {a.precoCentavos ? ` (+ ${formatarPreco(a.precoCentavos)})` : ''}
+                </ThemedText>
+              ))}
+              <Botao titulo="Apagar grupo" variante="secundario" onPress={() => apagarGrupo(g.id)} />
+            </Cartao>
+          ))}
+          <Cartao>
+            <ThemedText type="smallBold">Novo grupo de adicionais</ThemedText>
+            <Campo rotulo="Nome do grupo" placeholder="Ex.: Acompanhamento" value={grupoNome} onChangeText={setGrupoNome} />
+            <View style={estilos.linha}>
+              <View style={{ flex: 1 }}>
+                <Campo rotulo="Mínimo" keyboardType="number-pad" value={grupoMin} onChangeText={setGrupoMin} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Campo rotulo="Máximo" keyboardType="number-pad" value={grupoMax} onChangeText={setGrupoMax} />
+              </View>
+            </View>
+            <Campo
+              rotulo="Opções, uma por linha"
+              placeholder={'Arroz\nPirão - 5,00'}
+              multiline
+              numberOfLines={4}
+              value={grupoOpcoes}
+              onChangeText={setGrupoOpcoes}
+              dica='Mínimo 0 deixa o grupo opcional. Para cobrar a mais, escreva " - " e o preço.'
+            />
+            <Botao
+              titulo="Adicionar grupo"
+              variante="secundario"
+              onPress={criarGrupo}
+              carregando={salvando}
+              desativado={!grupoNome.trim() || !grupoOpcoes.trim()}
+            />
+          </Cartao>
+          <Botao titulo="Apagar item" variante="secundario" onPress={apagar} />
+        </>
+      ) : (
+        <ThemedText type="small" themeColor="textSecondary">
+          Depois de criar o item, você pode adicionar os adicionais (ex.: ponto da carne, extras).
+        </ThemedText>
+      )}
+    </Tela>
+  );
+}
+
+const estilos = StyleSheet.create({
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.one },
+  linha: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
+});

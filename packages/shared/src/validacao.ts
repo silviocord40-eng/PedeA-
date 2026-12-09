@@ -32,3 +32,11 @@ export function normalizarCnpj(entrada: string): string | null {
 export function formatarCnpj(cnpj: string): string {
   return cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
 }
+
+/** Converte "25,90", "25.90", "R$ 25" etc. em centavos. Devolve null se não for um preço válido. */
+export function lerPreco(texto: string): number | null {
+  const limpo = texto.replace(/R\$|\s/g, '');
+  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(limpo)) return null;
+  const [reais, centavos = ''] = limpo.replace(',', '.').split('.');
+  return Number(reais) * 100 + Number(centavos.padEnd(2, '0'));
+}

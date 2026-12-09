@@ -41,5 +41,11 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `GET /admin/restaurantes` | Admin | Lista restaurantes, com filtro `?situacao=pendente` |
 | `POST /admin/restaurantes/:id/aprovar` | Admin | Aprova e começa o teste grátis de 30 dias |
 | `POST /admin/restaurantes/:id/recusar` | Admin | Recusa o cadastro |
+| `GET /restaurantes/meu/cardapio` | Dono | Cardápio completo, com itens pausados |
+| `POST/PATCH/DELETE /restaurantes/meu/categorias[/:id]` | Dono | Categorias do cardápio |
+| `POST/PATCH/DELETE /restaurantes/meu/itens[/:id]` | Dono | Itens; `{"disponivel": false}` pausa um item |
+| `POST /restaurantes/meu/itens/:id/grupos` | Dono | Cria um grupo de adicionais com suas opções |
+| `PUT/DELETE /restaurantes/meu/grupos/:id` | Dono | Substitui ou apaga um grupo de adicionais |
+| `GET /lojas/:id/cardapio` | Público | Cardápio que o cliente vê: só loja aprovada e em dia, só itens disponíveis |
 
 O token vai no cabeçalho `Authorization: Bearer <token>`. Admins são os celulares listados em `ADMIN_TELEFONES`.

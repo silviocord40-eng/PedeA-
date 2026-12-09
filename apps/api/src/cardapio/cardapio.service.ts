@@ -1,0 +1,278 @@
+import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { lojaPodeVender } from '@pedeai/shared';
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import { idValido } from '../comum/validar.js';
+import { DB, type Db } from '../db/db.js';
+import { adicionais, assinaturas, categorias, gruposAdicionais, itensCardapio, restaurantes } from '../db/schema.js';
+
+export type Categoria = typeof categorias.$inferSelect;
+export type Item = typeof itensCardapio.$inferSelect;
+
+export interface DadosItem {
+  nome?: string;
+  descricao?: string | null;
+  precoCentavos?: number;
+  categoriaId?: string | null;
+  fotoUrl?: string | null;
+  disponivel?: boolean;
+  ordem?: number;
+}
+
+export interface DadosGrupo {
+  nome: string;
+  minimo: number;
+  maximo: number;
+  opcoes: { nome: string; precoCentavos: number }[];
+}
+
+@Injectable()
+export class CardapioService {
+  constructor(@Inject(DB) private readonly db: Db) {}
+
+  /** Id do restaurante do dono, ou 404 se ele ainda não cadastrou. */
+  async restauranteDoDono(donoId: string): Promise<string> {
+    const [r] = await this.db
+      .select({ id: restaurantes.id })
+      .from(restaurantes)
+      .where(eq(restaurantes.donoId, donoId))
+      .limit(1);
+    if (!r) throw new NotFoundException('Cadastre seu restaurante antes de montar o cardápio.');
+    return r.id;
+  }
+
+  // ---------- Categorias ----------
+
+  async criarCategoria(restauranteId: string, nome: string, ordem?: number): Promise<Categoria> {
+    const [c] = await this.db
+      .insert(categorias)
+      .values({ restauranteId, nome, ordem: ordem ?? (await this.proximaOrdemCategoria(restauranteId)) })
+      .returning();
+    return c;
+  }
+
+  async editarCategoria(restauranteId: string, id: string, dados: { nome?: string; ordem?: number }) {
+    await this.categoriaDoRestaurante(restauranteId, id);
+    const [c] = await this.db.update(categorias).set(dados).where(eq(categorias.id, id)).returning();
+    return c;
+  }
+
+  /** Apaga a categoria; os itens dela ficam sem categoria. */
+  async apagarCategoria(restauranteId: string, id: string): Promise<void> {
+    await this.categoriaDoRestaurante(restauranteId, id);
+    await this.db.delete(categorias).where(eq(categorias.id, id));
+  }
+
+  // ---------- Itens ----------
+
+  async criarItem(restauranteId: string, dados: DadosItem & { nome: string; precoCentavos: number }): Promise<Item> {
+    if (dados.categoriaId) await this.categoriaDoRestaurante(restauranteId, dados.categoriaId);
+    const [item] = await this.db
+      .insert(itensCardapio)
+      .values({
+        restauranteId,
+        nome: dados.nome,
+        descricao: dados.descricao ?? null,
+        precoCentavos: dados.precoCentavos,
+        categoriaId: dados.categoriaId ?? null,
+        fotoUrl: dados.fotoUrl ?? null,
+        disponivel: dados.disponivel ?? true,
+        ordem: dados.ordem ?? 0,
+      })
+      .returning();
+    return item;
+  }
+
+  async editarItem(restauranteId: string, id: string, dados: DadosItem): Promise<Item> {
+    await this.itemDoRestaurante(restauranteId, id);
+    if (dados.categoriaId) await this.categoriaDoRestaurante(restauranteId, dados.categoriaId);
+    if (Object.keys(dados).length === 0) throw new BadRequestException('Nada para alterar.');
+    const [item] = await this.db.update(itensCardapio).set(dados).where(eq(itensCardapio.id, id)).returning();
+    return item;
+  }
+
+  async apagarItem(restauranteId: string, id: string): Promise<void> {
+    await this.itemDoRestaurante(restauranteId, id);
+    await this.db.delete(itensCardapio).where(eq(itensCardapio.id, id));
+  }
+
+  // ---------- Adicionais ----------
+
+  validarGrupo(grupo: DadosGrupo): void {
+    if (grupo.opcoes.length === 0) throw new BadRequestException('O grupo precisa de pelo menos uma opção.');
+    if (grupo.maximo < 1) throw new BadRequestException('O máximo de escolhas deve ser pelo menos 1.');
+    if (grupo.minimo > grupo.maximo) throw new BadRequestException('O mínimo não pode ser maior que o máximo.');
+    if (grupo.minimo > grupo.opcoes.length) {
+      throw new BadRequestException('O mínimo não pode ser maior que o número de opções.');
+    }
+  }
+
+  async criarGrupo(restauranteId: string, itemId: string, grupo: DadosGrupo) {
+    await this.itemDoRestaurante(restauranteId, itemId);
+    this.validarGrupo(grupo);
+    return this.db.transaction(async (tx) => {
+      const [g] = await tx
+        .insert(gruposAdicionais)
+        .values({ itemId, nome: grupo.nome, minimo: grupo.minimo, maximo: grupo.maximo })
+        .returning();
+      const opcoes = await tx
+        .insert(adicionais)
+        .values(grupo.opcoes.map((o) => ({ grupoId: g.id, nome: o.nome, precoCentavos: o.precoCentavos })))
+        .returning();
+      return { ...g, adicionais: opcoes };
+    });
+  }
+
+  /** Substitui o grupo inteiro (nome, limites e opções). */
+  async substituirGrupo(restauranteId: string, grupoId: string, grupo: DadosGrupo) {
+    await this.grupoDoRestaurante(restauranteId, grupoId);
+    this.validarGrupo(grupo);
+    return this.db.transaction(async (tx) => {
+      const [g] = await tx
+        .update(gruposAdicionais)
+        .set({ nome: grupo.nome, minimo: grupo.minimo, maximo: grupo.maximo })
+        .where(eq(gruposAdicionais.id, grupoId))
+        .returning();
+      await tx.delete(adicionais).where(eq(adicionais.grupoId, grupoId));
+      const opcoes = await tx
+        .insert(adicionais)
+        .values(grupo.opcoes.map((o) => ({ grupoId, nome: o.nome, precoCentavos: o.precoCentavos })))
+        .returning();
+      return { ...g, adicionais: opcoes };
+    });
+  }
+
+  async apagarGrupo(restauranteId: string, grupoId: string): Promise<void> {
+    await this.grupoDoRestaurante(restauranteId, grupoId);
+    await this.db.delete(gruposAdicionais).where(eq(gruposAdicionais.id, grupoId));
+  }
+
+  // ---------- Leitura ----------
+
+  /** Cardápio completo, organizado por categoria. `soDisponiveis` esconde itens pausados. */
+  async montar(restauranteId: string, soDisponiveis = false) {
+    const cats = await this.db
+      .select()
+      .from(categorias)
+      .where(eq(categorias.restauranteId, restauranteId))
+      .orderBy(asc(categorias.ordem), asc(categorias.nome));
+    const itens = await this.db
+      .select()
+      .from(itensCardapio)
+      .where(
+        soDisponiveis
+          ? and(eq(itensCardapio.restauranteId, restauranteId), eq(itensCardapio.disponivel, true))
+          : eq(itensCardapio.restauranteId, restauranteId),
+      )
+      .orderBy(asc(itensCardapio.ordem), asc(itensCardapio.nome));
+
+    const grupos = itens.length
+      ? await this.db
+          .select()
+          .from(gruposAdicionais)
+          .where(
+            inArray(
+              gruposAdicionais.itemId,
+              itens.map((i) => i.id),
+            ),
+          )
+          .orderBy(asc(gruposAdicionais.nome))
+      : [];
+    const opcoes = grupos.length
+      ? await this.db
+          .select()
+          .from(adicionais)
+          .where(
+            inArray(
+              adicionais.grupoId,
+              grupos.map((g) => g.id),
+            ),
+          )
+          .orderBy(asc(adicionais.precoCentavos), asc(adicionais.nome))
+      : [];
+
+    const comAdicionais = itens.map((item) => ({
+      ...item,
+      grupos: grupos
+        .filter((g) => g.itemId === item.id)
+        .map((g) => ({ ...g, adicionais: opcoes.filter((o) => o.grupoId === g.id) })),
+    }));
+
+    const porCategoria = cats.map((c) => ({ ...c, itens: comAdicionais.filter((i) => i.categoriaId === c.id) }));
+    const semCategoria = comAdicionais.filter((i) => !i.categoriaId);
+    return {
+      categorias: soDisponiveis ? porCategoria.filter((c) => c.itens.length > 0) : porCategoria,
+      semCategoria,
+    };
+  }
+
+  /** Cardápio que o cliente vê: só lojas aprovadas, com assinatura em dia, e só itens disponíveis. */
+  async publico(restauranteId: string) {
+    if (!idValido(restauranteId)) throw new NotFoundException('Restaurante não encontrado.');
+    const [loja] = await this.db.select().from(restaurantes).where(eq(restaurantes.id, restauranteId)).limit(1);
+    if (!loja || loja.situacao !== 'aprovado') throw new NotFoundException('Restaurante não encontrado.');
+
+    const [assinatura] = await this.db
+      .select()
+      .from(assinaturas)
+      .where(eq(assinaturas.restauranteId, restauranteId))
+      .limit(1);
+    if (!assinatura || !lojaPodeVender(assinatura, new Date())) {
+      throw new ForbiddenException('Este restaurante está temporariamente indisponível no PedeAí.');
+    }
+
+    return {
+      restaurante: {
+        id: loja.id,
+        nome: loja.nome,
+        endereco: loja.enderecoTexto,
+        aberto: loja.aberto,
+        aceitaDelivery: loja.aceitaDelivery,
+        taxaEntregaCentavos: loja.taxaEntregaCentavos,
+      },
+      ...(await this.montar(restauranteId, true)),
+    };
+  }
+
+  // ---------- Posse ----------
+
+  private async proximaOrdemCategoria(restauranteId: string): Promise<number> {
+    const cats = await this.db
+      .select({ ordem: categorias.ordem })
+      .from(categorias)
+      .where(eq(categorias.restauranteId, restauranteId));
+    return cats.reduce((max, c) => Math.max(max, c.ordem + 1), 0);
+  }
+
+  private async categoriaDoRestaurante(restauranteId: string, id: string): Promise<Categoria> {
+    if (!idValido(id)) throw new NotFoundException('Categoria não encontrada.');
+    const [c] = await this.db
+      .select()
+      .from(categorias)
+      .where(and(eq(categorias.id, id), eq(categorias.restauranteId, restauranteId)))
+      .limit(1);
+    if (!c) throw new NotFoundException('Categoria não encontrada.');
+    return c;
+  }
+
+  private async itemDoRestaurante(restauranteId: string, id: string): Promise<Item> {
+    if (!idValido(id)) throw new NotFoundException('Item não encontrado.');
+    const [i] = await this.db
+      .select()
+      .from(itensCardapio)
+      .where(and(eq(itensCardapio.id, id), eq(itensCardapio.restauranteId, restauranteId)))
+      .limit(1);
+    if (!i) throw new NotFoundException('Item não encontrado.');
+    return i;
+  }
+
+  private async grupoDoRestaurante(restauranteId: string, grupoId: string): Promise<void> {
+    if (!idValido(grupoId)) throw new NotFoundException('Grupo de adicionais não encontrado.');
+    const [g] = await this.db
+      .select({ id: gruposAdicionais.id })
+      .from(gruposAdicionais)
+      .innerJoin(itensCardapio, eq(itensCardapio.id, gruposAdicionais.itemId))
+      .where(and(eq(gruposAdicionais.id, grupoId), eq(itensCardapio.restauranteId, restauranteId)))
+      .limit(1);
+    if (!g) throw new NotFoundException('Grupo de adicionais não encontrado.');
+  }
+}

@@ -19,3 +19,20 @@ export function mascaraCnpj(valor: string): string {
 export function formatarData(iso: string): string {
   return new Date(iso).toLocaleDateString('pt-BR');
 }
+
+export function formatarPreco(centavos: number): string {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(centavos / 100);
+}
+
+/** "25,90" → 2590. Mesma regra de lerPreco em @pedeai/shared. */
+export function lerPreco(texto: string): number | null {
+  const limpo = texto.replace(/R\$|\s/g, '');
+  if (!/^\d{1,6}([.,]\d{1,2})?$/.test(limpo)) return null;
+  const [reais, centavos = ''] = limpo.replace(',', '.').split('.');
+  return Number(reais) * 100 + Number(centavos.padEnd(2, '0'));
+}
+
+/** 2590 → "25,90", para preencher campos de preço. */
+export function precoParaCampo(centavos: number): string {
+  return (centavos / 100).toFixed(2).replace('.', ',');
+}

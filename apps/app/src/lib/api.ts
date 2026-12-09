@@ -12,7 +12,7 @@ export class ErroApi extends Error {
 }
 
 interface Opcoes {
-  metodo?: 'GET' | 'POST';
+  metodo?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   corpo?: unknown;
   token?: string | null;
 }
@@ -32,7 +32,7 @@ export async function api<T>(caminho: string, { metodo = 'GET', corpo, token }: 
     throw new ErroApi(0, 'Sem conexão com o servidor. Verifique sua internet.');
   }
 
-  const dados = await resposta.json().catch(() => null);
+  const dados = resposta.status === 204 ? null : await resposta.json().catch(() => null);
   if (!resposta.ok) {
     const mensagem = typeof dados?.message === 'string' ? dados.message : 'Algo deu errado. Tente de novo.';
     throw new ErroApi(resposta.status, mensagem);
@@ -64,4 +64,41 @@ export interface MeuRestaurante {
     fimDoTeste?: string;
     diasRestantesDeTeste?: number;
   };
+}
+
+export interface Adicional {
+  id: string;
+  nome: string;
+  precoCentavos: number;
+}
+
+export interface GrupoAdicionais {
+  id: string;
+  nome: string;
+  minimo: number;
+  maximo: number;
+  adicionais: Adicional[];
+}
+
+export interface ItemCardapio {
+  id: string;
+  nome: string;
+  descricao: string | null;
+  precoCentavos: number;
+  categoriaId: string | null;
+  fotoUrl: string | null;
+  disponivel: boolean;
+  grupos: GrupoAdicionais[];
+}
+
+export interface Categoria {
+  id: string;
+  nome: string;
+  ordem: number;
+  itens: ItemCardapio[];
+}
+
+export interface Cardapio {
+  categorias: Categoria[];
+  semCategoria: ItemCardapio[];
 }

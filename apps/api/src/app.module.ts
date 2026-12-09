@@ -2,12 +2,13 @@ import { Module } from '@nestjs/common';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
+import { CardapioModule } from './cardapio/cardapio.module.js';
 import { ConfigModule } from './config.module.js';
 import { DbModule } from './db/db.module.js';
 import { RestaurantesModule } from './restaurantes/restaurantes.module.js';
 
 @Module({
-  imports: [ConfigModule, DbModule, AuthModule, RestaurantesModule],
+  imports: [ConfigModule, DbModule, AuthModule, RestaurantesModule, CardapioModule],
   controllers: [AppController],
   providers: [AppService],
 })

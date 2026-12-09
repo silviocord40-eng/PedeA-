@@ -1,0 +1,127 @@
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
+import type { Usuario } from '../auth/auth.service.js';
+import {
+  booleanoOpcional,
+  inteiroObrigatorio,
+  inteiroOpcional,
+  textoAnulavel,
+  textoObrigatorio,
+  textoOpcional,
+} from '../comum/validar.js';
+import { CardapioService, type DadosGrupo, type DadosItem } from './cardapio.service.js';
+
+function lerGrupo(corpo: unknown): DadosGrupo {
+  const opcoesBrutas = (corpo as Record<string, unknown> | null | undefined)?.opcoes;
+  if (!Array.isArray(opcoesBrutas)) throw new BadRequestException('Informe as opções do grupo.');
+  return {
+    nome: textoObrigatorio(corpo, 'nome', 'o nome do grupo (ex.: Ponto da carne)'),
+    minimo: inteiroOpcional(corpo, 'minimo', 'O mínimo de escolhas') ?? 0,
+    maximo: inteiroOpcional(corpo, 'maximo', 'O máximo de escolhas', 1) ?? 1,
+    opcoes: opcoesBrutas.map((o) => ({
+      nome: textoObrigatorio(o, 'nome', 'o nome de cada opção'),
+      precoCentavos: inteiroOpcional(o, 'precoCentavos', 'O preço da opção') ?? 0,
+    })),
+  };
+}
+
+function lerItem(corpo: unknown): DadosItem {
+  const dados: DadosItem = {
+    nome: textoOpcional(corpo, 'nome'),
+    descricao: textoAnulavel(corpo, 'descricao'),
+    precoCentavos: inteiroOpcional(corpo, 'precoCentavos', 'O preço'),
+    categoriaId: textoAnulavel(corpo, 'categoriaId'),
+    fotoUrl: textoAnulavel(corpo, 'fotoUrl'),
+    disponivel: booleanoOpcional(corpo, 'disponivel'),
+    ordem: inteiroOpcional(corpo, 'ordem', 'A ordem'),
+  };
+  if (dados.fotoUrl && !dados.fotoUrl.startsWith('https://')) {
+    throw new BadRequestException('O link da foto deve começar com https://');
+  }
+  return Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined)) as DadosItem;
+}
+
+/** Cardápio do restaurante do usuário logado. */
+@Controller('restaurantes/meu')
+@UseGuards(AutenticadoGuard)
+export class MeuCardapioController {
+  constructor(private readonly cardapio: CardapioService) {}
+
+  @Get('cardapio')
+  async ver(@UsuarioAtual() u: Usuario) {
+    return this.cardapio.montar(await this.cardapio.restauranteDoDono(u.id));
+  }
+
+  @Post('categorias')
+  async criarCategoria(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+    return this.cardapio.criarCategoria(
+      await this.cardapio.restauranteDoDono(u.id),
+      textoObrigatorio(corpo, 'nome', 'o nome da categoria'),
+      inteiroOpcional(corpo, 'ordem', 'A ordem'),
+    );
+  }
+
+  @Patch('categorias/:id')
+  async editarCategoria(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    const dados = { nome: textoOpcional(corpo, 'nome'), ordem: inteiroOpcional(corpo, 'ordem', 'A ordem') };
+    return this.cardapio.editarCategoria(
+      await this.cardapio.restauranteDoDono(u.id),
+      id,
+      Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined)),
+    );
+  }
+
+  @Delete('categorias/:id')
+  @HttpCode(204)
+  async apagarCategoria(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
+    await this.cardapio.apagarCategoria(await this.cardapio.restauranteDoDono(u.id), id);
+  }
+
+  @Post('itens')
+  async criarItem(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+    return this.cardapio.criarItem(await this.cardapio.restauranteDoDono(u.id), {
+      ...lerItem(corpo),
+      nome: textoObrigatorio(corpo, 'nome', 'o nome do item'),
+      precoCentavos: inteiroObrigatorio(corpo, 'precoCentavos', 'O preço'),
+    });
+  }
+
+  /** Edita o item. Para pausar um item esgotado: { "disponivel": false }. */
+  @Patch('itens/:id')
+  async editarItem(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    return this.cardapio.editarItem(await this.cardapio.restauranteDoDono(u.id), id, lerItem(corpo));
+  }
+
+  @Delete('itens/:id')
+  @HttpCode(204)
+  async apagarItem(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
+    await this.cardapio.apagarItem(await this.cardapio.restauranteDoDono(u.id), id);
+  }
+
+  @Post('itens/:id/grupos')
+  async criarGrupo(@UsuarioAtual() u: Usuario, @Param('id') itemId: string, @Body() corpo: unknown) {
+    return this.cardapio.criarGrupo(await this.cardapio.restauranteDoDono(u.id), itemId, lerGrupo(corpo));
+  }
+
+  @Put('grupos/:id')
+  async substituirGrupo(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    return this.cardapio.substituirGrupo(await this.cardapio.restauranteDoDono(u.id), id, lerGrupo(corpo));
+  }
+
+  @Delete('grupos/:id')
+  @HttpCode(204)
+  async apagarGrupo(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
+    await this.cardapio.apagarGrupo(await this.cardapio.restauranteDoDono(u.id), id);
+  }
+}
+
+/** Cardápio que os clientes veem, sem login (inclusive pelo QR Code da mesa). */
+@Controller('lojas')
+export class CardapioPublicoController {
+  constructor(private readonly cardapio: CardapioService) {}
+
+  @Get(':id/cardapio')
+  ver(@Param('id') id: string) {
+    return this.cardapio.publico(id);
+  }
+}

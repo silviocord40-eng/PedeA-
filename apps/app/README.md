@@ -10,6 +10,8 @@ App em React Native + Expo (Expo Router) para iOS, Android e web.
 | `/entrar` | Login com o celular: código por SMS e nome no primeiro acesso |
 | `/restaurante` | Painel do restaurante: situação do cadastro e da assinatura |
 | `/restaurante/cadastro` | Cadastro do restaurante (nome, CNPJ, celular, endereço) |
+| `/restaurante/cardapio` | Cardápio por categoria, com botão para pausar item esgotado |
+| `/restaurante/item` | Criar ou editar item (preço, categoria, foto) e seus grupos de adicionais |
 
 O token fica no armazenamento seguro do celular (`expo-secure-store`) e no `localStorage` na web.
 
