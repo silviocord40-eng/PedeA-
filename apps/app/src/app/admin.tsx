@@ -77,7 +77,7 @@ const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um :
 
 /** Área da equipe do PedeAí: números gerenciais e aprovação dos restaurantes. */
 export default function AdminTela() {
-  const { usuario } = useExigirLogin();
+  const { usuario } = useExigirLogin('admin');
   const [aba, setAba] = useState<'painel' | 'restaurantes'>('painel');
 
   if (usuario && usuario.papel !== 'admin') {
@@ -106,7 +106,7 @@ export default function AdminTela() {
 }
 
 function PainelGerencial() {
-  const { token } = useExigirLogin();
+  const { token } = useExigirLogin('admin');
   const [uf, setUf] = useState('todos');
   const [cidade, setCidade] = useState('todas');
   const [dias, setDias] = useState<'7' | '30' | '90'>('30');
@@ -329,7 +329,7 @@ function PainelGerencial() {
 }
 
 function ListaRestaurantes() {
-  const { token } = useExigirLogin();
+  const { token } = useExigirLogin('admin');
   const tema = useTheme();
   const [situacao, setSituacao] = useState<'pendente' | 'aprovado' | 'recusado' | 'todas'>('pendente');
   const [status, setStatus] = useState<StatusAssinatura | 'todos'>('todos');

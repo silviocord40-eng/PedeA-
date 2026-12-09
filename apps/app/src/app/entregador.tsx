@@ -17,7 +17,7 @@ type Entrega = Pedido & { restaurante: string; enderecoRestaurante: string };
 
 /** Tela do entregador: entregas que o restaurante mandou para ele. */
 export default function EntregadorTela() {
-  const { token } = useExigirLogin();
+  const { token } = useExigirLogin('entregador');
   const tema = useTheme();
   const [lista, setLista] = useState<Entrega[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);

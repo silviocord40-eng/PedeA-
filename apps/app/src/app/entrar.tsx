@@ -1,17 +1,34 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { LogoPedeAi } from '@/components/logo';
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, CampoSenha, Cartao, Erro, Tela } from '@/components/ui';
+import { Botao, Campo, CampoSenha, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Usuario } from '@/lib/api';
 import { mascaraCelular } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
+import type { PerfilLogin } from '@/lib/use-exigir-login';
 
 type Modo = 'login' | 'cadastro' | 'esqueci';
+type Perfil = PerfilLogin;
+
+/** Na tela de entrar do PedeAí só aparecem o restaurante (assinante) e o administrador. */
+const PERFIS: { valor: Perfil; rotulo: string }[] = [
+  { valor: 'restaurante', rotulo: 'Restaurante' },
+  { valor: 'admin', rotulo: 'Administrador' },
+];
+const TODOS_PERFIS: Perfil[] = ['cliente', 'restaurante', 'admin', 'entregador'];
+
+const TEXTO_PERFIL: Record<Perfil, string> = {
+  // O cliente final chega aqui pela página do restaurante, ao fazer um pedido.
+  cliente: 'Entre para fazer e acompanhar seu pedido.',
+  entregador: 'Entregador da equipe de um restaurante: veja e conclua suas entregas.',
+  restaurante: 'Para o restaurante que assina o PedeAí: pedidos, cardápio, mesas, equipe e métricas.',
+  admin: 'Área da equipe do PedeAí: assinantes, restaurantes e números da plataforma.',
+};
 const SENHA_MINIMA = 6;
 const digitos = (t: string) => t.replace(/\D/g, '');
 
@@ -19,6 +36,11 @@ const digitos = (t: string) => t.replace(/\D/g, '');
 export default function Entrar() {
   const { iniciar } = useSessao();
   const tema = useTheme();
+  const params = useLocalSearchParams<{ perfil?: string }>();
+  const [perfil, setPerfil] = useState<Perfil>(
+    TODOS_PERFIS.includes(params.perfil as Perfil) ? (params.perfil as Perfil) : 'restaurante',
+  );
+  const escolhePerfil = perfil === 'restaurante' || perfil === 'admin';
   const [modo, setModo] = useState<Modo>('login');
   const [esperandoCodigo, setEsperandoCodigo] = useState(false);
   const [nome, setNome] = useState('');
@@ -56,9 +78,18 @@ export default function Entrar() {
     }
   }
 
-  async function concluir(r: { token: string; usuario: Usuario }) {
+  /** Depois de entrar, cada perfil vai direto para a sua área. */
+  async function concluir(r: { token: string; usuario: Usuario }, novaConta = false) {
+    if (perfil === 'admin' && r.usuario.papel !== 'admin') {
+      throw new ErroApi(403, 'Esta conta não é de administrador do PedeAí. Escolha "Cliente" ou "Restaurante".');
+    }
     await iniciar(r.token, r.usuario);
-    router.replace('/');
+    if (perfil === 'admin') router.replace('/admin');
+    else if (perfil === 'restaurante') router.replace(novaConta ? '/restaurante/cadastro' : '/restaurante');
+    else if (perfil === 'entregador') router.replace('/entregador');
+    // Cliente volta para onde estava (o carrinho ou o pedido no restaurante).
+    else if (router.canGoBack()) router.back();
+    else router.replace('/');
   }
 
   const entrar = () =>
@@ -81,11 +112,8 @@ export default function Entrar() {
   const confirmarCodigo = () =>
     executar(async () => {
       const corpo = { telefone: digitos(telefone), senha, codigo, nome };
-      await concluir(
-        modo === 'cadastro'
-          ? await api('/auth/cadastrar', { metodo: 'POST', corpo })
-          : await api('/auth/redefinir-senha', { metodo: 'POST', corpo }),
-      );
+      if (modo === 'cadastro') await concluir(await api('/auth/cadastrar', { metodo: 'POST', corpo }), true);
+      else await concluir(await api('/auth/redefinir-senha', { metodo: 'POST', corpo }));
     });
 
   const link = (texto: string, onPress: () => void) => (
@@ -155,8 +183,14 @@ export default function Entrar() {
     return (
       <Tela>
         <LogoPedeAi largura={180} />
-        <ThemedText type="subtitle">Crie sua conta</ThemedText>
-        <ThemedText themeColor="textSecondary">Vamos confirmar seu celular com um código por SMS.</ThemedText>
+        <ThemedText type="subtitle">
+          {perfil === 'restaurante' ? 'Cadastre seu restaurante' : 'Crie sua conta'}
+        </ThemedText>
+        <ThemedText themeColor="textSecondary">
+          {perfil === 'restaurante'
+            ? 'Primeiro crie seu acesso. Depois você preenche os dados da loja e ganha 30 dias grátis.'
+            : 'Vamos confirmar seu celular com um código por SMS.'}
+        </ThemedText>
         <Campo
           rotulo="Seu nome"
           placeholder="Como quer ser chamado"
@@ -226,9 +260,24 @@ export default function Entrar() {
       <View style={{ paddingVertical: Spacing.three }}>
         <LogoPedeAi />
       </View>
-      <ThemedText themeColor="textSecondary" style={{ textAlign: 'center' }}>
-        Delivery e pedidos na mesa dos restaurantes de Vila Velha.
-      </ThemedText>
+      <View style={{ gap: Spacing.one }}>
+        {escolhePerfil ? (
+          <>
+            <ThemedText type="smallBold">Entrar como</ThemedText>
+            <Pilulas
+              opcoes={PERFIS}
+              valor={perfil}
+              aoEscolher={(p) => {
+                setPerfil(p);
+                setErro(null);
+              }}
+            />
+          </>
+        ) : null}
+        <ThemedText type="small" themeColor="textSecondary">
+          {TEXTO_PERFIL[perfil]}
+        </ThemedText>
+      </View>
       {campoCelular}
       <CampoSenha
         rotulo="Senha"
@@ -242,14 +291,28 @@ export default function Entrar() {
       <View style={{ alignItems: 'flex-end' }}>{link('Esqueci minha senha', () => trocarModo('esqueci'))}</View>
       <Erro mensagem={erro} />
       <Botao titulo="Entrar" onPress={entrar} carregando={enviando} desativado={!celularOk || !senha} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginTop: Spacing.two }}>
-        <View style={{ flex: 1, height: 1, backgroundColor: tema.border }} />
-        <ThemedText type="small" themeColor="textSecondary">
-          Ainda não tem cadastro?
-        </ThemedText>
-        <View style={{ flex: 1, height: 1, backgroundColor: tema.border }} />
-      </View>
-      <Botao titulo="Cadastre-se" variante="secundario" onPress={() => trocarModo('cadastro')} />
+      {perfil === 'admin' || perfil === 'entregador' ? null : (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginTop: Spacing.two }}>
+            <View style={{ flex: 1, height: 1, backgroundColor: tema.border }} />
+            <ThemedText type="small" themeColor="textSecondary">
+              {perfil === 'restaurante' ? 'Restaurante novo no PedeAí?' : 'Ainda não tem cadastro?'}
+            </ThemedText>
+            <View style={{ flex: 1, height: 1, backgroundColor: tema.border }} />
+          </View>
+          <Botao
+            titulo={perfil === 'restaurante' ? 'Cadastre seu restaurante' : 'Cadastre-se'}
+            variante="secundario"
+            onPress={() => trocarModo('cadastro')}
+          />
+        </>
+      )}
+      {escolhePerfil
+        ? link('É entregador de um restaurante? Entre aqui', () => {
+            setPerfil('entregador');
+            setErro(null);
+          })
+        : null}
     </Tela>
   );
 }

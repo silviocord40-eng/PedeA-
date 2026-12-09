@@ -40,7 +40,7 @@ export default function CarrinhoTela() {
 
   async function finalizar() {
     if (!token) {
-      router.push('/entrar');
+      router.push({ pathname: '/entrar', params: { perfil: 'cliente' } });
       return;
     }
     setErro(null);
