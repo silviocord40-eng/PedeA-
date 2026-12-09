@@ -55,7 +55,8 @@ export class MetricasService {
     const dias = Math.round((fim.getTime() - inicio.getTime()) / DIA_MS);
     if (dias > MAX_DIAS) throw new BadRequestException('Escolha um período de até 1 ano.');
     const modo = filtro.modo ?? 'todos';
-    if (!['todos', 'delivery', 'retirada', 'mesa'].includes(modo)) throw new BadRequestException('Tipo de pedido inválido.');
+    if (!['todos', 'delivery', 'retirada', 'mesa'].includes(modo))
+      throw new BadRequestException('Tipo de pedido inválido.');
 
     const condicoes = [
       eq(pedidos.restauranteId, restauranteId),
@@ -191,14 +192,15 @@ export class MetricasService {
       ? await this.db
           .select({ id: funcionarios.id, nome: funcionarios.nome })
           .from(funcionarios)
-          .where(inArray(funcionarios.id, idsGarcons))
+          .where(and(inArray(funcionarios.id, idsGarcons), eq(funcionarios.ativo, true)))
       : [];
-    const garcons = idsGarcons
-      .map((id) => {
+    // Profissional removido não aparece mais nos relatórios (desabilitado continua aparecendo).
+    const garcons = nomes
+      .map(({ id }) => {
         const dele = daMesa.filter((p) => p.garcomId === id);
         return {
           garcomId: id,
-          nome: nomes.find((n) => n.id === id)?.nome ?? 'Garçom',
+          nome: nomes.find((n) => n.id === id)!.nome,
           pedidos: dele.length,
           vendasCentavos: soma(dele, (p) => p.subtotalCentavos),
           // A comissão de cada pedido usa a porcentagem do garçom quando ele foi atribuído.

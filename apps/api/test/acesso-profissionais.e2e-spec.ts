@@ -119,6 +119,19 @@ describe('acesso dos profissionais com senha e permissões por função', () => 
       .send({ permissoesCargos: { garcom: ['voar'] } })
       .expect(400);
 
+    // Desabilitada, a Ana não entra no painel; habilitada de novo, volta a entrar.
+    const mudarAna = (habilitado: boolean) =>
+      http()
+        .patch(`/restaurantes/meu/funcionarios/${ana.body.id}`)
+        .set('Authorization', dono)
+        .send({ habilitado })
+        .expect(200);
+    await mudarAna(false);
+    const bloqueada = await http().get('/restaurantes/meu/pedidos').set('Authorization', garcom).expect(403);
+    expect(bloqueada.body.message).toContain('desabilitado');
+    await mudarAna(true);
+    await http().get('/restaurantes/meu/pedidos').set('Authorization', garcom).expect(200);
+
     // Ao remover a Ana, ela perde o acesso.
     await http().delete(`/restaurantes/meu/funcionarios/${ana.body.id}`).set('Authorization', dono).expect(204);
     expect((await login('27911110041', 'segredo1')).status).toBe(401);

@@ -195,6 +195,9 @@ export const funcionarios = pgTable(
     usuarioId: uuid('usuario_id')
       .unique()
       .references(() => usuarios.id),
+    /** Desabilitado: continua cadastrado e nos relatórios, mas não entra no painel nem é escolhido como garçom. */
+    habilitado: boolean('habilitado').notNull().default(true),
+    /** false = removido: some da equipe e dos relatórios. */
     ativo: boolean('ativo').notNull().default(true),
     criadoEm: criadoEm(),
   },
@@ -235,6 +238,8 @@ export const categorias = pgTable('categorias', {
     .references(() => restaurantes.id, { onDelete: 'cascade' }),
   nome: text('nome').notNull(),
   ordem: integer('ordem').notNull().default(0),
+  /** Desativada: a categoria e os itens dela somem do cardápio do cliente. */
+  ativa: boolean('ativa').notNull().default(true),
 });
 
 export const itensCardapio = pgTable(

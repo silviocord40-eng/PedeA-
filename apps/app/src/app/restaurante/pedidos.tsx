@@ -65,7 +65,7 @@ export default function PainelPedidos() {
         .catch(() => {});
     if (token)
       api<Funcionario[]>('/restaurantes/meu/funcionarios', { token })
-        .then((equipe) => setGarcons(equipe.filter((f) => f.cargo === 'garcom')))
+        .then((equipe) => setGarcons(equipe.filter((f) => f.cargo === 'garcom' && f.habilitado !== false)))
         .catch(() => {});
   }, [carregar, token]);
   // Novos pedidos aparecem sozinhos: a tela confere a cada 10 segundos.

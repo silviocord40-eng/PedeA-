@@ -56,6 +56,7 @@ export default function FuncionariosTela() {
   const [permissoes, setPermissoes] = useState<Record<Cargo, Area[]> | null>(null);
   const [form, setForm] = useState(VAZIO);
   const [editando, setEditando] = useState<string | null>(null);
+  const [removendo, setRemovendo] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -152,8 +153,38 @@ export default function FuncionariosTela() {
     }
   }
 
+  async function habilitar(f: Funcionario, habilitado: boolean) {
+    setErro(null);
+    setLista((l) => l?.map((x) => (x.id === f.id ? { ...x, habilitado } : x)) ?? l);
+    try {
+      await api(`/restaurantes/meu/funcionarios/${f.id}`, { metodo: 'PATCH', token, corpo: { habilitado } });
+    } catch (e) {
+      setLista((l) => l?.map((x) => (x.id === f.id ? { ...x, habilitado: !habilitado } : x)) ?? l);
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    }
+  }
+
+  function editar(f: Funcionario) {
+    setErro(null);
+    setRemovendo(null);
+    setEditando(f.id);
+    setForm({
+      nome: f.nome,
+      telefone: f.telefone ? mascaraCelular(f.telefone.replace('+55', '')) : '',
+      cargo: f.cargo,
+      cargoDescricao: f.cargoDescricao ?? '',
+      funcaoDescricao: f.funcaoDescricao ?? '',
+      endereco: f.endereco ?? '',
+      comissao: f.comissaoPercentual ? String(f.comissaoPercentual).replace('.', ',') : '',
+      fotoUrl: f.fotoUrl,
+      senha: '',
+      temAcesso: !!f.temAcesso,
+    });
+  }
+
   async function remover(id: string) {
     setErro(null);
+    setRemovendo(null);
     try {
       await api(`/restaurantes/meu/funcionarios/${id}`, { metodo: 'DELETE', token });
       if (editando === id) {
@@ -166,129 +197,135 @@ export default function FuncionariosTela() {
     }
   }
 
+  // O formulário abre no topo para um novo profissional, ou no lugar do cartão de quem está sendo editado.
+  const formulario = (
+    <Cartao>
+      <ThemedText type="smallBold">{editando ? 'Editar profissional' : 'Novo profissional'}</ThemedText>
+      <Campo
+        rotulo="Nome"
+        value={form.nome}
+        onChangeText={(nome) => setForm((f) => ({ ...f, nome }))}
+        autoCapitalize="words"
+      />
+      <Campo
+        rotulo="Celular (opcional)"
+        placeholder="(27) 99999-0000"
+        keyboardType="phone-pad"
+        value={form.telefone}
+        onChangeText={(t) => setForm((f) => ({ ...f, telefone: mascaraCelular(t) }))}
+      />
+      <Campo
+        rotulo="Endereço (opcional)"
+        placeholder="Rua, número, bairro"
+        value={form.endereco}
+        onChangeText={(endereco) => setForm((f) => ({ ...f, endereco }))}
+      />
+      <View style={{ gap: Spacing.one }}>
+        <ThemedText type="smallBold">Função</ThemedText>
+        <Pilulas opcoes={CARGOS} valor={form.cargo} aoEscolher={(cargo) => setForm((f) => ({ ...f, cargo }))} />
+      </View>
+      {form.cargo === 'outro' ? (
+        <Campo
+          rotulo="Nome da função"
+          placeholder="Ex.: Barman"
+          value={form.cargoDescricao}
+          onChangeText={(cargoDescricao) => setForm((f) => ({ ...f, cargoDescricao }))}
+        />
+      ) : null}
+      <Campo
+        rotulo="Descrição da função (opcional)"
+        placeholder="Ex.: Atende as mesas do salão e do deck, abre e fecha as contas."
+        value={form.funcaoDescricao}
+        onChangeText={(funcaoDescricao) => setForm((f) => ({ ...f, funcaoDescricao }))}
+        multiline
+      />
+      {garcom ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+          <View style={{ flex: 1, gap: Spacing.half }}>
+            <ThemedText type="smallBold">Comissão dos garçons</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {comComissao
+                ? 'Ligada: cada garçom ganha a porcentagem dele sobre os pedidos das mesas que atende.'
+                : 'Desligada: o restaurante não paga comissão aos garçons.'}
+            </ThemedText>
+          </View>
+          {comComissao === null ? (
+            <ActivityIndicator />
+          ) : (
+            <Switch
+              accessibilityLabel="Trabalhar com comissão dos garçons"
+              value={comComissao}
+              onValueChange={ligarComissao}
+              trackColor={{ true: tema.primary, false: tema.border }}
+              thumbColor="#ffffff"
+            />
+          )}
+        </View>
+      ) : null}
+      {garcom && comComissao ? (
+        <Campo
+          rotulo="Comissão do garçom (%)"
+          placeholder="Ex.: 10"
+          keyboardType="decimal-pad"
+          value={form.comissao}
+          onChangeText={(comissao) => setForm((f) => ({ ...f, comissao }))}
+          dica={
+            comissao === undefined
+              ? 'Use um número de 0 a 30, ex.: 10 ou 2,5.'
+              : 'Sobre o valor dos pedidos de mesa que ele atender. Deixe vazio se não tiver.'
+          }
+        />
+      ) : null}
+      <CampoSenha
+        rotulo={form.temAcesso ? 'Nova senha (deixe vazio para manter)' : 'Senha para entrar no painel (opcional)'}
+        placeholder="Pelo menos 6 letras ou números"
+        value={form.senha}
+        onChangeText={(senha) => setForm((f) => ({ ...f, senha }))}
+        dica={
+          form.senha && !form.telefone
+            ? 'Para entrar no painel, informe o celular do profissional.'
+            : form.senha && form.senha.length < 6
+              ? 'A senha precisa ter pelo menos 6 caracteres.'
+              : 'Com celular e senha, o profissional entra no PedeAí como "Restaurante" e vê só o que a função dele permite.'
+        }
+      />
+      {editando && form.temAcesso ? (
+        <Botao titulo="Tirar o acesso ao painel" variante="secundario" onPress={() => tirarAcesso(editando)} />
+      ) : null}
+      <CampoFoto
+        rotulo="Foto (opcional)"
+        valor={form.fotoUrl}
+        aoMudar={(fotoUrl) => setForm((f) => ({ ...f, fotoUrl }))}
+      />
+      <Erro mensagem={erro} />
+      <Botao
+        titulo={editando ? 'Salvar alterações' : 'Cadastrar profissional'}
+        carregando={ocupado}
+        desativado={!completo}
+        onPress={salvar}
+      />
+      {editando ? (
+        <Botao
+          titulo="Cancelar edição"
+          variante="secundario"
+          onPress={() => {
+            setEditando(null);
+            setForm(VAZIO);
+          }}
+        />
+      ) : null}
+    </Cartao>
+  );
+
   return (
     <Tela>
       <ThemedText type="subtitle">Profissionais</ThemedText>
       <ThemedText themeColor="textSecondary">
-        Sua equipe e a função de cada um. Os entregadores têm cadastro próprio, na tela Entregadores.
+        Sua equipe e a função de cada um. Use a chave para desabilitar alguém por um tempo: ele não entra no painel, mas
+        continua nos relatórios.
       </ThemedText>
 
-      <Cartao>
-        <ThemedText type="smallBold">{editando ? 'Editar profissional' : 'Novo profissional'}</ThemedText>
-        <Campo
-          rotulo="Nome"
-          value={form.nome}
-          onChangeText={(nome) => setForm((f) => ({ ...f, nome }))}
-          autoCapitalize="words"
-        />
-        <Campo
-          rotulo="Celular (opcional)"
-          placeholder="(27) 99999-0000"
-          keyboardType="phone-pad"
-          value={form.telefone}
-          onChangeText={(t) => setForm((f) => ({ ...f, telefone: mascaraCelular(t) }))}
-        />
-        <Campo
-          rotulo="Endereço (opcional)"
-          placeholder="Rua, número, bairro"
-          value={form.endereco}
-          onChangeText={(endereco) => setForm((f) => ({ ...f, endereco }))}
-        />
-        <View style={{ gap: Spacing.one }}>
-          <ThemedText type="smallBold">Função</ThemedText>
-          <Pilulas opcoes={CARGOS} valor={form.cargo} aoEscolher={(cargo) => setForm((f) => ({ ...f, cargo }))} />
-        </View>
-        {form.cargo === 'outro' ? (
-          <Campo
-            rotulo="Nome da função"
-            placeholder="Ex.: Barman"
-            value={form.cargoDescricao}
-            onChangeText={(cargoDescricao) => setForm((f) => ({ ...f, cargoDescricao }))}
-          />
-        ) : null}
-        <Campo
-          rotulo="Descrição da função (opcional)"
-          placeholder="Ex.: Atende as mesas do salão e do deck, abre e fecha as contas."
-          value={form.funcaoDescricao}
-          onChangeText={(funcaoDescricao) => setForm((f) => ({ ...f, funcaoDescricao }))}
-          multiline
-        />
-        {garcom ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
-            <View style={{ flex: 1, gap: Spacing.half }}>
-              <ThemedText type="smallBold">Comissão dos garçons</ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {comComissao
-                  ? 'Ligada: cada garçom ganha a porcentagem dele sobre os pedidos das mesas que atende.'
-                  : 'Desligada: o restaurante não paga comissão aos garçons.'}
-              </ThemedText>
-            </View>
-            {comComissao === null ? (
-              <ActivityIndicator />
-            ) : (
-              <Switch
-                accessibilityLabel="Trabalhar com comissão dos garçons"
-                value={comComissao}
-                onValueChange={ligarComissao}
-                trackColor={{ true: tema.primary, false: tema.border }}
-                thumbColor="#ffffff"
-              />
-            )}
-          </View>
-        ) : null}
-        {garcom && comComissao ? (
-          <Campo
-            rotulo="Comissão do garçom (%)"
-            placeholder="Ex.: 10"
-            keyboardType="decimal-pad"
-            value={form.comissao}
-            onChangeText={(comissao) => setForm((f) => ({ ...f, comissao }))}
-            dica={
-              comissao === undefined
-                ? 'Use um número de 0 a 30, ex.: 10 ou 2,5.'
-                : 'Sobre o valor dos pedidos de mesa que ele atender. Deixe vazio se não tiver.'
-            }
-          />
-        ) : null}
-        <CampoSenha
-          rotulo={form.temAcesso ? 'Nova senha (deixe vazio para manter)' : 'Senha para entrar no painel (opcional)'}
-          placeholder="Pelo menos 6 letras ou números"
-          value={form.senha}
-          onChangeText={(senha) => setForm((f) => ({ ...f, senha }))}
-          dica={
-            form.senha && !form.telefone
-              ? 'Para entrar no painel, informe o celular do profissional.'
-              : form.senha && form.senha.length < 6
-                ? 'A senha precisa ter pelo menos 6 caracteres.'
-                : 'Com celular e senha, o profissional entra no PedeAí como "Restaurante" e vê só o que a função dele permite.'
-          }
-        />
-        {editando && form.temAcesso ? (
-          <Botao titulo="Tirar o acesso ao painel" variante="secundario" onPress={() => tirarAcesso(editando)} />
-        ) : null}
-        <CampoFoto
-          rotulo="Foto (opcional)"
-          valor={form.fotoUrl}
-          aoMudar={(fotoUrl) => setForm((f) => ({ ...f, fotoUrl }))}
-        />
-        <Erro mensagem={erro} />
-        <Botao
-          titulo={editando ? 'Salvar alterações' : 'Cadastrar profissional'}
-          carregando={ocupado}
-          desativado={!completo}
-          onPress={salvar}
-        />
-        {editando ? (
-          <Botao
-            titulo="Cancelar edição"
-            variante="secundario"
-            onPress={() => {
-              setEditando(null);
-              setForm(VAZIO);
-            }}
-          />
-        ) : null}
-      </Cartao>
+      {editando ? null : formulario}
 
       {permissoes ? <AcessosPorFuncao permissoes={permissoes} aoMudar={salvarPermissoes} /> : null}
 
@@ -296,65 +333,90 @@ export default function FuncionariosTela() {
       {lista?.length === 0 ? (
         <ThemedText themeColor="textSecondary">Nenhum profissional cadastrado ainda.</ThemedText>
       ) : null}
-      {lista?.map((f) => (
-        <Cartao key={f.id}>
-          <View style={{ flexDirection: 'row', gap: Spacing.three, alignItems: 'center' }}>
-            <Miniatura url={f.fotoUrl} rotulo={f.nome} tamanho={56} redonda />
-            <View style={{ flex: 1, gap: Spacing.half }}>
-              <ThemedText type="smallBold">{f.nome}</ThemedText>
-              <ThemedText type="small">
-                {nomeDoCargo(f)}
-                {comComissao && f.cargo === 'garcom' && f.comissaoPercentual
-                  ? ` · comissão ${formatarComissao(f.comissaoPercentual)}`
-                  : ''}
-              </ThemedText>
-              {f.temAcesso ? (
-                <ThemedText type="small" style={{ color: tema.success }}>
-                  Entra no painel com o celular e a senha
+      {lista?.map((f) =>
+        editando === f.id ? (
+          <View key={f.id}>{formulario}</View>
+        ) : (
+          <Cartao key={f.id}>
+            <View style={{ flexDirection: 'row', gap: Spacing.three, alignItems: 'center' }}>
+              <View style={{ opacity: f.habilitado === false ? 0.5 : 1 }}>
+                <Miniatura url={f.fotoUrl} rotulo={f.nome} tamanho={56} redonda />
+              </View>
+              <View style={{ flex: 1, gap: Spacing.half }}>
+                <ThemedText type="smallBold">{f.nome}</ThemedText>
+                <ThemedText type="small">
+                  {nomeDoCargo(f)}
+                  {comComissao && f.cargo === 'garcom' && f.comissaoPercentual
+                    ? ` · comissão ${formatarComissao(f.comissaoPercentual)}`
+                    : ''}
                 </ThemedText>
-              ) : null}
-              {f.funcaoDescricao ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {f.funcaoDescricao}
-                </ThemedText>
-              ) : null}
-              {f.telefone || f.endereco ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {[f.telefone ? mascaraCelular(f.telefone.replace('+55', '')) : null, f.endereco]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </ThemedText>
-              ) : null}
+                {f.temAcesso && f.habilitado !== false ? (
+                  <ThemedText type="small" style={{ color: tema.success }}>
+                    Entra no painel com o celular e a senha
+                  </ThemedText>
+                ) : null}
+                {f.funcaoDescricao ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {f.funcaoDescricao}
+                  </ThemedText>
+                ) : null}
+                {f.telefone || f.endereco ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {[f.telefone ? mascaraCelular(f.telefone.replace('+55', '')) : null, f.endereco]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </ThemedText>
+                ) : null}
+              </View>
             </View>
-          </View>
-          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
-            <View style={{ flex: 1 }}>
-              <Botao
-                titulo="Editar"
-                variante="secundario"
-                onPress={() => {
-                  setEditando(f.id);
-                  setForm({
-                    nome: f.nome,
-                    telefone: f.telefone ? mascaraCelular(f.telefone.replace('+55', '')) : '',
-                    cargo: f.cargo,
-                    cargoDescricao: f.cargoDescricao ?? '',
-                    funcaoDescricao: f.funcaoDescricao ?? '',
-                    endereco: f.endereco ?? '',
-                    comissao: f.comissaoPercentual ? String(f.comissaoPercentual).replace('.', ',') : '',
-                    fotoUrl: f.fotoUrl,
-                    senha: '',
-                    temAcesso: !!f.temAcesso,
-                  });
-                }}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+              <View style={{ flex: 1 }}>
+                <ThemedText type="smallBold">{f.habilitado === false ? 'Desabilitado' : 'Habilitado'}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {f.habilitado === false
+                    ? 'Não entra no painel e não pode ser escolhido como garçom. Continua nos relatórios.'
+                    : 'Trabalhando normalmente.'}
+                </ThemedText>
+              </View>
+              <Switch
+                accessibilityLabel={`${f.nome} habilitado`}
+                value={f.habilitado !== false}
+                onValueChange={(v) => habilitar(f, v)}
+                trackColor={{ true: tema.primary, false: tema.border }}
+                thumbColor="#ffffff"
               />
             </View>
-            <View style={{ flex: 1 }}>
-              <Botao titulo="Remover" variante="secundario" onPress={() => remover(f.id)} />
-            </View>
-          </View>
-        </Cartao>
-      ))}
+            {removendo === f.id ? (
+              <View style={{ gap: Spacing.two }}>
+                <ThemedText type="smallBold" style={{ color: tema.danger }}>
+                  Você tem certeza que quer deletar esse profissional?
+                </ThemedText>
+                <ThemedText type="small">
+                  Depois de deletado, {f.nome} não aparecerá mais nos relatórios. Se for só por um tempo, use a chave
+                  Habilitado.
+                </ThemedText>
+                <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+                  <View style={{ flex: 1 }}>
+                    <Botao titulo="Cancelar" variante="secundario" onPress={() => setRemovendo(null)} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Botao titulo="Sim, deletar" onPress={() => remover(f.id)} />
+                  </View>
+                </View>
+              </View>
+            ) : (
+              <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+                <View style={{ flex: 1 }}>
+                  <Botao titulo="Editar" variante="secundario" onPress={() => editar(f)} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Botao titulo="Deletar" variante="secundario" onPress={() => setRemovendo(f.id)} />
+                </View>
+              </View>
+            )}
+          </Cartao>
+        ),
+      )}
     </Tela>
   );
 }

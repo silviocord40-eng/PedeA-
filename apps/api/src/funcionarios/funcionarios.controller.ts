@@ -13,7 +13,7 @@ import {
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
-import { fotoAnulavel, textoAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import { booleanoOpcional, fotoAnulavel, textoAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import { type Cargo, CARGOS, type DadosFuncionario, FuncionariosService } from './funcionarios.service.js';
 
 /** Cadastro da equipe do restaurante (garçons, cozinha, caixa...). */
@@ -58,6 +58,7 @@ export class FuncionariosController {
       endereco: textoAnulavel(corpo, 'endereco'),
       comissaoPercentual: lerComissao(corpo),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
+      habilitado: booleanoOpcional(corpo, 'habilitado'),
     };
     const mudancas = Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined));
     // Quem deixa de ser garçom perde a comissão.

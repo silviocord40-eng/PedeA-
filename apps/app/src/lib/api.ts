@@ -193,6 +193,8 @@ export interface Categoria {
   id: string;
   nome: string;
   ordem: number;
+  /** Desativada: some do cardápio do cliente com todos os itens. */
+  ativa: boolean;
   itens: ItemCardapio[];
 }
 
@@ -407,6 +409,8 @@ export interface Funcionario {
   fotoUrl: string | null;
   /** Tem celular e senha para entrar no painel. */
   temAcesso?: boolean;
+  /** Desabilitado: continua nos relatórios, mas não entra no painel nem é escolhido como garçom. */
+  habilitado?: boolean;
 }
 
 export function nomeDoCargo(f: Pick<Funcionario, 'cargo' | 'cargoDescricao'>) {

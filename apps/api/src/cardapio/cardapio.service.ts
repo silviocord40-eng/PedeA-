@@ -70,6 +70,7 @@ export class CardapioService {
         restauranteId: funcionarios.restauranteId,
         cargo: funcionarios.cargo,
         nome: funcionarios.nome,
+        habilitado: funcionarios.habilitado,
         permissoes: restaurantes.permissoesCargos,
       })
       .from(funcionarios)
@@ -77,6 +78,9 @@ export class CardapioService {
       .where(and(eq(funcionarios.usuarioId, usuarioId), eq(funcionarios.ativo, true)))
       .limit(1);
     if (!f) return null;
+    if (!f.habilitado) {
+      throw new ForbiddenException('Seu acesso ao painel está desabilitado. Fale com o dono do restaurante.');
+    }
     const cargo = f.cargo as Cargo;
     return {
       restauranteId: f.restauranteId,
@@ -97,7 +101,7 @@ export class CardapioService {
     return c;
   }
 
-  async editarCategoria(restauranteId: string, id: string, dados: { nome?: string; ordem?: number }) {
+  async editarCategoria(restauranteId: string, id: string, dados: { nome?: string; ordem?: number; ativa?: boolean }) {
     await this.categoriaDoRestaurante(restauranteId, id);
     const [c] = await this.db.update(categorias).set(dados).where(eq(categorias.id, id)).returning();
     return c;
@@ -197,7 +201,7 @@ export class CardapioService {
 
   // ---------- Leitura ----------
 
-  /** Cardápio completo, organizado por categoria. `soDisponiveis` esconde itens pausados. */
+  /** Cardápio completo, organizado por categoria. `soDisponiveis` esconde itens pausados e categorias desativadas. */
   async montar(restauranteId: string, soDisponiveis = false) {
     const cats = await this.db
       .select()
@@ -249,7 +253,8 @@ export class CardapioService {
     const porCategoria = cats.map((c) => ({ ...c, itens: comAdicionais.filter((i) => i.categoriaId === c.id) }));
     const semCategoria = comAdicionais.filter((i) => !i.categoriaId);
     return {
-      categorias: soDisponiveis ? porCategoria.filter((c) => c.itens.length > 0) : porCategoria,
+      // Para o cliente, categoria desativada some com todos os itens dela.
+      categorias: soDisponiveis ? porCategoria.filter((c) => c.ativa && c.itens.length > 0) : porCategoria,
       semCategoria,
     };
   }

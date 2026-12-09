@@ -1,4 +1,16 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Put,
+  UseGuards,
+} from '@nestjs/common';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import {
@@ -64,7 +76,11 @@ export class MeuCardapioController {
 
   @Patch('categorias/:id')
   async editarCategoria(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
-    const dados = { nome: textoOpcional(corpo, 'nome'), ordem: inteiroOpcional(corpo, 'ordem', 'A ordem') };
+    const dados = {
+      nome: textoOpcional(corpo, 'nome'),
+      ordem: inteiroOpcional(corpo, 'ordem', 'A ordem'),
+      ativa: booleanoOpcional(corpo, 'ativa'),
+    };
     return this.cardapio.editarCategoria(
       await this.cardapio.restauranteDoDono(u.id, 'cardapio'),
       id,
