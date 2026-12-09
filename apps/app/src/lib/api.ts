@@ -1,5 +1,11 @@
 /** Endereço da API. Em desenvolvimento no celular, use o IP do computador (ex.: http://192.168.0.10:3000). */
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+const URL_CONFIGURADA = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
+/** "/api" quer dizer: a API está no mesmo endereço do app (publicação num serviço só). */
+export const API_URL = URL_CONFIGURADA.startsWith('/')
+  ? URL_CONFIGURADA
+  : URL_CONFIGURADA.includes('://')
+    ? URL_CONFIGURADA
+    : `https://${URL_CONFIGURADA}`;
 
 export class ErroApi extends Error {
   constructor(

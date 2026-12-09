@@ -1,0 +1,39 @@
+# Publicação de demonstração no Render (https://render.com).
+# No painel do Render: New > Blueprint > escolha este repositório.
+# Ele cria um serviço (API + app web no mesmo endereço) e o banco PostgreSQL.
+# Ao criar, o Render pede ADMIN_TELEFONES: coloque o seu celular no formato +5527999999999.
+
+databases:
+  - name: pedeai-db
+    plan: free
+    databaseName: pedeai
+    user: pedeai
+
+services:
+  - type: web
+    name: pedeai
+    runtime: node
+    plan: free
+    buildCommand: >-
+      corepack enable && pnpm install --frozen-lockfile &&
+      pnpm --filter @pedeai/shared build && pnpm --filter api build &&
+      cd apps/app && EXPO_PUBLIC_API_URL=/api npx expo export --platform web
+    startCommand: cd apps/api && node dist/main.js
+    healthCheckPath: /api
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: SERVIR_APP
+        value: ../app/dist
+      - key: DATABASE_URL
+        fromDatabase:
+          name: pedeai-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: MODO_DEMO
+        value: sim
+      - key: ADMIN_TELEFONES
+        sync: false

@@ -14,6 +14,8 @@ export interface Config {
   gatewayPagamento: 'simulado';
   /** "expo" envia notificações de verdade; "console" só mostra no terminal. */
   push: 'expo' | 'console';
+  /** Demonstração: o código de login volta na resposta, sem SMS. Nunca ligue com clientes reais. */
+  modoDemo: boolean;
   /** Token de acesso do Expo, se a conta exigir push com segurança extra. */
   expoAccessToken?: string;
 }
@@ -26,6 +28,7 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
     jwtSecret = 'segredo-de-desenvolvimento-nao-use-em-producao';
     logger.warn('JWT_SECRET não definido: usando um segredo de desenvolvimento.');
   }
+  if (env.MODO_DEMO === 'sim') logger.warn('MODO_DEMO ligado: o código de login aparece na tela, sem SMS.');
   return {
     databaseUrl: env.DATABASE_URL ?? 'pglite:./.pglite',
     jwtSecret,
@@ -33,11 +36,17 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean),
-    appUrl: (env.APP_URL ?? 'http://localhost:8081').replace(/\/$/, ''),
+    appUrl: comEsquema(env.APP_URL ?? env.RENDER_EXTERNAL_URL ?? 'http://localhost:8081').replace(/\/$/, ''),
     gatewayPagamento: 'simulado',
     push: env.PUSH === 'expo' ? 'expo' : 'console',
+    modoDemo: env.MODO_DEMO === 'sim',
     expoAccessToken: env.EXPO_ACCESS_TOKEN || undefined,
   };
 }
 
 export const CONFIG = Symbol('CONFIG');
+
+/** Aceita "meuapp.onrender.com" (como o Render informa) e completa com https://. */
+function comEsquema(url: string): string {
+  return url.includes('://') ? url : `https://${url}`;
+}

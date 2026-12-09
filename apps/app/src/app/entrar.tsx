@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, Erro, Tela } from '@/components/ui';
+import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { api, ErroApi, type Usuario } from '@/lib/api';
 import { mascaraCelular } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
@@ -18,12 +18,15 @@ export default function Entrar() {
   const [pedirNome, setPedirNome] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [codigoDemo, setCodigoDemo] = useState<string | null>(null);
 
   async function enviarCodigo() {
     setErro(null);
     setEnviando(true);
     try {
-      await api('/auth/codigo', { metodo: 'POST', corpo: { telefone } });
+      const r = await api<{ codigoDemo?: string }>('/auth/codigo', { metodo: 'POST', corpo: { telefone } });
+      setCodigoDemo(r.codigoDemo ?? null);
+      if (r.codigoDemo) setCodigo(r.codigoDemo);
       setEtapa('codigo');
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
@@ -85,6 +88,14 @@ export default function Entrar() {
     <Tela>
       <ThemedText type="subtitle">Digite o código</ThemedText>
       <ThemedText themeColor="textSecondary">Enviamos um código de 6 dígitos para {telefone}.</ThemedText>
+      {codigoDemo ? (
+        <Cartao>
+          <ThemedText type="smallBold">Modo demonstração</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Nesta versão de teste não enviamos SMS. Seu código é {codigoDemo} e já está preenchido.
+          </ThemedText>
+        </Cartao>
+      ) : null}
       <Campo
         rotulo="Código"
         placeholder="000000"
