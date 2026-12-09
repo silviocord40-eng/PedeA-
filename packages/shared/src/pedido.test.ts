@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import {
+  codigoEntregaConfere,
+  exigeEstorno,
+  gerarCodigoEntrega,
+  podeTransicionar,
+  proximosStatus,
+  statusFinal,
+  statusInicial,
+  transicionar,
+  TransicaoInvalidaError,
+} from './pedido.js';
+
+describe('pedido de delivery', () => {
+  it('nasce aguardando pagamento', () => {
+    expect(statusInicial('delivery')).toBe('aguardando_pagamento');
+  });
+
+  it('percorre o caminho feliz até a entrega', () => {
+    let s = statusInicial('delivery');
+    s = transicionar('delivery', s, 'pago', 'sistema');
+    s = transicionar('delivery', s, 'aceito', 'restaurante');
+    s = transicionar('delivery', s, 'em_preparo', 'restaurante');
+    s = transicionar('delivery', s, 'pronto', 'restaurante');
+    s = transicionar('delivery', s, 'em_rota', 'entregador');
+    s = transicionar('delivery', s, 'entregue', 'entregador');
+    expect(s).toBe('entregue');
+    expect(statusFinal(s)).toBe(true);
+  });
+
+  it('só o sistema (webhook do gateway) confirma o pagamento', () => {
+    expect(podeTransicionar('delivery', 'aguardando_pagamento', 'pago', 'cliente')).toBe(false);
+    expect(podeTransicionar('delivery', 'aguardando_pagamento', 'pago', 'sistema')).toBe(true);
+  });
+
+  it('o restaurante não vê o pedido antes do pagamento', () => {
+    expect(proximosStatus('delivery', 'aguardando_pagamento', 'restaurante')).toEqual([]);
+  });
+
+  it('o restaurante pode aceitar ou recusar um pedido pago', () => {
+    expect(proximosStatus('delivery', 'pago', 'restaurante')).toEqual(['aceito', 'recusado', 'cancelado']);
+  });
+
+  it('o entregador não pode marcar como entregue sem estar em rota', () => {
+    expect(() => transicionar('delivery', 'pronto', 'entregue', 'entregador')).toThrow(TransicaoInvalidaError);
+  });
+
+  it('exige estorno quando um pedido pago é recusado ou cancelado', () => {
+    expect(exigeEstorno('delivery', 'pago', 'recusado')).toBe(true);
+    expect(exigeEstorno('delivery', 'em_preparo', 'cancelado')).toBe(true);
+    expect(exigeEstorno('delivery', 'aguardando_pagamento', 'cancelado')).toBe(false);
+  });
+});
+
+describe('pedido na mesa', () => {
+  it('nasce recebido, sem etapa de pagamento', () => {
+    expect(statusInicial('mesa')).toBe('recebido');
+  });
+
+  it('termina servido, sem entregador', () => {
+    let s = statusInicial('mesa');
+    s = transicionar('mesa', s, 'aceito', 'restaurante');
+    s = transicionar('mesa', s, 'em_preparo', 'restaurante');
+    s = transicionar('mesa', s, 'pronto', 'restaurante');
+    s = transicionar('mesa', s, 'servido', 'restaurante');
+    expect(s).toBe('servido');
+    expect(podeTransicionar('mesa', 'pronto', 'em_rota', 'entregador')).toBe(false);
+  });
+
+  it('nunca exige estorno, porque o pagamento é fora do app', () => {
+    expect(exigeEstorno('mesa', 'aceito', 'cancelado')).toBe(false);
+  });
+});
+
+describe('código de entrega', () => {
+  it('tem sempre 4 dígitos', () => {
+    expect(gerarCodigoEntrega(() => 0)).toBe('0000');
+    expect(gerarCodigoEntrega(() => 0.0421)).toBe('0421');
+    expect(gerarCodigoEntrega(() => 0.99999)).toBe('9999');
+  });
+
+  it('confere ignorando espaços', () => {
+    expect(codigoEntregaConfere('0421', ' 0421 ')).toBe(true);
+    expect(codigoEntregaConfere('0421', '0422')).toBe(false);
+  });
+});

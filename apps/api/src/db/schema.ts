@@ -1,0 +1,252 @@
+import {
+  boolean,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+/*
+ * Esquema do banco do PedeAí (PostgreSQL).
+ * Valores em dinheiro ficam em centavos (inteiro), nunca em ponto flutuante.
+ */
+
+const criadoEm = () => timestamp('criado_em', { withTimezone: true }).notNull().defaultNow();
+
+export const papelUsuario = pgEnum('papel_usuario', ['cliente', 'restaurante', 'entregador', 'admin']);
+export const situacaoCadastro = pgEnum('situacao_cadastro', ['pendente', 'aprovado', 'recusado']);
+export const modoPedido = pgEnum('modo_pedido', ['delivery', 'mesa']);
+export const statusPedido = pgEnum('status_pedido', [
+  'aguardando_pagamento',
+  'pago',
+  'recebido',
+  'aceito',
+  'recusado',
+  'em_preparo',
+  'pronto',
+  'em_rota',
+  'entregue',
+  'servido',
+  'cancelado',
+]);
+export const statusCobranca = pgEnum('status_cobranca', ['pendente', 'paga', 'falhou', 'estornada']);
+
+/** Qualquer pessoa que entra no app: cliente, equipe do restaurante, entregador ou admin. */
+export const usuarios = pgTable('usuarios', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  nome: text('nome').notNull(),
+  telefone: text('telefone').notNull().unique(),
+  email: text('email'),
+  papel: papelUsuario('papel').notNull().default('cliente'),
+  criadoEm: criadoEm(),
+});
+
+export const enderecos = pgTable('enderecos', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  usuarioId: uuid('usuario_id')
+    .notNull()
+    .references(() => usuarios.id, { onDelete: 'cascade' }),
+  apelido: text('apelido'),
+  cep: text('cep').notNull(),
+  logradouro: text('logradouro').notNull(),
+  numero: text('numero').notNull(),
+  complemento: text('complemento'),
+  bairro: text('bairro').notNull(),
+  cidade: text('cidade').notNull(),
+  uf: text('uf').notNull(),
+  latitude: text('latitude'),
+  longitude: text('longitude'),
+});
+
+export const restaurantes = pgTable('restaurantes', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  donoId: uuid('dono_id')
+    .notNull()
+    .references(() => usuarios.id),
+  nome: text('nome').notNull(),
+  cnpj: text('cnpj').notNull().unique(),
+  telefone: text('telefone').notNull(),
+  enderecoTexto: text('endereco_texto').notNull(),
+  cidade: text('cidade').notNull().default('Vila Velha'),
+  uf: text('uf').notNull().default('ES'),
+  situacao: situacaoCadastro('situacao').notNull().default('pendente'),
+  aberto: boolean('aberto').notNull().default(false),
+  aceitaDelivery: boolean('aceita_delivery').notNull().default(true),
+  taxaEntregaCentavos: integer('taxa_entrega_centavos').notNull().default(0),
+  raioEntregaMetros: integer('raio_entrega_metros'),
+  /** Conta do restaurante no gateway, para receber o dinheiro dos pedidos de delivery. */
+  contaGatewayId: text('conta_gateway_id'),
+  criadoEm: criadoEm(),
+});
+
+/** Plano único: R$ 89,00/mês, 30 dias de teste, 3 dias de carência (regras em @pedeai/shared). */
+export const assinaturas = pgTable('assinaturas', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  restauranteId: uuid('restaurante_id')
+    .notNull()
+    .unique()
+    .references(() => restaurantes.id, { onDelete: 'cascade' }),
+  testeIniciadoEm: timestamp('teste_iniciado_em', { withTimezone: true }).notNull(),
+  pagoAte: timestamp('pago_ate', { withTimezone: true }),
+  assinaturaGatewayId: text('assinatura_gateway_id'),
+  criadoEm: criadoEm(),
+});
+
+export const cobrancasAssinatura = pgTable('cobrancas_assinatura', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  assinaturaId: uuid('assinatura_id')
+    .notNull()
+    .references(() => assinaturas.id, { onDelete: 'cascade' }),
+  valorCentavos: integer('valor_centavos').notNull(),
+  referenteA: timestamp('referente_a', { withTimezone: true }).notNull(),
+  status: statusCobranca('status').notNull().default('pendente'),
+  cobrancaGatewayId: text('cobranca_gateway_id'),
+  criadoEm: criadoEm(),
+});
+
+/** Entregadores são da equipe de cada restaurante, convidados pelo telefone. */
+export const entregadores = pgTable(
+  'entregadores',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    usuarioId: uuid('usuario_id').references(() => usuarios.id),
+    nome: text('nome').notNull(),
+    telefone: text('telefone').notNull(),
+    disponivel: boolean('disponivel').notNull().default(false),
+    ativo: boolean('ativo').notNull().default(true),
+    criadoEm: criadoEm(),
+  },
+  (t) => [uniqueIndex('entregador_restaurante_telefone').on(t.restauranteId, t.telefone)],
+);
+
+export const mesas = pgTable(
+  'mesas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    numero: text('numero').notNull(),
+    /** Parte do link do QR Code da mesa; difícil de adivinhar. */
+    codigoQr: text('codigo_qr').notNull().unique(),
+    ativa: boolean('ativa').notNull().default(true),
+  },
+  (t) => [uniqueIndex('mesa_restaurante_numero').on(t.restauranteId, t.numero)],
+);
+
+/** Conta aberta de uma mesa; os pedidos se acumulam até o pagamento no caixa ou na maquininha. */
+export const contasMesa = pgTable('contas_mesa', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  mesaId: uuid('mesa_id')
+    .notNull()
+    .references(() => mesas.id),
+  abertaEm: timestamp('aberta_em', { withTimezone: true }).notNull().defaultNow(),
+  pagaEm: timestamp('paga_em', { withTimezone: true }),
+});
+
+export const categorias = pgTable('categorias', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  restauranteId: uuid('restaurante_id')
+    .notNull()
+    .references(() => restaurantes.id, { onDelete: 'cascade' }),
+  nome: text('nome').notNull(),
+  ordem: integer('ordem').notNull().default(0),
+});
+
+export const itensCardapio = pgTable(
+  'itens_cardapio',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    categoriaId: uuid('categoria_id').references(() => categorias.id, { onDelete: 'set null' }),
+    nome: text('nome').notNull(),
+    descricao: text('descricao'),
+    precoCentavos: integer('preco_centavos').notNull(),
+    fotoUrl: text('foto_url'),
+    disponivel: boolean('disponivel').notNull().default(true),
+    ordem: integer('ordem').notNull().default(0),
+  },
+  (t) => [index('item_restaurante').on(t.restauranteId)],
+);
+
+/** Grupo de adicionais de um item, ex.: "Ponto da carne" (escolha 1) ou "Extras" (até 3). */
+export const gruposAdicionais = pgTable('grupos_adicionais', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  itemId: uuid('item_id')
+    .notNull()
+    .references(() => itensCardapio.id, { onDelete: 'cascade' }),
+  nome: text('nome').notNull(),
+  minimo: integer('minimo').notNull().default(0),
+  maximo: integer('maximo').notNull().default(1),
+});
+
+export const adicionais = pgTable('adicionais', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  grupoId: uuid('grupo_id')
+    .notNull()
+    .references(() => gruposAdicionais.id, { onDelete: 'cascade' }),
+  nome: text('nome').notNull(),
+  precoCentavos: integer('preco_centavos').notNull().default(0),
+});
+
+export const pedidos = pgTable(
+  'pedidos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id),
+    clienteId: uuid('cliente_id').references(() => usuarios.id),
+    modo: modoPedido('modo').notNull(),
+    status: statusPedido('status').notNull(),
+    // delivery
+    enderecoId: uuid('endereco_id').references(() => enderecos.id),
+    entregadorId: uuid('entregador_id').references(() => entregadores.id),
+    codigoEntrega: text('codigo_entrega'),
+    taxaEntregaCentavos: integer('taxa_entrega_centavos').notNull().default(0),
+    pagamentoGatewayId: text('pagamento_gateway_id'),
+    // mesa
+    contaMesaId: uuid('conta_mesa_id').references(() => contasMesa.id),
+    subtotalCentavos: integer('subtotal_centavos').notNull(),
+    totalCentavos: integer('total_centavos').notNull(),
+    observacao: text('observacao'),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('pedido_restaurante_status').on(t.restauranteId, t.status)],
+);
+
+export const itensPedido = pgTable('itens_pedido', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  pedidoId: uuid('pedido_id')
+    .notNull()
+    .references(() => pedidos.id, { onDelete: 'cascade' }),
+  itemId: uuid('item_id').references(() => itensCardapio.id, { onDelete: 'set null' }),
+  /** Nome e preço copiados no momento do pedido, para o histórico não mudar se o cardápio mudar. */
+  nome: text('nome').notNull(),
+  precoUnitarioCentavos: integer('preco_unitario_centavos').notNull(),
+  quantidade: integer('quantidade').notNull(),
+  adicionaisTexto: text('adicionais_texto'),
+  observacao: text('observacao'),
+});
+
+/** Histórico de cada mudança de status: quem mudou e quando. */
+export const historicoStatusPedido = pgTable('historico_status_pedido', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  pedidoId: uuid('pedido_id')
+    .notNull()
+    .references(() => pedidos.id, { onDelete: 'cascade' }),
+  de: statusPedido('de'),
+  para: statusPedido('para').notNull(),
+  ator: text('ator').notNull(),
+  usuarioId: uuid('usuario_id').references(() => usuarios.id),
+  criadoEm: criadoEm(),
+});

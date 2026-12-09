@@ -1,0 +1,128 @@
+/**
+ * Ciclo de vida de um pedido no PedeAí.
+ *
+ * Dois modos:
+ * - delivery: o cliente paga pelo app antes de o restaurante ver o pedido;
+ *   o entregador é da equipe do próprio restaurante.
+ * - mesa: o cliente pede pelo QR Code da mesa e paga fora do app
+ *   (no caixa ou na maquininha do garçom).
+ */
+
+export type ModoPedido = 'delivery' | 'mesa';
+
+export type StatusPedido =
+  | 'aguardando_pagamento'
+  | 'pago'
+  | 'recebido'
+  | 'aceito'
+  | 'recusado'
+  | 'em_preparo'
+  | 'pronto'
+  | 'em_rota'
+  | 'entregue'
+  | 'servido'
+  | 'cancelado';
+
+export type Ator = 'cliente' | 'restaurante' | 'entregador' | 'admin' | 'sistema';
+
+interface Transicao {
+  de: StatusPedido;
+  para: StatusPedido;
+  atores: readonly Ator[];
+}
+
+const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
+  delivery: [
+    { de: 'aguardando_pagamento', para: 'pago', atores: ['sistema'] },
+    { de: 'aguardando_pagamento', para: 'cancelado', atores: ['cliente', 'sistema'] },
+    { de: 'pago', para: 'aceito', atores: ['restaurante'] },
+    { de: 'pago', para: 'recusado', atores: ['restaurante'] },
+    { de: 'pago', para: 'cancelado', atores: ['restaurante', 'admin'] },
+    { de: 'aceito', para: 'em_preparo', atores: ['restaurante'] },
+    { de: 'aceito', para: 'cancelado', atores: ['restaurante', 'admin'] },
+    { de: 'em_preparo', para: 'pronto', atores: ['restaurante'] },
+    { de: 'em_preparo', para: 'cancelado', atores: ['restaurante', 'admin'] },
+    { de: 'pronto', para: 'em_rota', atores: ['entregador'] },
+    { de: 'em_rota', para: 'entregue', atores: ['entregador'] },
+  ],
+  mesa: [
+    { de: 'recebido', para: 'aceito', atores: ['restaurante'] },
+    { de: 'recebido', para: 'recusado', atores: ['restaurante'] },
+    { de: 'recebido', para: 'cancelado', atores: ['cliente', 'restaurante', 'admin'] },
+    { de: 'aceito', para: 'em_preparo', atores: ['restaurante'] },
+    { de: 'aceito', para: 'cancelado', atores: ['restaurante', 'admin'] },
+    { de: 'em_preparo', para: 'pronto', atores: ['restaurante'] },
+    { de: 'em_preparo', para: 'cancelado', atores: ['restaurante', 'admin'] },
+    { de: 'pronto', para: 'servido', atores: ['restaurante'] },
+  ],
+};
+
+/** Status em que um pedido nasce, conforme o modo. */
+export function statusInicial(modo: ModoPedido): StatusPedido {
+  return modo === 'delivery' ? 'aguardando_pagamento' : 'recebido';
+}
+
+/** Status a partir dos quais o pedido não muda mais. */
+export function statusFinal(status: StatusPedido): boolean {
+  return ['recusado', 'entregue', 'servido', 'cancelado'].includes(status);
+}
+
+/** Próximos status possíveis para um ator, a partir do status atual. */
+export function proximosStatus(modo: ModoPedido, de: StatusPedido, ator: Ator): StatusPedido[] {
+  return TRANSICOES[modo].filter((t) => t.de === de && t.atores.includes(ator)).map((t) => t.para);
+}
+
+export function podeTransicionar(
+  modo: ModoPedido,
+  de: StatusPedido,
+  para: StatusPedido,
+  ator: Ator,
+): boolean {
+  return proximosStatus(modo, de, ator).includes(para);
+}
+
+export class TransicaoInvalidaError extends Error {
+  constructor(
+    readonly modo: ModoPedido,
+    readonly de: StatusPedido,
+    readonly para: StatusPedido,
+    readonly ator: Ator,
+  ) {
+    super(`Pedido de ${modo}: ${ator} não pode mudar o status de "${de}" para "${para}".`);
+    this.name = 'TransicaoInvalidaError';
+  }
+}
+
+/** Valida a mudança de status e devolve o novo status, ou lança TransicaoInvalidaError. */
+export function transicionar(
+  modo: ModoPedido,
+  de: StatusPedido,
+  para: StatusPedido,
+  ator: Ator,
+): StatusPedido {
+  if (!podeTransicionar(modo, de, para, ator)) {
+    throw new TransicaoInvalidaError(modo, de, para, ator);
+  }
+  return para;
+}
+
+/**
+ * Indica se a mudança exige estorno ao cliente: só no delivery,
+ * quando o pedido já estava pago e é recusado ou cancelado.
+ */
+export function exigeEstorno(modo: ModoPedido, de: StatusPedido, para: StatusPedido): boolean {
+  if (modo !== 'delivery') return false;
+  if (para !== 'recusado' && para !== 'cancelado') return false;
+  return de !== 'aguardando_pagamento';
+}
+
+/** Gera o código de 4 dígitos que o cliente informa ao entregador. */
+export function gerarCodigoEntrega(aleatorio: () => number = Math.random): string {
+  return Math.floor(aleatorio() * 10_000)
+    .toString()
+    .padStart(4, '0');
+}
+
+export function codigoEntregaConfere(esperado: string, informado: string): boolean {
+  return esperado === informado.trim();
+}
