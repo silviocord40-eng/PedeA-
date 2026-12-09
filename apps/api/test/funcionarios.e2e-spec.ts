@@ -187,5 +187,73 @@ describe('funcionários, garçom da mesa e comissão', () => {
     ]);
     expect(c.totalCentavos).toBe(2500);
     expect(c.semGarcom).toEqual({ pedidos: 1, vendasCentavos: 10000 });
+
+    // Desabilitada, a Bia não pode ser escolhida, mas continua nos relatórios.
+    const desab = await http()
+      .patch(`/restaurantes/meu/funcionarios/${bia}`)
+      .set('Authorization', dono)
+      .send({ habilitado: false })
+      .expect(200);
+    expect(desab.body.habilitado).toBe(false);
+    await http()
+      .patch(`/restaurantes/meu/mesas/${mesa.body.id}`)
+      .set('Authorization', dono)
+      .send({ garcomId: bia })
+      .expect(400);
+    expect((await metricas()).body.comissoes.garcons.map((g: { nome: string }) => g.nome)).toEqual(['Ana', 'Bia']);
+
+    // Removida, some dos relatórios.
+    await http().delete(`/restaurantes/meu/funcionarios/${bia}`).set('Authorization', dono).expect(204);
+    const depois = (await metricas()).body.comissoes;
+    expect(depois.garcons.map((g: { nome: string }) => g.nome)).toEqual(['Ana']);
+    expect(depois.totalCentavos).toBe(2000);
+  });
+
+  it('categoria desativada some do cardápio do cliente e seus itens não podem ser pedidos', async () => {
+    const { dono } = await loja();
+    const cat = await http()
+      .post('/restaurantes/meu/categorias')
+      .set('Authorization', dono)
+      .send({ nome: 'Bebidas' })
+      .expect(201);
+    const suco = await http()
+      .post('/restaurantes/meu/itens')
+      .set('Authorization', dono)
+      .send({ nome: 'Suco', precoCentavos: 900, categoriaId: cat.body.id })
+      .expect(201);
+    const mesa = await http()
+      .post('/restaurantes/meu/mesas')
+      .set('Authorization', dono)
+      .send({ numero: '1' })
+      .expect(201);
+    const codigo = mesa.body.link.split('/').at(-1);
+    const meu = await http().get('/restaurantes/meu').set('Authorization', dono).expect(200);
+    const publico = () => http().get(`/lojas/${meu.body.id}/cardapio`).expect(200);
+    expect((await publico()).body.categorias.map((c: { nome: string }) => c.nome)).toEqual(['Bebidas']);
+
+    const r = await http()
+      .patch(`/restaurantes/meu/categorias/${cat.body.id}`)
+      .set('Authorization', dono)
+      .send({ ativa: false })
+      .expect(200);
+    expect(r.body.ativa).toBe(false);
+    expect((await publico()).body.categorias).toEqual([]);
+    await http()
+      .post(`/mesas/${codigo}/pedidos`)
+      .send({ itens: [{ itemId: suco.body.id, quantidade: 1 }] })
+      .expect(400);
+    // O dono continua vendo a categoria no painel, para reativar.
+    const painel = await http().get('/restaurantes/meu/cardapio').set('Authorization', dono).expect(200);
+    expect(painel.body.categorias[0]).toMatchObject({ nome: 'Bebidas', ativa: false });
+
+    await http()
+      .patch(`/restaurantes/meu/categorias/${cat.body.id}`)
+      .set('Authorization', dono)
+      .send({ ativa: true })
+      .expect(200);
+    await http()
+      .post(`/mesas/${codigo}/pedidos`)
+      .send({ itens: [{ itemId: suco.body.id, quantidade: 1 }] })
+      .expect(201);
   });
 });

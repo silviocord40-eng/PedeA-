@@ -22,6 +22,8 @@ export interface DadosFuncionario {
   /** Em %, ex.: 10 ou 2,5. Só vale para garçom. */
   comissaoPercentual: number | null;
   fotoUrl: string | null;
+  /** false = desabilitado: não entra no painel nem é escolhido como garçom. */
+  habilitado?: boolean;
 }
 
 type Funcionario = typeof funcionarios.$inferSelect;
@@ -65,7 +67,7 @@ export class FuncionariosService {
     }
     const [f] = await this.db
       .update(funcionarios)
-      .set({ ...valores, usuarioId })
+      .set({ ...valores, usuarioId, ...(mudancas.habilitado === undefined ? {} : { habilitado: mudancas.habilitado }) })
       .where(eq(funcionarios.id, id))
       .returning();
     return publicarFuncionario(f!);
@@ -141,6 +143,7 @@ export class FuncionariosService {
   /** Garçom ativo do restaurante; usado nas mesas e nos pedidos. */
   async garcom(restauranteId: string, id: string): Promise<Funcionario> {
     const f = await this.doRestaurante(restauranteId, id);
+    if (!f.habilitado) throw new BadRequestException(`${f.nome} está desabilitado. Habilite na tela Profissionais.`);
     if (f.cargo !== 'garcom') throw new BadRequestException(`${f.nome} não está cadastrado como garçom.`);
     return f;
   }
@@ -186,5 +189,6 @@ export function publicarFuncionario(f: Funcionario) {
     fotoUrl: f.fotoUrl,
     /** Tem celular e senha para entrar no painel. */
     temAcesso: !!f.usuarioId,
+    habilitado: f.habilitado,
   };
 }

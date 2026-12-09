@@ -31,7 +31,7 @@ export default function MesasTela() {
     carregar();
     if (token)
       api<Funcionario[]>('/restaurantes/meu/funcionarios', { token })
-        .then((equipe) => setGarcons(equipe.filter((f) => f.cargo === 'garcom')))
+        .then((equipe) => setGarcons(equipe.filter((f) => f.cargo === 'garcom' && f.habilitado !== false)))
         .catch(() => {});
   }, [carregar, token]);
   useIntervalo(carregar, 15000);

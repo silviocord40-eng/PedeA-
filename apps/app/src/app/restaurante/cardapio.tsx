@@ -51,19 +51,33 @@ export default function CardapioTela() {
     };
     setCardapio((c) => (c ? trocar(c, !item.disponivel) : c));
     try {
-      await api(`/restaurantes/meu/itens/${item.id}`, { metodo: 'PATCH', token, corpo: { disponivel: !item.disponivel } });
+      await api(`/restaurantes/meu/itens/${item.id}`, {
+        metodo: 'PATCH',
+        token,
+        corpo: { disponivel: !item.disponivel },
+      });
     } catch (e) {
       setCardapio((c) => (c ? trocar(c, item.disponivel) : c));
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
   }
 
+  async function alternarCategoria(id: string, ativa: boolean) {
+    const trocar = (c: Cardapio, valor: boolean): Cardapio => ({
+      ...c,
+      categorias: c.categorias.map((cat) => (cat.id === id ? { ...cat, ativa: valor } : cat)),
+    });
+    setCardapio((c) => (c ? trocar(c, ativa) : c));
+    try {
+      await api(`/restaurantes/meu/categorias/${id}`, { metodo: 'PATCH', token, corpo: { ativa } });
+    } catch (e) {
+      setCardapio((c) => (c ? trocar(c, !ativa) : c));
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    }
+  }
+
   if (!cardapio) {
-    return (
-      <Tela>
-        {erro ? <Erro mensagem={erro} /> : <ActivityIndicator />}
-      </Tela>
-    );
+    return <Tela>{erro ? <Erro mensagem={erro} /> : <ActivityIndicator />}</Tela>;
   }
 
   const vazio = cardapio.categorias.length === 0 && cardapio.semCategoria.length === 0;
@@ -72,7 +86,8 @@ export default function CardapioTela() {
     <Tela>
       <ThemedText type="subtitle">Cardápio</ThemedText>
       <ThemedText themeColor="textSecondary">
-        Use o botão ao lado de cada item para pausar o que acabou. Itens pausados somem para o cliente.
+        Use a chave ao lado de cada item ou categoria para desativar. O que estiver desativado some do cardápio do
+        cliente.
       </ThemedText>
       <Botao titulo="Novo item" onPress={() => router.push('/restaurante/item')} />
 
@@ -83,14 +98,26 @@ export default function CardapioTela() {
       ) : null}
 
       {cardapio.categorias.map((cat) => (
-        <Secao key={cat.id} titulo={cat.nome} itens={cat.itens} aoAlternar={alternar} />
+        <Secao
+          key={cat.id}
+          titulo={cat.nome}
+          itens={cat.itens}
+          aoAlternar={alternar}
+          ativa={cat.ativa}
+          aoAlternarCategoria={() => alternarCategoria(cat.id, !cat.ativa)}
+        />
       ))}
       {cardapio.semCategoria.length ? (
         <Secao titulo="Sem categoria" itens={cardapio.semCategoria} aoAlternar={alternar} />
       ) : null}
 
       <Cartao>
-        <Campo rotulo="Nova categoria" placeholder="Ex.: Bebidas" value={novaCategoria} onChangeText={setNovaCategoria} />
+        <Campo
+          rotulo="Nova categoria"
+          placeholder="Ex.: Bebidas"
+          value={novaCategoria}
+          onChangeText={setNovaCategoria}
+        />
         <Botao
           titulo="Criar categoria"
           variante="secundario"
@@ -108,15 +135,39 @@ function Secao({
   titulo,
   itens,
   aoAlternar,
+  ativa = true,
+  aoAlternarCategoria,
 }: {
   titulo: string;
   itens: ItemCardapio[];
   aoAlternar: (item: ItemCardapio) => void;
+  ativa?: boolean;
+  aoAlternarCategoria?: () => void;
 }) {
   const tema = useTheme();
   return (
     <Cartao>
-      <ThemedText type="smallBold">{titulo}</ThemedText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+        <View style={{ flex: 1 }}>
+          <ThemedText type="smallBold" style={{ opacity: ativa ? 1 : 0.5 }}>
+            {titulo}
+          </ThemedText>
+          {aoAlternarCategoria ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {ativa ? 'Categoria ativa' : 'Categoria desativada: não aparece para o cliente'}
+            </ThemedText>
+          ) : null}
+        </View>
+        {aoAlternarCategoria ? (
+          <Switch
+            accessibilityLabel={`Categoria ${titulo} ativa`}
+            value={ativa}
+            onValueChange={aoAlternarCategoria}
+            trackColor={{ true: tema.primary, false: tema.border }}
+            thumbColor="#ffffff"
+          />
+        ) : null}
+      </View>
       {itens.length === 0 ? (
         <ThemedText type="small" themeColor="textSecondary">
           Nenhum item nesta categoria.
@@ -131,7 +182,7 @@ function Secao({
             <ThemedText style={{ opacity: item.disponivel ? 1 : 0.5 }}>{item.nome}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               {formatarPreco(item.precoCentavos)}
-              {item.disponivel ? '' : ' · pausado'}
+              {item.disponivel ? '' : ' · desativado'}
               {item.grupos.length ? ` · ${item.grupos.length} grupo(s) de adicionais` : ''}
             </ThemedText>
           </Pressable>

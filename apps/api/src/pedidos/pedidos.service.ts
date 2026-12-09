@@ -505,7 +505,11 @@ export class PedidosService {
 
   private async itensDoCardapio(restauranteId: string) {
     const { categorias, semCategoria } = await this.cardapio.montar(restauranteId);
-    return [...categorias.flatMap((c) => c.itens), ...semCategoria];
+    // Item de categoria desativada conta como pausado.
+    const dasCategorias = categorias.flatMap((c) =>
+      c.ativa ? c.itens : c.itens.map((i) => ({ ...i, disponivel: false })),
+    );
+    return [...dasCategorias, ...semCategoria];
   }
 
   // ---------- Mesas ----------
