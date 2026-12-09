@@ -78,6 +78,12 @@ export interface MeuRestaurante {
   fotoUrl: string | null;
   /** O restaurante paga comissão aos garçons nos pedidos de mesa. */
   comissaoGarcons: boolean;
+  slug: string;
+  aceitaRetirada: boolean;
+  tempoEntregaMin: number;
+  tempoEntregaMax: number;
+  tempoRetiradaMin: number;
+  tempoRetiradaMax: number;
   assinatura: {
     status: StatusAssinatura;
     precoMensal: string;
@@ -133,6 +139,16 @@ export interface Loja {
   aberto: boolean;
   aceitaDelivery: boolean;
   taxaEntregaCentavos: number;
+  /** Link de pedidos: /r/<slug>. */
+  slug: string;
+  aceitaRetirada: boolean;
+  tempoEntrega: { min: number; max: number };
+  tempoRetirada: { min: number; max: number };
+}
+
+/** "40–60 min" */
+export function faixaDeTempo(t: { min: number; max: number }) {
+  return t.min === t.max ? `${t.min} min` : `${t.min}–${t.max} min`;
 }
 
 export interface CardapioPublico extends Cardapio {
@@ -157,7 +173,7 @@ export interface Pedido {
   numero: string;
   restauranteId: string;
   restaurante?: string;
-  modo: 'delivery' | 'mesa';
+  modo: 'delivery' | 'retirada' | 'mesa';
   status: StatusPedido;
   enderecoEntrega: string | null;
   formaPagamento: 'pix' | 'cartao' | null;
@@ -235,7 +251,7 @@ export const ROTULO_STATUS: Record<StatusPedido, string> = {
 export const STATUS_FINAIS: StatusPedido[] = ['recusado', 'entregue', 'servido', 'cancelado'];
 
 export interface Metricas {
-  periodo: { de: string; ate: string; modo: 'todos' | 'delivery' | 'mesa' };
+  periodo: { de: string; ate: string; modo: 'todos' | 'delivery' | 'retirada' | 'mesa' };
   resumo: {
     faturamentoCentavos: number;
     produtosCentavos: number;
@@ -263,7 +279,7 @@ export interface Metricas {
     lucroCentavos: number | null;
     margemPercentual: number | null;
   }[];
-  porModo: Partial<Record<'delivery' | 'mesa', { pedidos: number; faturamentoCentavos: number }>>;
+  porModo: Partial<Record<'delivery' | 'retirada' | 'mesa', { pedidos: number; faturamentoCentavos: number }>>;
   porPagamento: Partial<Record<'pix' | 'cartao' | 'no_local', { pedidos: number; faturamentoCentavos: number }>>;
   /** null quando o restaurante não trabalha com comissão. */
   comissoes: {

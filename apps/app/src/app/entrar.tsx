@@ -36,12 +36,12 @@ const digitos = (t: string) => t.replace(/\D/g, '');
 export default function Entrar() {
   const { iniciar } = useSessao();
   const tema = useTheme();
-  const params = useLocalSearchParams<{ perfil?: string }>();
+  const params = useLocalSearchParams<{ perfil?: string; cadastro?: string }>();
   const [perfil, setPerfil] = useState<Perfil>(
     TODOS_PERFIS.includes(params.perfil as Perfil) ? (params.perfil as Perfil) : 'restaurante',
   );
   const escolhePerfil = perfil === 'restaurante' || perfil === 'admin';
-  const [modo, setModo] = useState<Modo>('login');
+  const [modo, setModo] = useState<Modo>(params.cadastro === 'sim' ? 'cadastro' : 'login');
   const [esperandoCodigo, setEsperandoCodigo] = useState(false);
   const [nome, setNome] = useState('');
   const [telefone, setTelefone] = useState('');

@@ -116,8 +116,8 @@ describe('fotos: logomarca, foto do restaurante, produtos e entregadores', () =>
       .set('Authorization', dono)
       .send({ fotoUrl: capa, aberto: true })
       .expect(200);
-    const lojas = await http().get('/lojas').expect(200);
-    expect(lojas.body[0]).toMatchObject({ logoUrl: logo, fotoUrl: capa });
+    const pagina = await http().get(`/lojas/${loja.body.id}/cardapio`).expect(200);
+    expect(pagina.body.restaurante).toMatchObject({ logoUrl: logo, fotoUrl: capa });
 
     const item = await http()
       .post('/restaurantes/meu/itens')

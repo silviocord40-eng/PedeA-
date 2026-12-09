@@ -11,7 +11,7 @@ const FUSO_MS = 3 * 60 * 60 * 1000;
 const DIA_MS = 24 * 60 * 60 * 1000;
 const MAX_DIAS = 366;
 
-export type ModoFiltro = 'todos' | 'delivery' | 'mesa';
+export type ModoFiltro = 'todos' | 'delivery' | 'retirada' | 'mesa';
 
 export interface FiltroMetricas {
   de?: string;
@@ -55,7 +55,7 @@ export class MetricasService {
     const dias = Math.round((fim.getTime() - inicio.getTime()) / DIA_MS);
     if (dias > MAX_DIAS) throw new BadRequestException('Escolha um período de até 1 ano.');
     const modo = filtro.modo ?? 'todos';
-    if (!['todos', 'delivery', 'mesa'].includes(modo)) throw new BadRequestException('Tipo de pedido inválido.');
+    if (!['todos', 'delivery', 'retirada', 'mesa'].includes(modo)) throw new BadRequestException('Tipo de pedido inválido.');
 
     const condicoes = [
       eq(pedidos.restauranteId, restauranteId),
@@ -252,7 +252,7 @@ export class MetricasService {
 
   /** Cancelados e recusados, sem contar o delivery que o cliente desistiu antes de pagar. */
   private async contarCancelados(lista: (typeof pedidos.$inferSelect)[]) {
-    const delivery = lista.filter((p) => p.modo === 'delivery').map((p) => p.id);
+    const delivery = lista.filter((p) => p.modo !== 'mesa').map((p) => p.id);
     const pagos = delivery.length
       ? new Set(
           (

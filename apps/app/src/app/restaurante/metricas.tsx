@@ -11,7 +11,7 @@ import { formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
 type Periodo = 'hoje' | '7d' | '30d' | 'mes' | 'mes_passado';
-type Modo = 'todos' | 'delivery' | 'mesa';
+type Modo = 'todos' | 'delivery' | 'retirada' | 'mesa';
 type Ranking = 'faturamento' | 'quantidade' | 'lucro';
 
 const PERIODOS: { valor: Periodo; rotulo: string }[] = [
@@ -24,6 +24,7 @@ const PERIODOS: { valor: Periodo; rotulo: string }[] = [
 const MODOS: { valor: Modo; rotulo: string }[] = [
   { valor: 'todos', rotulo: 'Todos' },
   { valor: 'delivery', rotulo: 'Delivery' },
+  { valor: 'retirada', rotulo: 'Retirada' },
   { valor: 'mesa', rotulo: 'Mesa' },
 ];
 const RANKINGS: { valor: Ranking; rotulo: string }[] = [
@@ -232,9 +233,9 @@ export default function MetricasTela() {
             <ThemedText type="smallBold">Por tipo de pedido</ThemedText>
             <BarrasHorizontais
               titulo="Faturamento por tipo de pedido"
-              barras={(['delivery', 'mesa'] as const).map((m) => ({
+              barras={(['delivery', 'retirada', 'mesa'] as const).map((m) => ({
                 chave: m,
-                rotulo: m === 'delivery' ? 'Delivery' : 'Mesa',
+                rotulo: { delivery: 'Delivery', retirada: 'Retirada', mesa: 'Mesa' }[m],
                 valor: dados.porModo[m]?.faturamentoCentavos ?? 0,
                 detalhe: `${formatarPreco(dados.porModo[m]?.faturamentoCentavos ?? 0)} · ${plural(dados.porModo[m]?.pedidos ?? 0, 'pedido', 'pedidos')}`,
               }))}

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AutenticadoGuard, Papeis, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { booleanoOpcional, fotoAnulavel, inteiroOpcional, textoObrigatorio, textoOpcional } from '../comum/validar.js';
@@ -20,6 +20,7 @@ export class RestaurantesController {
       uf: textoOpcional(corpo, 'uf'),
       logoUrl: fotoAnulavel(corpo, 'logoUrl'),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
+      slug: textoOpcional(corpo, 'slug'),
     });
   }
 
@@ -29,6 +30,19 @@ export class RestaurantesController {
   }
 
   /** Ex.: { "aberto": true } abre a loja para pedidos. */
+  /** Confere se um link está livre (ex.: /restaurantes/link-disponivel?link=moqueca-da-praia). */
+  @Get('link-disponivel')
+  async linkDisponivel(@UsuarioAtual() usuario: Usuario, @Query('link') link?: string) {
+    const meu = await this.restaurantes.doDono(usuario.id).catch(() => null);
+    return this.restaurantes.linkDisponivel(link ?? '', meu?.id);
+  }
+
+  /** Link de pedidos para divulgar no WhatsApp e no Instagram, com o QR Code. */
+  @Get('meu/link')
+  link(@UsuarioAtual() usuario: Usuario) {
+    return this.restaurantes.linkDePedidos(usuario.id);
+  }
+
   @Patch('meu')
   ajustar(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
     const dados = {
@@ -38,6 +52,12 @@ export class RestaurantesController {
       logoUrl: fotoAnulavel(corpo, 'logoUrl'),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
       comissaoGarcons: booleanoOpcional(corpo, 'comissaoGarcons'),
+      aceitaRetirada: booleanoOpcional(corpo, 'aceitaRetirada'),
+      slug: textoOpcional(corpo, 'slug'),
+      tempoEntregaMin: inteiroOpcional(corpo, 'tempoEntregaMin', 'O tempo mínimo de entrega', 1),
+      tempoEntregaMax: inteiroOpcional(corpo, 'tempoEntregaMax', 'O tempo máximo de entrega', 1),
+      tempoRetiradaMin: inteiroOpcional(corpo, 'tempoRetiradaMin', 'O tempo mínimo de retirada', 1),
+      tempoRetiradaMax: inteiroOpcional(corpo, 'tempoRetiradaMax', 'O tempo máximo de retirada', 1),
     };
     return this.restaurantes.ajustar(
       usuario.id,

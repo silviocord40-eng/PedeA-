@@ -50,7 +50,9 @@ export class ClientePedidosController {
     return this.pedidos.criarDelivery(u, {
       restauranteId: textoObrigatorio(corpo, 'restauranteId', 'o restaurante'),
       itens: lerItens(corpo),
-      endereco: textoObrigatorio(corpo, 'endereco', 'o endereço de entrega'),
+      // "tipo": "entrega" (padrão) ou "retirada" (o cliente busca na loja).
+      retirada: lerTipo(corpo) === 'retirada',
+      endereco: textoOpcional(corpo, 'endereco') ?? null,
       formaPagamento: forma as FormaPagamento,
       observacao: textoOpcional(corpo, 'observacao'),
     });
@@ -228,4 +230,10 @@ function lerGarcomId(corpo: unknown): string | null {
   if (valor === null || valor === '') return null;
   if (typeof valor !== 'string') throw new BadRequestException('Garçom inválido.');
   return valor;
+}
+
+function lerTipo(corpo: unknown): 'entrega' | 'retirada' {
+  const tipo = textoOpcional(corpo, 'tipo') ?? 'entrega';
+  if (tipo !== 'entrega' && tipo !== 'retirada') throw new BadRequestException('Tipo deve ser entrega ou retirada.');
+  return tipo;
 }

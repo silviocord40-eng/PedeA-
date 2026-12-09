@@ -64,17 +64,24 @@ export class PedidosService {
     dados: {
       restauranteId: string;
       itens: ItemSolicitado[];
-      endereco: string;
+      /** Retirar na loja: sem endereço e sem taxa de entrega. */
+      retirada?: boolean;
+      endereco: string | null;
       formaPagamento: FormaPagamento;
       observacao?: string;
     },
   ) {
     const loja = await this.cardapio.lojaVisivel(dados.restauranteId);
     if (!loja.aberto) throw new ConflictException('O restaurante está fechado agora.');
-    if (!loja.aceitaDelivery) throw new ConflictException('Este restaurante não está fazendo entregas.');
+    const retirada = !!dados.retirada;
+    if (retirada && !loja.aceitaRetirada) throw new ConflictException('Este restaurante não está aceitando retirada na loja.');
+    if (!retirada && !loja.aceitaDelivery) throw new ConflictException('Este restaurante não está fazendo entregas.');
+    if (!retirada && !dados.endereco) throw new BadRequestException('Informe o endereço de entrega.');
+    const modo = retirada ? 'retirada' : 'delivery';
+    const taxaEntregaCentavos = retirada ? 0 : loja.taxaEntregaCentavos;
 
     const { linhas, subtotalCentavos } = precificar(dados.itens, await this.itensDoCardapio(loja.id));
-    const totalCentavos = subtotalCentavos + loja.taxaEntregaCentavos;
+    const totalCentavos = subtotalCentavos + taxaEntregaCentavos;
 
     const pedido = await this.db.transaction(async (tx) => {
       const [p] = await tx
@@ -82,12 +89,12 @@ export class PedidosService {
         .values({
           restauranteId: loja.id,
           clienteId: cliente.id,
-          modo: 'delivery',
-          status: statusInicial('delivery'),
-          enderecoEntrega: dados.endereco,
+          modo,
+          status: statusInicial(modo),
+          enderecoEntrega: retirada ? null : dados.endereco,
           formaPagamento: dados.formaPagamento,
-          codigoEntrega: gerarCodigoEntrega(),
-          taxaEntregaCentavos: loja.taxaEntregaCentavos,
+          codigoEntrega: retirada ? null : gerarCodigoEntrega(),
+          taxaEntregaCentavos,
           subtotalCentavos,
           totalCentavos,
           observacao: dados.observacao ?? null,

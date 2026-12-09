@@ -1,14 +1,15 @@
 /**
  * Ciclo de vida de um pedido no PedeAí.
  *
- * Dois modos:
+ * Três modos:
  * - delivery: o cliente paga pelo app antes de o restaurante ver o pedido;
  *   o entregador é da equipe do próprio restaurante.
+ * - retirada: igual ao delivery, mas o cliente busca o pedido na loja.
  * - mesa: o cliente pede pelo QR Code da mesa e paga fora do app
  *   (no caixa ou na maquininha do garçom).
  */
 
-export type ModoPedido = 'delivery' | 'mesa';
+export type ModoPedido = 'delivery' | 'retirada' | 'mesa';
 
 export type StatusPedido =
   | 'aguardando_pagamento'
@@ -46,6 +47,19 @@ const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
     { de: 'pronto', para: 'em_rota', atores: ['entregador', 'restaurante'] },
     { de: 'em_rota', para: 'entregue', atores: ['entregador', 'restaurante'] },
   ],
+  retirada: [
+    { de: 'aguardando_pagamento', para: 'pago', atores: ['sistema'] },
+    { de: 'aguardando_pagamento', para: 'cancelado', atores: ['cliente', 'sistema'] },
+    { de: 'pago', para: 'aceito', atores: ['restaurante'] },
+    { de: 'pago', para: 'recusado', atores: ['restaurante'] },
+    { de: 'pago', para: 'cancelado', atores: ['restaurante', 'admin'] },
+    { de: 'aceito', para: 'em_preparo', atores: ['restaurante'] },
+    { de: 'aceito', para: 'cancelado', atores: ['restaurante', 'admin'] },
+    { de: 'em_preparo', para: 'pronto', atores: ['restaurante'] },
+    { de: 'em_preparo', para: 'cancelado', atores: ['restaurante', 'admin'] },
+    // O cliente buscou na loja.
+    { de: 'pronto', para: 'entregue', atores: ['restaurante'] },
+  ],
   mesa: [
     { de: 'recebido', para: 'aceito', atores: ['restaurante'] },
     { de: 'recebido', para: 'recusado', atores: ['restaurante'] },
@@ -60,7 +74,7 @@ const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
 
 /** Status em que um pedido nasce, conforme o modo. */
 export function statusInicial(modo: ModoPedido): StatusPedido {
-  return modo === 'delivery' ? 'aguardando_pagamento' : 'recebido';
+  return modo === 'mesa' ? 'recebido' : 'aguardando_pagamento';
 }
 
 /** Status a partir dos quais o pedido não muda mais. */
@@ -108,11 +122,11 @@ export function transicionar(
 }
 
 /**
- * Indica se a mudança exige estorno ao cliente: só no delivery,
+ * Indica se a mudança exige estorno ao cliente: só no que foi pago pelo app (delivery e retirada),
  * quando o pedido já estava pago e é recusado ou cancelado.
  */
 export function exigeEstorno(modo: ModoPedido, de: StatusPedido, para: StatusPedido): boolean {
-  if (modo !== 'delivery') return false;
+  if (modo === 'mesa') return false;
   if (para !== 'recusado' && para !== 'cancelado') return false;
   return de !== 'aguardando_pagamento';
 }
