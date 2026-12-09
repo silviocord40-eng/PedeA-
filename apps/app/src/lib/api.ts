@@ -58,6 +58,8 @@ export interface Usuario {
   nome: string;
   telefone: string;
   papel: Papel;
+  /** false em contas antigas, criadas só com o código por SMS. */
+  temSenha?: boolean;
 }
 
 export type StatusAssinatura = 'aguardando_aprovacao' | 'teste' | 'ativa' | 'carencia' | 'bloqueada';

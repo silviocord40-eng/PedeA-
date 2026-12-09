@@ -1,7 +1,7 @@
-import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
 import { textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import { AutenticadoGuard, UsuarioAtual } from './auth.guard.js';
-import { AuthService, type Usuario } from './auth.service.js';
+import { AuthService, publicarUsuario, type Usuario } from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
@@ -25,9 +25,46 @@ export class AuthController {
     );
   }
 
+  /** Login: { "telefone": "27999990000", "senha": "..." }. */
+  @Post('login')
+  @HttpCode(200)
+  login(@Body() corpo: unknown) {
+    return this.auth.login(textoObrigatorio(corpo, 'telefone', 'seu celular'), senhaDoCorpo(corpo, 'senha'));
+  }
+
+  /** Cadastre-se: { nome, telefone, senha, codigo } — o código chega por SMS ao pedir POST /auth/codigo. */
+  @Post('cadastrar')
+  @HttpCode(201)
+  cadastrar(@Body() corpo: unknown) {
+    return this.auth.cadastrar({
+      nome: textoObrigatorio(corpo, 'nome', 'seu nome'),
+      telefone: textoObrigatorio(corpo, 'telefone', 'seu celular'),
+      senha: senhaDoCorpo(corpo, 'senha'),
+      codigo: textoObrigatorio(corpo, 'codigo', 'o código recebido por SMS'),
+    });
+  }
+
+  /** Esqueci minha senha: { telefone, codigo, senha } — o código chega por SMS ao pedir POST /auth/codigo. */
+  @Post('redefinir-senha')
+  @HttpCode(200)
+  redefinirSenha(@Body() corpo: unknown) {
+    return this.auth.redefinirSenha(
+      textoObrigatorio(corpo, 'telefone', 'seu celular'),
+      textoObrigatorio(corpo, 'codigo', 'o código recebido por SMS'),
+      senhaDoCorpo(corpo, 'senha'),
+    );
+  }
+
   @Get('eu')
   @UseGuards(AutenticadoGuard)
   eu(@UsuarioAtual() usuario: Usuario) {
-    return usuario;
+    return publicarUsuario(usuario);
   }
+}
+
+/** A senha não leva trim: espaços contam. */
+function senhaDoCorpo(corpo: unknown, campo: string): string {
+  const valor = (corpo as Record<string, unknown> | null | undefined)?.[campo];
+  if (typeof valor !== 'string' || !valor) throw new BadRequestException('Informe a senha.');
+  return valor;
 }

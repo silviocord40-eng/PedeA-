@@ -34,7 +34,10 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | Rota | Quem usa | O que faz |
 | --- | --- | --- |
 | `POST /auth/codigo` | Todos | Envia um código de 6 dígitos por SMS para o celular |
-| `POST /auth/entrar` | Todos | Confere o código e devolve o token; no primeiro acesso, pede o nome |
+| `POST /auth/cadastrar` | Todos | Cadastre-se: nome, celular, senha e o código recebido por SMS |
+| `POST /auth/login` | Todos | Entra com celular e senha (trava 15 min após 5 erros) |
+| `POST /auth/redefinir-senha` | Todos | Esqueci minha senha: código por SMS e nova senha |
+| `POST /auth/entrar` | Todos | Entrar só com o código (contas antigas); no primeiro acesso, pede o nome |
 | `GET /auth/eu` | Logado | Dados do usuário |
 | `POST /restaurantes` | Logado | Cadastra o restaurante (fica pendente) |
 | `GET /restaurantes/meu` | Dono | Restaurante e situação da assinatura |

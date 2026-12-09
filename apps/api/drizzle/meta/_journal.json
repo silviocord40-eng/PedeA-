@@ -57,6 +57,13 @@
       "when": 1796827997193,
       "tag": "0007_funcionarios",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796828495655,
+      "tag": "0008_senha",
+      "breakpoints": true
     }
   ]
 }

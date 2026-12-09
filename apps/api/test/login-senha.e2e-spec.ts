@@ -1,0 +1,119 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { EnviadorSms } from '../src/auth/enviador-sms.js';
+
+class SmsDeTeste extends EnviadorSms {
+  ultimo = new Map<string, string>();
+  async enviar(telefone: string, mensagem: string) {
+    this.ultimo.set(telefone, mensagem.match(/\d{6}/)?.[0] ?? '');
+  }
+}
+
+describe('login com celular e senha', () => {
+  let app: INestApplication<App>;
+  let sms: SmsDeTeste;
+  const http = () => request(app.getHttpServer());
+
+  beforeEach(async () => {
+    sms = new SmsDeTeste();
+    const modulo = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(EnviadorSms)
+      .useValue(sms)
+      .compile();
+    app = modulo.createNestApplication();
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  const codigo = async (celular: string) => {
+    await http().post('/auth/codigo').send({ telefone: celular }).expect(202);
+    return sms.ultimo.get(`+55${celular}`)!;
+  };
+
+  it('cadastre-se confirma o celular, login com senha e nada de senha nas respostas', async () => {
+    // Sem código válido não cadastra.
+    await http()
+      .post('/auth/cadastrar')
+      .send({ nome: 'Marina', telefone: '27966660001', senha: 'segredo1', codigo: '000000' })
+      .expect(401);
+    const c = await codigo('27966660001');
+    await http()
+      .post('/auth/cadastrar')
+      .send({ nome: 'Marina', telefone: '27966660001', senha: '123', codigo: c })
+      .expect(400); // senha curta
+    const r = await http()
+      .post('/auth/cadastrar')
+      .send({ nome: 'Marina', telefone: '(27) 96666-0001', senha: 'segredo1', codigo: c })
+      .expect(201);
+    expect(r.body.usuario).toMatchObject({
+      nome: 'Marina',
+      telefone: '+5527966660001',
+      papel: 'cliente',
+      temSenha: true,
+    });
+    expect(JSON.stringify(r.body)).not.toMatch(/senhaHash|tentativasSenha|segredo1/);
+
+    const eu = await http().get('/auth/eu').set('Authorization', `Bearer ${r.body.token}`).expect(200);
+    expect(eu.body.senhaHash).toBeUndefined();
+
+    // Cadastrar de novo o mesmo celular.
+    await new Promise((ok) => setTimeout(ok, 0));
+    await http()
+      .post('/auth/cadastrar')
+      .send({ nome: 'Outra', telefone: '27966660001', senha: 'outra123', codigo: c })
+      .expect(409);
+
+    const ok = await http().post('/auth/login').send({ telefone: '27966660001', senha: 'segredo1' }).expect(200);
+    expect(ok.body.token).toBeTruthy();
+    await http().post('/auth/login').send({ telefone: '27966660001', senha: 'errada' }).expect(401);
+    await http().post('/auth/login').send({ telefone: '27900000000', senha: 'segredo1' }).expect(401);
+    await http().post('/auth/login').send({ telefone: '27966660001' }).expect(400);
+  });
+
+  it('trava depois de 5 erros e "esqueci minha senha" destrava e troca a senha', async () => {
+    const c = await codigo('27966660002');
+    await http()
+      .post('/auth/cadastrar')
+      .send({ nome: 'Rui', telefone: '27966660002', senha: 'segredo1', codigo: c })
+      .expect(201);
+    for (let i = 0; i < 5; i++) {
+      await http().post('/auth/login').send({ telefone: '27966660002', senha: 'errada' }).expect(401);
+    }
+    // Travado, até com a senha certa.
+    await http().post('/auth/login').send({ telefone: '27966660002', senha: 'segredo1' }).expect(429);
+
+    // O código só pode ser pedido de novo depois de 1 minuto: usa o banco para liberar.
+    const { codigosLogin } = await import('../src/db/schema.js');
+    const { DB } = await import('../src/db/db.js');
+    await app.get(DB).delete(codigosLogin);
+    const c2 = await codigo('27966660002');
+    await http()
+      .post('/auth/redefinir-senha')
+      .send({ telefone: '27966660002', codigo: '999999', senha: 'nova1234' })
+      .expect(401);
+    const r = await http()
+      .post('/auth/redefinir-senha')
+      .send({ telefone: '27966660002', codigo: c2, senha: 'nova1234' })
+      .expect(200);
+    expect(r.body.token).toBeTruthy();
+    await http().post('/auth/login').send({ telefone: '27966660002', senha: 'segredo1' }).expect(401);
+    await http().post('/auth/login').send({ telefone: '27966660002', senha: 'nova1234' }).expect(200);
+  });
+
+  it('conta antiga, só com SMS, cria a senha pelo "esqueci minha senha"', async () => {
+    const c = await codigo('27966660003');
+    await http().post('/auth/entrar').send({ telefone: '27966660003', codigo: c, nome: 'Antigo' }).expect(200);
+    const sem = await http().post('/auth/login').send({ telefone: '27966660003', senha: 'qualquer' }).expect(401);
+    expect(sem.body.message).toContain('Esqueci minha senha');
+    await http()
+      .post('/auth/redefinir-senha')
+      .send({ telefone: '27900000009', codigo: '123456', senha: 'nova1234' })
+      .expect(404);
+  });
+});

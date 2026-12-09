@@ -1,10 +1,13 @@
-import { createHmac, randomInt, timingSafeEqual } from 'node:crypto';
+import { createHmac, randomBytes, randomInt, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import {
   BadRequestException,
+  ConflictException,
   HttpException,
   HttpStatus,
   Inject,
   Injectable,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { normalizarTelefone } from '@pedeai/shared';
@@ -18,6 +21,37 @@ import { emitirToken } from './tokens.js';
 export const VALIDADE_CODIGO_MS = 10 * 60 * 1000;
 export const INTERVALO_REENVIO_MS = 60 * 1000;
 export const MAX_TENTATIVAS = 5;
+export const MAX_ERROS_SENHA = 5;
+export const TRAVA_SENHA_MS = 15 * 60 * 1000;
+export const SENHA_MINIMA = 6;
+
+const scryptAsync = promisify(scrypt) as (senha: string, sal: Buffer, tamanho: number) => Promise<Buffer>;
+
+async function gerarHashSenha(senha: string): Promise<string> {
+  const sal = randomBytes(16);
+  const hash = await scryptAsync(senha, sal, 64);
+  return `${sal.toString('hex')}:${hash.toString('hex')}`;
+}
+
+async function senhaConfere(senha: string, guardado: string): Promise<boolean> {
+  const [sal, hash] = guardado.split(':');
+  if (!sal || !hash) return false;
+  const calculado = await scryptAsync(senha, Buffer.from(sal, 'hex'), 64);
+  return timingSafeEqual(calculado, Buffer.from(hash, 'hex'));
+}
+
+function senhaValida(senha: string): string {
+  if (senha.length < SENHA_MINIMA)
+    throw new BadRequestException(`A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.`);
+  if (senha.length > 128) throw new BadRequestException('A senha é longa demais.');
+  return senha;
+}
+
+/** Usuário sem os campos de senha, para devolver ao app. */
+export function publicarUsuario(u: Usuario) {
+  const { senhaHash: _hash, tentativasSenha: _tentativas, senhaTravadaAte: _trava, ...resto } = u;
+  return { ...resto, temSenha: !!u.senhaHash };
+}
 
 export type Usuario = typeof usuarios.$inferSelect;
 
@@ -40,16 +74,16 @@ export class AuthService {
   }
 
   /** Gera um código de 6 dígitos e envia por SMS. */
-  async solicitarCodigo(
-    entrada: string,
-  ): Promise<{ telefone: string; expiraEmSegundos: number; codigoDemo?: string }> {
+  async solicitarCodigo(entrada: string): Promise<{ telefone: string; expiraEmSegundos: number; codigoDemo?: string }> {
     const telefone = this.telefoneValido(entrada);
     const agora = Date.now();
 
     const [recente] = await this.db
       .select({ id: codigosLogin.id })
       .from(codigosLogin)
-      .where(and(eq(codigosLogin.telefone, telefone), gt(codigosLogin.criadoEm, new Date(agora - INTERVALO_REENVIO_MS))))
+      .where(
+        and(eq(codigosLogin.telefone, telefone), gt(codigosLogin.criadoEm, new Date(agora - INTERVALO_REENVIO_MS))),
+      )
       .limit(1);
     if (recente) {
       throw new HttpException('Aguarde um minuto para pedir outro código.', HttpStatus.TOO_MANY_REQUESTS);
@@ -69,10 +103,8 @@ export class AuthService {
     };
   }
 
-  /** Confere o código e devolve um token de acesso. Cria o usuário no primeiro acesso. */
-  async entrar(entrada: string, codigo: string, nome?: string): Promise<{ token: string; usuario: Usuario }> {
-    const telefone = this.telefoneValido(entrada);
-
+  /** Confere o código recebido por SMS e o marca como usado. */
+  private async conferirCodigo(telefone: string, codigo: string) {
     const [registro] = await this.db
       .select()
       .from(codigosLogin)
@@ -96,19 +128,120 @@ export class AuthService {
         .where(eq(codigosLogin.id, registro.id));
       throw new UnauthorizedException('Código incorreto.');
     }
+    await this.db.update(codigosLogin).set({ usadoEm: new Date() }).where(eq(codigosLogin.id, registro.id));
+  }
 
-    let [usuario] = await this.db.select().from(usuarios).where(eq(usuarios.telefone, telefone)).limit(1);
+  private async buscarPorTelefone(telefone: string): Promise<Usuario | undefined> {
+    const [usuario] = await this.db.select().from(usuarios).where(eq(usuarios.telefone, telefone)).limit(1);
+    return usuario;
+  }
+
+  /** Quem está na lista de administradores vira admin ao entrar. */
+  private async ajustarPapel(usuario: Usuario): Promise<Usuario> {
+    if (this.config.adminTelefones.includes(usuario.telefone) && usuario.papel !== 'admin') {
+      [usuario] = await this.db.update(usuarios).set({ papel: 'admin' }).where(eq(usuarios.id, usuario.id)).returning();
+    }
+    return usuario;
+  }
+
+  private async sessao(usuario: Usuario) {
+    return { token: await emitirToken(usuario.id, this.config.jwtSecret), usuario: publicarUsuario(usuario) };
+  }
+
+  /** Entrar só com o código por SMS (contas antigas). Cria o usuário no primeiro acesso. */
+  async entrar(entrada: string, codigo: string, nome?: string) {
+    const telefone = this.telefoneValido(entrada);
+    await this.conferirCodigo(telefone, codigo);
+    let usuario = await this.buscarPorTelefone(telefone);
     if (!usuario) {
       if (!nome) throw new BadRequestException('Primeiro acesso: informe seu nome.');
       [usuario] = await this.db
         .insert(usuarios)
         .values({ nome, telefone, papel: this.config.adminTelefones.includes(telefone) ? 'admin' : 'cliente' })
         .returning();
-    } else if (this.config.adminTelefones.includes(telefone) && usuario.papel !== 'admin') {
-      [usuario] = await this.db.update(usuarios).set({ papel: 'admin' }).where(eq(usuarios.id, usuario.id)).returning();
     }
+    return this.sessao(await this.ajustarPapel(usuario!));
+  }
 
-    await this.db.update(codigosLogin).set({ usadoEm: new Date() }).where(eq(codigosLogin.id, registro.id));
-    return { token: await emitirToken(usuario.id, this.config.jwtSecret), usuario };
+  /** Cadastre-se: nome, celular e senha. O celular é confirmado pelo código enviado por SMS. */
+  async cadastrar(dados: { nome: string; telefone: string; senha: string; codigo: string }) {
+    const telefone = this.telefoneValido(dados.telefone);
+    const senha = senhaValida(dados.senha);
+    const existente = await this.buscarPorTelefone(telefone);
+    if (existente?.senhaHash) {
+      throw new ConflictException('Este celular já tem cadastro. Entre com sua senha ou use "Esqueci minha senha".');
+    }
+    await this.conferirCodigo(telefone, dados.codigo);
+    const senhaHash = await gerarHashSenha(senha);
+    let usuario: Usuario;
+    if (existente) {
+      // Conta antiga (só SMS): ganha a senha e o nome informado.
+      [usuario] = await this.db
+        .update(usuarios)
+        .set({ nome: dados.nome, senhaHash, tentativasSenha: 0, senhaTravadaAte: null })
+        .where(eq(usuarios.id, existente.id))
+        .returning();
+    } else {
+      [usuario] = await this.db
+        .insert(usuarios)
+        .values({
+          nome: dados.nome,
+          telefone,
+          senhaHash,
+          papel: this.config.adminTelefones.includes(telefone) ? 'admin' : 'cliente',
+        })
+        .returning();
+    }
+    return this.sessao(await this.ajustarPapel(usuario!));
+  }
+
+  /** Login com celular e senha. Depois de 5 erros seguidos, trava por 15 minutos. */
+  async login(entrada: string, senha: string) {
+    const telefone = normalizarTelefone(entrada);
+    const usuario = telefone ? await this.buscarPorTelefone(telefone) : undefined;
+    const erro = new UnauthorizedException('Celular ou senha incorretos.');
+    if (!usuario) throw erro;
+    if (!usuario.senhaHash) {
+      throw new UnauthorizedException('Sua conta ainda não tem senha. Toque em "Esqueci minha senha" para criar uma.');
+    }
+    if (usuario.senhaTravadaAte && usuario.senhaTravadaAte > new Date()) {
+      throw new HttpException(
+        'Muitas tentativas erradas. Espere 15 minutos ou use "Esqueci minha senha".',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (!(await senhaConfere(senha, usuario.senhaHash))) {
+      const tentativas = usuario.tentativasSenha + 1;
+      await this.db
+        .update(usuarios)
+        .set(
+          tentativas >= MAX_ERROS_SENHA
+            ? { tentativasSenha: 0, senhaTravadaAte: new Date(Date.now() + TRAVA_SENHA_MS) }
+            : { tentativasSenha: tentativas },
+        )
+        .where(eq(usuarios.id, usuario.id));
+      throw erro;
+    }
+    const [ok] = await this.db
+      .update(usuarios)
+      .set({ tentativasSenha: 0, senhaTravadaAte: null })
+      .where(eq(usuarios.id, usuario.id))
+      .returning();
+    return this.sessao(await this.ajustarPapel(ok!));
+  }
+
+  /** Esqueci minha senha: confirma o código por SMS e grava a nova senha (também cria a senha de contas antigas). */
+  async redefinirSenha(entrada: string, codigo: string, novaSenha: string) {
+    const telefone = this.telefoneValido(entrada);
+    const senha = senhaValida(novaSenha);
+    const usuario = await this.buscarPorTelefone(telefone);
+    if (!usuario) throw new NotFoundException('Não achamos cadastro com este celular. Toque em "Cadastre-se".');
+    await this.conferirCodigo(telefone, codigo);
+    const [atualizado] = await this.db
+      .update(usuarios)
+      .set({ senhaHash: await gerarHashSenha(senha), tentativasSenha: 0, senhaTravadaAte: null })
+      .where(eq(usuarios.id, usuario.id))
+      .returning();
+    return this.sessao(await this.ajustarPapel(atualizado!));
   }
 }
