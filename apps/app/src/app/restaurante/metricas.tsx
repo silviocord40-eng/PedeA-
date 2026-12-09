@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { type Barra, BarrasHorizontais, BarrasVerticais } from '@/components/graficos';
+import { Filtro, Numero } from '@/components/painel';
 import { ThemedText } from '@/components/themed-text';
 import { Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Metricas } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
@@ -292,72 +292,8 @@ export default function MetricasTela() {
   );
 }
 
-function Filtro<T extends string>({
-  opcoes,
-  valor,
-  aoMudar,
-  rotulo,
-}: {
-  opcoes: { valor: T; rotulo: string }[];
-  valor: T;
-  aoMudar: (v: T) => void;
-  rotulo: string;
-}) {
-  const tema = useTheme();
-  return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={rotulo} style={estilos.chips}>
-      {opcoes.map((o) => {
-        const ativo = o.valor === valor;
-        return (
-          <Pressable
-            key={o.valor}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: ativo }}
-            onPress={() => aoMudar(o.valor)}
-            style={[
-              estilos.chip,
-              {
-                borderColor: ativo ? tema.primary : tema.border,
-                backgroundColor: ativo ? tema.primary : 'transparent',
-              },
-            ]}>
-            <ThemedText type="small" style={{ color: ativo ? tema.onPrimary : tema.text }}>
-              {o.rotulo}
-            </ThemedText>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-function Numero({ rotulo, valor, nota, pequeno }: { rotulo: string; valor: string; nota?: string; pequeno?: boolean }) {
-  const tema = useTheme();
-  return (
-    <View style={[estilos.numero, { backgroundColor: tema.backgroundElement }]}>
-      <ThemedText type="small" themeColor="textSecondary">
-        {rotulo}
-      </ThemedText>
-      <ThemedText
-        type={pequeno ? 'smallBold' : 'subtitle'}
-        numberOfLines={2}
-        style={pequeno ? undefined : { fontSize: 22, lineHeight: 28 }}>
-        {valor}
-      </ThemedText>
-      {nota ? (
-        <ThemedText type="small" themeColor="textSecondary" style={{ fontSize: 12, lineHeight: 16 }}>
-          {nota}
-        </ThemedText>
-      ) : null}
-    </View>
-  );
-}
-
 const estilos = StyleSheet.create({
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.one },
   grade: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  numero: { flexBasis: '47%', flexGrow: 1, borderRadius: 12, padding: Spacing.three, gap: 2 },
   linhaTabela: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
   num: { flex: 1, textAlign: 'right' },
 });
