@@ -165,6 +165,8 @@ export interface Entregador {
   telefone: string;
   marcaMoto: string | null;
   modeloMoto: string | null;
+  /** Só vem para o cliente com o pedido em rota. */
+  localizacao?: { latitude: number; longitude: number; em: string } | null;
 }
 
 export interface Pagamento {
