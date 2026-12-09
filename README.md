@@ -64,6 +64,9 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `POST /imagens` | Logado | Envia uma foto (JPG, PNG ou WebP até 1 MB, em base64); devolve `/imagens/<id>` |
 | `GET /imagens/:id` | Público | Mostra a foto (logomarca, foto da loja, produto, entregador) |
 | `GET/POST/DELETE /restaurantes/meu/mesas` | Dono | Mesas com link do QR Code e conta aberta |
+| `GET/POST/PATCH/DELETE /restaurantes/meu/funcionarios` | Dono | Equipe com cargo, foto e comissão do garçom (em %) |
+| `PATCH /restaurantes/meu/mesas/:id` | Dono | Garçom padrão da mesa (`garcomId`) |
+| `POST /restaurantes/meu/pedidos/:id/garcom` | Dono | Troca o garçom de um pedido de mesa |
 | `POST /restaurantes/meu/mesas/:id/fechar-conta` | Dono | Fecha a conta depois do pagamento no caixa ou na maquininha |
 | `GET /mesas/:codigo` | Público | Página do QR Code: restaurante, mesa e conta |
 | `POST /mesas/:codigo/pedidos` | Público | Pedido feito na mesa, sem login |

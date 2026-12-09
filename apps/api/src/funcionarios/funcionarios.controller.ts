@@ -1,0 +1,96 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
+import type { Usuario } from '../auth/auth.service.js';
+import { CardapioService } from '../cardapio/cardapio.service.js';
+import { fotoAnulavel, textoAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import { type Cargo, CARGOS, type DadosFuncionario, FuncionariosService } from './funcionarios.service.js';
+
+/** Cadastro da equipe do restaurante (garçons, cozinha, caixa...). */
+@Controller('restaurantes/meu/funcionarios')
+@UseGuards(AutenticadoGuard)
+export class FuncionariosController {
+  constructor(
+    private readonly funcionarios: FuncionariosService,
+    private readonly cardapio: CardapioService,
+  ) {}
+
+  @Get()
+  async listar(@UsuarioAtual() u: Usuario) {
+    return this.funcionarios.listar(await this.cardapio.restauranteDoDono(u.id));
+  }
+
+  /** Ex.: { "nome": "Ana", "cargo": "garcom", "comissaoPercentual": 10, "telefone": "27999990000" }. */
+  @Post()
+  async criar(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+    const dados: DadosFuncionario = {
+      nome: textoObrigatorio(corpo, 'nome', 'o nome do funcionário'),
+      telefone: textoAnulavel(corpo, 'telefone') ?? null,
+      cargo: lerCargo(corpo) ?? semCargo(),
+      cargoDescricao: textoAnulavel(corpo, 'cargoDescricao') ?? null,
+      comissaoPercentual: lerComissao(corpo) ?? null,
+      fotoUrl: fotoAnulavel(corpo, 'fotoUrl') ?? null,
+    };
+    return this.funcionarios.criar(await this.cardapio.restauranteDoDono(u.id), dados);
+  }
+
+  @Patch(':id')
+  async atualizar(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    const dados: Partial<DadosFuncionario> = {
+      nome: textoOpcional(corpo, 'nome'),
+      telefone: textoAnulavel(corpo, 'telefone'),
+      cargo: lerCargo(corpo),
+      cargoDescricao: textoAnulavel(corpo, 'cargoDescricao'),
+      comissaoPercentual: lerComissao(corpo),
+      fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
+    };
+    const mudancas = Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined));
+    // Quem deixa de ser garçom perde a comissão.
+    if (mudancas.cargo && mudancas.cargo !== 'garcom' && mudancas.comissaoPercentual === undefined) {
+      mudancas.comissaoPercentual = null;
+    }
+    return this.funcionarios.atualizar(await this.cardapio.restauranteDoDono(u.id), id, mudancas);
+  }
+
+  @Delete(':id')
+  @HttpCode(204)
+  async remover(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
+    await this.funcionarios.remover(await this.cardapio.restauranteDoDono(u.id), id);
+  }
+}
+
+function semCargo(): never {
+  throw new BadRequestException('Informe o cargo.');
+}
+
+function lerCargo(corpo: unknown): Cargo | undefined {
+  const cargo = textoOpcional(corpo, 'cargo');
+  if (cargo === undefined) return undefined;
+  if (!(CARGOS as readonly string[]).includes(cargo)) throw new BadRequestException('Cargo inválido.');
+  return cargo as Cargo;
+}
+
+/** Comissão em %, número com até 2 casas (ex.: 10 ou 2.5). null apaga. */
+function lerComissao(corpo: unknown): number | null | undefined {
+  const valor = (corpo as Record<string, unknown> | null | undefined)?.comissaoPercentual;
+  if (valor === undefined) return undefined;
+  if (valor === null) return null;
+  if (
+    typeof valor !== 'number' ||
+    !Number.isFinite(valor) ||
+    Math.round(valor * 100) !== Math.round(valor * 1e6) / 1e4
+  ) {
+    throw new BadRequestException('A comissão deve ser um número, ex.: 10 ou 2,5.');
+  }
+  return valor;
+}

@@ -3,10 +3,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type Entregador, ErroApi, type Pedido, ROTULO_STATUS, type StatusPedido } from '@/lib/api';
+import { api, type Entregador, ErroApi, type Funcionario, type Pedido, ROTULO_STATUS, type StatusPedido } from '@/lib/api';
 import { formatarData, formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
@@ -32,6 +32,7 @@ export default function PainelPedidos() {
   const { token } = useExigirLogin();
   const [lista, setLista] = useState<Pedido[] | null>(null);
   const [entregadores, setEntregadores] = useState<Entregador[]>([]);
+  const [garcons, setGarcons] = useState<Funcionario[]>([]);
   const [erro, setErro] = useState<string | null>(null);
 
   const carregar = useCallback(async () => {
@@ -49,6 +50,10 @@ export default function PainelPedidos() {
       api<Entregador[]>('/restaurantes/meu/entregadores', { token })
         .then(setEntregadores)
         .catch(() => {});
+    if (token)
+      api<Funcionario[]>('/restaurantes/meu/funcionarios', { token })
+        .then((equipe) => setGarcons(equipe.filter((f) => f.cargo === 'garcom')))
+        .catch(() => {});
   }, [carregar, token]);
   // Novos pedidos aparecem sozinhos: a tela confere a cada 10 segundos.
   useIntervalo(carregar, 10000);
@@ -62,7 +67,14 @@ export default function PainelPedidos() {
         <ThemedText themeColor="textSecondary">Nenhum pedido agora. Esta tela se atualiza sozinha.</ThemedText>
       ) : null}
       {lista?.map((p) => (
-        <CartaoPedido key={p.id} pedido={p} entregadores={entregadores} token={token!} aoMudar={carregar} />
+        <CartaoPedido
+          key={p.id}
+          pedido={p}
+          entregadores={entregadores}
+          garcons={garcons}
+          token={token!}
+          aoMudar={carregar}
+        />
       ))}
     </Tela>
   );
@@ -71,11 +83,13 @@ export default function PainelPedidos() {
 function CartaoPedido({
   pedido,
   entregadores,
+  garcons,
   token,
   aoMudar,
 }: {
   pedido: Pedido;
   entregadores: Entregador[];
+  garcons: Funcionario[];
   token: string;
   aoMudar: () => void;
 }) {
@@ -95,6 +109,23 @@ function CartaoPedido({
         metodo: 'POST',
         token,
         corpo: { status, ...extras },
+      });
+      aoMudar();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function trocarGarcom(garcomId: string) {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await api(`/restaurantes/meu/pedidos/${pedido.id}/garcom`, {
+        metodo: 'POST',
+        token,
+        corpo: { garcomId: garcomId || null },
       });
       aoMudar();
     } catch (e) {
@@ -129,6 +160,20 @@ function CartaoPedido({
         <ThemedText type="small" themeColor="textSecondary">
           Entregar em: {pedido.enderecoEntrega}
         </ThemedText>
+      ) : null}
+
+      {pedido.modo === 'mesa' && garcons.length > 0 ? (
+        <View style={{ gap: Spacing.one }}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Garçom
+          </ThemedText>
+          <Pilulas
+            opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...garcons.map((g) => ({ valor: g.id, rotulo: g.nome }))]}
+            valor={pedido.garcom?.id ?? ''}
+            desativado={ocupado}
+            aoEscolher={trocarGarcom}
+          />
+        </View>
       ) : null}
 
       {passo ? <Botao titulo={passo.titulo} carregando={ocupado} onPress={() => mudar(passo.status)} /> : null}

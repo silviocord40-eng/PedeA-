@@ -82,6 +82,8 @@ export const restaurantes = pgTable('restaurantes', {
   enderecoTexto: text('endereco_texto').notNull(),
   /** Imagens enviadas pelo app (caminho /imagens/<id>). */
   logoUrl: text('logo_url'),
+  /** O restaurante paga comissão aos garçons sobre os pedidos de mesa. */
+  comissaoGarcons: boolean('comissao_garcons').notNull().default(false),
   fotoUrl: text('foto_url'),
   cidade: text('cidade').notNull().default('Vila Velha'),
   uf: text('uf').notNull().default('ES'),
@@ -145,6 +147,29 @@ export const entregadores = pgTable(
   (t) => [uniqueIndex('entregador_restaurante_telefone').on(t.restauranteId, t.telefone)],
 );
 
+/** Equipe do restaurante (garçons, cozinha, caixa...). Entregadores têm cadastro próprio. */
+export const funcionarios = pgTable(
+  'funcionarios',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    nome: text('nome').notNull(),
+    telefone: text('telefone'),
+    /** garcom, atendente, caixa, cozinheiro, auxiliar_cozinha, gerente ou outro. */
+    cargo: text('cargo').notNull(),
+    /** Nome do cargo quando é "outro" (ex.: Barman). */
+    cargoDescricao: text('cargo_descricao'),
+    /** Só para garçom: comissão em pontos-base (1000 = 10%). */
+    comissaoPontosBase: integer('comissao_pontos_base'),
+    fotoUrl: text('foto_url'),
+    ativo: boolean('ativo').notNull().default(true),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('funcionario_restaurante').on(t.restauranteId)],
+);
+
 export const mesas = pgTable(
   'mesas',
   {
@@ -156,6 +181,8 @@ export const mesas = pgTable(
     /** Parte do link do QR Code da mesa; difícil de adivinhar. */
     codigoQr: text('codigo_qr').notNull().unique(),
     ativa: boolean('ativa').notNull().default(true),
+    /** Garçom responsável pela mesa: os pedidos dela contam para a comissão dele. */
+    garcomId: uuid('garcom_id').references(() => funcionarios.id, { onDelete: 'set null' }),
   },
   (t) => [uniqueIndex('mesa_restaurante_numero').on(t.restauranteId, t.numero)],
 );
@@ -242,6 +269,9 @@ export const pedidos = pgTable(
     contaMesaId: uuid('conta_mesa_id').references(() => contasMesa.id),
     /** Nome que o cliente da mesa informa (não precisa de conta para pedir na mesa). */
     nomeCliente: text('nome_cliente'),
+    /** Garçom que atendeu o pedido da mesa e a comissão dele naquele momento (pontos-base: 1000 = 10%). */
+    garcomId: uuid('garcom_id').references(() => funcionarios.id, { onDelete: 'set null' }),
+    comissaoPontosBase: integer('comissao_pontos_base'),
     subtotalCentavos: integer('subtotal_centavos').notNull(),
     totalCentavos: integer('total_centavos').notNull(),
     observacao: text('observacao'),

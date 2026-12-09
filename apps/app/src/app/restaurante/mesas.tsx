@@ -2,9 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { api, ErroApi, type Mesa, ROTULO_STATUS } from '@/lib/api';
+import { api, ErroApi, type Funcionario, type Mesa, ROTULO_STATUS } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
@@ -12,6 +12,7 @@ import { useIntervalo } from '@/lib/use-intervalo';
 export default function MesasTela() {
   const { token } = useExigirLogin();
   const [lista, setLista] = useState<Mesa[] | null>(null);
+  const [garcons, setGarcons] = useState<Funcionario[]>([]);
   const [numero, setNumero] = useState('');
   const [verQr, setVerQr] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -28,7 +29,11 @@ export default function MesasTela() {
 
   useEffect(() => {
     carregar();
-  }, [carregar]);
+    if (token)
+      api<Funcionario[]>('/restaurantes/meu/funcionarios', { token })
+        .then((equipe) => setGarcons(equipe.filter((f) => f.cargo === 'garcom')))
+        .catch(() => {});
+  }, [carregar, token]);
   useIntervalo(carregar, 15000);
 
   async function acao(fn: () => Promise<unknown>) {
@@ -74,6 +79,27 @@ export default function MesasTela() {
       {lista?.map((m) => (
         <Cartao key={m.id}>
           <ThemedText type="smallBold">Mesa {m.numero}</ThemedText>
+          {garcons.length > 0 ? (
+            <View style={{ gap: Spacing.one }}>
+              <ThemedText type="small" themeColor="textSecondary">
+                Garçom da mesa
+              </ThemedText>
+              <Pilulas
+                opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...garcons.map((g) => ({ valor: g.id, rotulo: g.nome }))]}
+                valor={m.garcomId ?? ''}
+                desativado={ocupado}
+                aoEscolher={(garcomId) =>
+                  acao(() =>
+                    api(`/restaurantes/meu/mesas/${m.id}`, {
+                      metodo: 'PATCH',
+                      token,
+                      corpo: { garcomId: garcomId || null },
+                    }),
+                  )
+                }
+              />
+            </View>
+          ) : null}
           {m.conta ? (
             <>
               <ThemedText type="small">

@@ -101,7 +101,51 @@ export function Cartao({ children }: { children: ReactNode }) {
   return <View style={[estilos.cartao, { backgroundColor: tema.backgroundElement }]}>{children}</View>;
 }
 
+/** Lista de opções em "pílulas" (escolha única). */
+export function Pilulas<T extends string>({
+  opcoes,
+  valor,
+  aoEscolher,
+  desativado = false,
+}: {
+  opcoes: { valor: T; rotulo: string }[];
+  valor: T | null;
+  aoEscolher: (v: T) => void;
+  desativado?: boolean;
+}) {
+  const tema = useTheme();
+  return (
+    <View style={estilos.pilulas} accessibilityRole="radiogroup">
+      {opcoes.map((o) => {
+        const ativa = o.valor === valor;
+        return (
+          <Pressable
+            key={o.valor}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: ativa, disabled: desativado }}
+            disabled={desativado}
+            onPress={() => aoEscolher(o.valor)}
+            style={[
+              estilos.pilula,
+              {
+                borderColor: ativa ? tema.primary : tema.border,
+                backgroundColor: ativa ? tema.primary : 'transparent',
+                opacity: desativado ? 0.6 : 1,
+              },
+            ]}>
+            <ThemedText type="small" style={{ color: ativa ? tema.onPrimary : tema.text }}>
+              {o.rotulo}
+            </ThemedText>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 const estilos = StyleSheet.create({
+  pilulas: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  pilula: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   rolagem: { flexGrow: 1, alignItems: 'center', padding: Spacing.four },
   conteudo: { width: '100%', maxWidth: Math.min(MaxContentWidth, 480), gap: Spacing.three },
   campo: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 16 },

@@ -74,6 +74,8 @@ export interface MeuRestaurante {
   taxaEntregaCentavos: number;
   logoUrl: string | null;
   fotoUrl: string | null;
+  /** O restaurante paga comissão aos garçons nos pedidos de mesa. */
+  comissaoGarcons: boolean;
   assinatura: {
     status: StatusAssinatura;
     precoMensal: string;
@@ -165,6 +167,8 @@ export interface Pedido {
   criadoEm: string;
   codigoEntrega?: string;
   entregador?: Entregador | null;
+  /** Garçom que atendeu (pedidos de mesa). */
+  garcom?: { id: string; nome: string } | null;
   itens: {
     nome: string;
     quantidade: number;
@@ -207,6 +211,8 @@ export interface Mesa {
   numero: string;
   link: string;
   qrCodePng: string;
+  /** Garçom padrão: os pedidos da mesa contam para a comissão dele. */
+  garcomId: string | null;
   conta: ContaMesa | null;
 }
 
@@ -257,4 +263,37 @@ export interface Metricas {
   }[];
   porModo: Partial<Record<'delivery' | 'mesa', { pedidos: number; faturamentoCentavos: number }>>;
   porPagamento: Partial<Record<'pix' | 'cartao' | 'no_local', { pedidos: number; faturamentoCentavos: number }>>;
+  /** null quando o restaurante não trabalha com comissão. */
+  comissoes: {
+    garcons: { garcomId: string; nome: string; pedidos: number; vendasCentavos: number; comissaoCentavos: number }[];
+    totalCentavos: number;
+    semGarcom: { pedidos: number; vendasCentavos: number };
+  } | null;
+}
+
+export type Cargo = 'garcom' | 'atendente' | 'caixa' | 'cozinheiro' | 'auxiliar_cozinha' | 'gerente' | 'outro';
+
+export const ROTULO_CARGO: Record<Cargo, string> = {
+  garcom: 'Garçom',
+  atendente: 'Atendente',
+  caixa: 'Caixa',
+  cozinheiro: 'Cozinheiro(a)',
+  auxiliar_cozinha: 'Auxiliar de cozinha',
+  gerente: 'Gerente',
+  outro: 'Outro',
+};
+
+export interface Funcionario {
+  id: string;
+  nome: string;
+  telefone: string | null;
+  cargo: Cargo;
+  cargoDescricao: string | null;
+  /** Em %, só para garçom. */
+  comissaoPercentual: number | null;
+  fotoUrl: string | null;
+}
+
+export function nomeDoCargo(f: Pick<Funcionario, 'cargo' | 'cargoDescricao'>) {
+  return f.cargo === 'outro' ? (f.cargoDescricao ?? 'Outro') : ROTULO_CARGO[f.cargo];
 }

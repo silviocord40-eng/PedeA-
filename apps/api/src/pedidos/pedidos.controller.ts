@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import type { StatusPedido } from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
@@ -108,6 +108,19 @@ export class RestaurantePedidosController {
     });
   }
 
+  /** Troca o garçom de um pedido de mesa. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */
+  @Post('pedidos/:id/garcom')
+  @HttpCode(200)
+  async garcomDoPedido(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    return this.pedidos.definirGarcomDoPedido(await this.cardapio.restauranteDoDono(u.id), id, lerGarcomId(corpo));
+  }
+
+  /** Garçom padrão da mesa. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */
+  @Patch('mesas/:id')
+  async garcomDaMesa(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    return this.pedidos.definirGarcomDaMesa(await this.cardapio.restauranteDoDono(u.id), id, lerGarcomId(corpo));
+  }
+
   @Get('mesas')
   async mesas(@UsuarioAtual() u: Usuario) {
     return this.pedidos.listarMesas(await this.cardapio.restauranteDoDono(u.id));
@@ -207,4 +220,12 @@ export class EntregadorController {
   entregue(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
     return this.pedidos.entregarComoEntregador(u, id, textoObrigatorio(corpo, 'codigoEntrega', 'o código de entrega'));
   }
+}
+
+function lerGarcomId(corpo: unknown): string | null {
+  const valor = (corpo as Record<string, unknown> | null | undefined)?.garcomId;
+  if (valor === undefined) throw new BadRequestException('Informe o garçom (garcomId), ou null para tirar.');
+  if (valor === null || valor === '') return null;
+  if (typeof valor !== 'string') throw new BadRequestException('Garçom inválido.');
+  return valor;
 }

@@ -251,6 +251,64 @@ export default function MetricasTela() {
             />
           </Cartao>
 
+          {dados.comissoes && dados.periodo.modo !== 'delivery' ? (
+            <Cartao>
+              <ThemedText type="smallBold">Comissão dos garçons</ThemedText>
+              {dados.comissoes.garcons.length === 0 ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Nenhum pedido de mesa com garçom no período. Escolha o garçom de cada mesa na tela Mesas.
+                </ThemedText>
+              ) : (
+                <>
+                  <View style={estilos.linhaTabela}>
+                    <ThemedText type="smallBold" style={{ flex: 2 }}>
+                      Garçom
+                    </ThemedText>
+                    <ThemedText type="smallBold" style={estilos.num}>
+                      Pedidos
+                    </ThemedText>
+                    <ThemedText type="smallBold" style={estilos.num}>
+                      Vendas
+                    </ThemedText>
+                    <ThemedText type="smallBold" style={estilos.num}>
+                      Comissão
+                    </ThemedText>
+                  </View>
+                  {dados.comissoes.garcons.map((g) => (
+                    <View key={g.garcomId} style={estilos.linhaTabela}>
+                      <ThemedText type="small" style={{ flex: 2 }} numberOfLines={2}>
+                        {g.nome}
+                      </ThemedText>
+                      <ThemedText type="small" style={estilos.num}>
+                        {g.pedidos}
+                      </ThemedText>
+                      <ThemedText type="small" style={estilos.num}>
+                        {formatarPreco(g.vendasCentavos)}
+                      </ThemedText>
+                      <ThemedText type="small" style={estilos.num}>
+                        {formatarPreco(g.comissaoCentavos)}
+                      </ThemedText>
+                    </View>
+                  ))}
+                  <View style={estilos.linhaTabela}>
+                    <ThemedText type="smallBold" style={{ flex: 4 }}>
+                      Total a pagar
+                    </ThemedText>
+                    <ThemedText type="smallBold" style={estilos.num}>
+                      {formatarPreco(dados.comissoes.totalCentavos)}
+                    </ThemedText>
+                  </View>
+                </>
+              )}
+              {dados.comissoes.semGarcom.pedidos > 0 ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {plural(dados.comissoes.semGarcom.pedidos, 'pedido', 'pedidos')} de mesa sem garçom (
+                  {formatarPreco(dados.comissoes.semGarcom.vendasCentavos)}).
+                </ThemedText>
+              ) : null}
+            </Cartao>
+          ) : null}
+
           {dados.produtos.length > 0 ? (
             <Cartao>
               <ThemedText type="smallBold">Tabela de produtos</ThemedText>
