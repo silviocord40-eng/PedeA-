@@ -15,7 +15,7 @@ import { FORMAS_PAGAMENTO, type StatusPedido } from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
-import { inteiroAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import { inteiroAnulavel, pontoOpcional, textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import type { FormaPagamento } from '../pagamentos/gateway.js';
 import { PedidosService } from './pedidos.service.js';
 import type { ItemSolicitado } from './precificar.js';
@@ -67,6 +67,9 @@ export class ClientePedidosController {
       // "tipo": "entrega" (padrão) ou "retirada" (o cliente busca na loja).
       retirada: lerTipo(corpo) === 'retirada',
       endereco: textoOpcional(corpo, 'endereco') ?? null,
+      complemento: textoOpcional(corpo, 'complemento') ?? null,
+      ponto: pontoOpcional(corpo),
+      nome: textoOpcional(corpo, 'nome'),
       formaPagamento: forma as FormaPagamento,
       trocoParaCentavos: inteiroAnulavel(corpo, 'trocoParaCentavos', 'O troco', 1),
       observacao: textoOpcional(corpo, 'observacao'),
@@ -119,23 +122,37 @@ export class RestaurantePedidosController {
   async mudarStatus(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
     const status = textoObrigatorio(corpo, 'status', 'o novo status') as StatusPedido;
     if (!STATUS_DO_RESTAURANTE.includes(status)) throw new BadRequestException('Status inválido.');
-    return this.pedidos.mudarStatusComoRestaurante(await this.cardapio.restauranteDoDono(u.id, 'pedidos'), id, status, u.id, {
-      entregadorId: textoOpcional(corpo, 'entregadorId'),
-      codigoEntrega: textoOpcional(corpo, 'codigoEntrega'),
-    });
+    return this.pedidos.mudarStatusComoRestaurante(
+      await this.cardapio.restauranteDoDono(u.id, 'pedidos'),
+      id,
+      status,
+      u.id,
+      {
+        entregadorId: textoOpcional(corpo, 'entregadorId'),
+        codigoEntrega: textoOpcional(corpo, 'codigoEntrega'),
+      },
+    );
   }
 
   /** Troca o garçom de um pedido de mesa. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */
   @Post('pedidos/:id/garcom')
   @HttpCode(200)
   async garcomDoPedido(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
-    return this.pedidos.definirGarcomDoPedido(await this.cardapio.restauranteDoDono(u.id, 'pedidos'), id, lerGarcomId(corpo));
+    return this.pedidos.definirGarcomDoPedido(
+      await this.cardapio.restauranteDoDono(u.id, 'pedidos'),
+      id,
+      lerGarcomId(corpo),
+    );
   }
 
   /** Garçom padrão da mesa. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */
   @Patch('mesas/:id')
   async garcomDaMesa(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
-    return this.pedidos.definirGarcomDaMesa(await this.cardapio.restauranteDoDono(u.id, 'mesas'), id, lerGarcomId(corpo));
+    return this.pedidos.definirGarcomDaMesa(
+      await this.cardapio.restauranteDoDono(u.id, 'mesas'),
+      id,
+      lerGarcomId(corpo),
+    );
   }
 
   @Get('mesas')

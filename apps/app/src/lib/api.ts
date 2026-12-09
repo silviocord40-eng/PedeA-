@@ -60,6 +60,26 @@ export interface Usuario {
   papel: Papel;
   /** false em contas antigas, criadas só com o código por SMS. */
   temSenha?: boolean;
+  /** Cadastro do cliente: último endereço de entrega e o ponto no mapa. */
+  endereco?: string | null;
+  complemento?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+/** Cliente do restaurante (tela Clientes do painel). */
+export interface ClienteDaLoja {
+  id: string;
+  nome: string;
+  telefone: string;
+  endereco: string | null;
+  complemento: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  pedidos: number;
+  gastoCentavos: number;
+  ultimoPedidoEm: string;
+  primeiroPedidoEm: string;
 }
 
 /** Período de atendimento. dia: 0 = domingo ... 6 = sábado. */
@@ -257,6 +277,11 @@ export interface Pedido {
   /** Dinheiro: valor da nota com que o cliente vai pagar. */
   trocoParaCentavos?: number | null;
   nomeCliente: string | null;
+  /** Delivery: celular do cliente, complemento e o ponto exato no mapa. */
+  telefoneCliente?: string | null;
+  complementoEntrega?: string | null;
+  latitudeEntrega?: number | null;
+  longitudeEntrega?: number | null;
   subtotalCentavos: number;
   taxaEntregaCentavos: number;
   totalCentavos: number;
@@ -371,12 +396,13 @@ export interface Metricas {
 }
 
 /** Partes do painel que o dono libera para cada função (mesma lista de @pedeai/shared). */
-export type Area = 'pedidos' | 'mesas' | 'cardapio' | 'entregadores' | 'relatorios' | 'loja';
+export type Area = 'pedidos' | 'mesas' | 'cardapio' | 'entregadores' | 'clientes' | 'relatorios' | 'loja';
 export const ROTULO_AREA: Record<Area, string> = {
   pedidos: 'Pedidos',
   mesas: 'Mesas e QR Code',
   cardapio: 'Cardápio',
   entregadores: 'Entregadores',
+  clientes: 'Clientes',
   relatorios: 'Relatórios gerenciais',
   loja: 'Minha loja (dados, horários, abrir e fechar)',
 };

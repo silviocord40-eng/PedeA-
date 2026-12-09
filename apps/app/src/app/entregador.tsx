@@ -9,7 +9,7 @@ import { api, ErroApi, type Pedido, resumoPagamento } from '@/lib/api';
 import { avisar, pedirPermissao, podePedirPermissao } from '@/lib/avisar';
 import { formatarData } from '@/lib/formatar';
 import { useEnviarLocalizacao } from '@/lib/localizacao';
-import { abrirMapa } from '@/lib/mapa';
+import { abrirMapa, ligar } from '@/lib/mapa';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
 
@@ -162,9 +162,30 @@ function CartaoEntrega({
       <ThemedText type="small" themeColor="textSecondary">
         {formatarData(entrega.criadoEm)}
       </ThemedText>
+      {entrega.nomeCliente ? (
+        <>
+          <ThemedText type="smallBold">Cliente</ThemedText>
+          <ThemedText>{entrega.nomeCliente}</ThemedText>
+        </>
+      ) : null}
       <ThemedText type="smallBold">Entregar em</ThemedText>
       <ThemedText>{entrega.enderecoEntrega}</ThemedText>
-      <Botao titulo="Abrir no Maps" onPress={() => entrega.enderecoEntrega && abrirMapa(entrega.enderecoEntrega)} />
+      {entrega.complementoEntrega ? <ThemedText>{entrega.complementoEntrega}</ThemedText> : null}
+      {entrega.latitudeEntrega != null ? (
+        <ThemedText type="small" style={{ color: tema.success }}>
+          ✓ O cliente marcou o local exato no mapa
+        </ThemedText>
+      ) : null}
+      <Botao
+        titulo="Abrir no Maps"
+        onPress={() =>
+          entrega.enderecoEntrega &&
+          abrirMapa(entrega.enderecoEntrega, { latitude: entrega.latitudeEntrega, longitude: entrega.longitudeEntrega })
+        }
+      />
+      {entrega.telefoneCliente ? (
+        <Botao titulo="Ligar para o cliente" variante="secundario" onPress={() => ligar(entrega.telefoneCliente!)} />
+      ) : null}
       {resumoPagamento(entrega) ? (
         <>
           <ThemedText type="smallBold">Pagamento</ThemedText>

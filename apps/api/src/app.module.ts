@@ -5,8 +5,10 @@ import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { AtalhoModule } from './atalho/atalho.module.js';
 import { CardapioModule } from './cardapio/cardapio.module.js';
+import { ClientesModule } from './clientes/clientes.module.js';
 import { ConfigModule } from './config.module.js';
 import { DbModule } from './db/db.module.js';
+import { EnderecosModule } from './enderecos/enderecos.module.js';
 import { EntregadoresModule } from './entregadores/entregadores.module.js';
 import { FuncionariosModule } from './funcionarios/funcionarios.module.js';
 import { ImagensModule } from './imagens/imagens.module.js';
@@ -16,7 +18,23 @@ import { PedidosModule } from './pedidos/pedidos.module.js';
 import { RestaurantesModule } from './restaurantes/restaurantes.module.js';
 
 @Module({
-  imports: [ConfigModule, DbModule, AuthModule, RestaurantesModule, CardapioModule, EntregadoresModule, PedidosModule, MetricasModule, NotificacoesModule, AdminModule, ImagensModule, FuncionariosModule, AtalhoModule],
+  imports: [
+    ConfigModule,
+    DbModule,
+    AuthModule,
+    RestaurantesModule,
+    CardapioModule,
+    EntregadoresModule,
+    PedidosModule,
+    MetricasModule,
+    NotificacoesModule,
+    AdminModule,
+    ImagensModule,
+    FuncionariosModule,
+    AtalhoModule,
+    EnderecosModule,
+    ClientesModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })

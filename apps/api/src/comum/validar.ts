@@ -68,3 +68,15 @@ export function inteiroAnulavel(corpo: unknown, campo: string, rotulo: string, m
   if (valor === null) return null;
   return inteiroOpcional(corpo, campo, rotulo, minimo);
 }
+
+/** Ponto no mapa (latitude e longitude juntas). Ausente ou null vira null. */
+export function pontoOpcional(corpo: unknown): { latitude: number; longitude: number } | null {
+  const c = corpo as Record<string, unknown> | null | undefined;
+  const lat = c?.latitude;
+  const lng = c?.longitude;
+  if ((lat === undefined || lat === null) && (lng === undefined || lng === null)) return null;
+  if (typeof lat !== 'number' || typeof lng !== 'number' || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+    throw new BadRequestException('Ponto do mapa inválido.');
+  }
+  return { latitude: lat, longitude: lng };
+}

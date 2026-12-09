@@ -61,6 +61,11 @@ export const usuarios = pgTable('usuarios', {
   tentativasSenha: integer('tentativas_senha').notNull().default(0),
   senhaTravadaAte: timestamp('senha_travada_ate', { withTimezone: true }),
   papel: papelUsuario('papel').notNull().default('cliente'),
+  /** Endereço de entrega do cliente, escolhido no mapa (vem preenchido no próximo pedido). */
+  endereco: text('endereco'),
+  complemento: text('complemento'),
+  latitude: doublePrecision('latitude'),
+  longitude: doublePrecision('longitude'),
   criadoEm: criadoEm(),
 });
 
@@ -298,6 +303,13 @@ export const pedidos = pgTable(
     enderecoId: uuid('endereco_id').references(() => enderecos.id),
     /** Endereço de entrega copiado no momento do pedido. */
     enderecoEntrega: text('endereco_entrega'),
+    /** Apartamento, bloco, ponto de referência. */
+    complementoEntrega: text('complemento_entrega'),
+    /** Ponto exato no mapa: o entregador abre o Maps direto nele. */
+    latitudeEntrega: doublePrecision('latitude_entrega'),
+    longitudeEntrega: doublePrecision('longitude_entrega'),
+    /** Celular do cliente do delivery, para o restaurante e o entregador ligarem se precisar. */
+    telefoneCliente: text('telefone_cliente'),
     formaPagamento: formaPagamento('forma_pagamento'),
     /** Dinheiro: o cliente paga com uma nota maior e o entregador leva o troco. */
     trocoParaCentavos: integer('troco_para_centavos'),

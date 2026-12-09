@@ -6,7 +6,8 @@ import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { MapaEndereco } from '@/components/mapa-endereco';
+import { CampoEndereco, type EnderecoEscolhido } from '@/components/campo-endereco';
+import { EntrarPeloCelular } from '@/components/entrar-pelo-celular';
 import {
   api,
   type CardapioPublico,
@@ -17,17 +18,18 @@ import {
   type Pedido,
 } from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
-import { formatarPreco, lerPreco } from '@/lib/formatar';
-import { verNoMapa } from '@/lib/mapa';
+import { formatarPreco, lerPreco, mascaraCelular } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 
 export default function CarrinhoTela() {
   const carrinho = useCarrinho();
-  const { token } = useSessao();
+  const { token, usuario, sair } = useSessao();
   const tema = useTheme();
   const [loja, setLoja] = useState<Loja | null>(null);
   const [tipo, setTipo] = useState<'entrega' | 'retirada'>('entrega');
-  const [endereco, setEndereco] = useState('');
+  const [nome, setNome] = useState('');
+  const [endereco, setEndereco] = useState<EnderecoEscolhido>({ endereco: '', latitude: null, longitude: null });
+  const [complemento, setComplemento] = useState('');
   const [forma, setForma] = useState<FormaPagamento>('pix');
   const [troco, setTroco] = useState('');
   const [observacao, setObservacao] = useState('');
@@ -45,6 +47,20 @@ export default function CarrinhoTela() {
       .catch(() => {});
   }, [carrinho.restauranteId]);
 
+  // Ao entrar com o celular, o cadastro do cliente preenche nome e endereço.
+  useEffect(() => {
+    if (!usuario) return;
+    setNome((n) => n || usuario.nome);
+    if (usuario.endereco) {
+      setEndereco((e) =>
+        e.endereco
+          ? e
+          : { endereco: usuario.endereco!, latitude: usuario.latitude ?? null, longitude: usuario.longitude ?? null },
+      );
+      setComplemento((c) => c || usuario.complemento || '');
+    }
+  }, [usuario]);
+
   if (carrinho.linhas.length === 0) {
     return (
       <Tela>
@@ -59,9 +75,8 @@ export default function CarrinhoTela() {
   const total = carrinho.subtotalCentavos + taxa;
   const trocoCentavos = troco.trim() ? lerPreco(troco) : null;
   const trocoInvalido = forma === 'dinheiro' && !!troco.trim() && (trocoCentavos === null || trocoCentavos < total);
-  // O endereço com a cidade da loja, para o mapa achar o lugar certo.
-  const enderecoNoMapa =
-    endereco.trim().length >= 8 && loja?.cidade ? `${endereco.trim()}, ${loja.cidade} - ${loja.uf ?? ''}` : null;
+  const nomeOk = nome.trim().length >= 3;
+  const enderecoOk = retirada || endereco.endereco.trim().length >= 5;
 
   /** Volta ao cardápio do restaurante, sem perder o que já está no carrinho. */
   function continuar() {
@@ -71,10 +86,7 @@ export default function CarrinhoTela() {
   }
 
   async function finalizar() {
-    if (!token) {
-      router.push({ pathname: '/entrar', params: { perfil: 'cliente' } });
-      return;
-    }
+    if (!token) return;
     setErro(null);
     setEnviando(true);
     try {
@@ -84,7 +96,14 @@ export default function CarrinhoTela() {
         corpo: {
           restauranteId: carrinho.restauranteId,
           tipo,
-          endereco: retirada ? undefined : endereco,
+          nome: nome.trim(),
+          ...(retirada
+            ? {}
+            : {
+                endereco: endereco.endereco.trim(),
+                complemento: complemento.trim() || undefined,
+                ...(endereco.latitude != null ? { latitude: endereco.latitude, longitude: endereco.longitude } : {}),
+              }),
           formaPagamento: forma,
           trocoParaCentavos: forma === 'dinheiro' ? trocoCentavos : undefined,
           observacao: observacao || undefined,
@@ -162,27 +181,54 @@ export default function CarrinhoTela() {
           </ThemedText>
         ) : null}
       </View>
-      {retirada ? null : (
-        <Campo
-          rotulo="Endereço de entrega"
-          placeholder="Rua, número, bairro, complemento"
-          value={endereco}
-          onChangeText={setEndereco}
-        />
-      )}
-      {!retirada && enderecoNoMapa ? (
-        <View style={{ gap: Spacing.one }}>
-          <MapaEndereco endereco={enderecoNoMapa} />
-          <Pressable accessibilityRole="button" onPress={() => verNoMapa(enderecoNoMapa)}>
-            <ThemedText type="small" style={{ color: tema.primary }}>
-              Conferir o endereço no Google Maps
-            </ThemedText>
-          </Pressable>
-        </View>
-      ) : null}
+      <Cartao>
+        <ThemedText type="smallBold">Seus dados</ThemedText>
+        {!token || !usuario ? (
+          <EntrarPeloCelular />
+        ) : (
+          <>
+            <Campo
+              rotulo="Nome completo"
+              placeholder="Ex.: Maria da Silva"
+              autoComplete="name"
+              autoCapitalize="words"
+              value={nome}
+              onChangeText={setNome}
+              dica={nome.trim() && !nomeOk ? 'Informe seu nome completo.' : undefined}
+            />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+              <ThemedText type="small" style={{ flex: 1 }}>
+                Celular: {mascaraCelular(usuario.telefone.replace('+55', ''))}
+              </ThemedText>
+              <Pressable accessibilityRole="button" onPress={sair}>
+                <ThemedText type="small" style={{ color: tema.primary }}>
+                  Não é você?
+                </ThemedText>
+              </Pressable>
+            </View>
+            {retirada ? null : (
+              <>
+                <CampoEndereco
+                  valor={endereco}
+                  aoMudar={setEndereco}
+                  token={token}
+                  cidade={loja?.cidade}
+                  uf={loja?.uf}
+                />
+                <Campo
+                  rotulo="Complemento (opcional)"
+                  placeholder="Apto, bloco, ponto de referência"
+                  value={complemento}
+                  onChangeText={setComplemento}
+                />
+              </>
+            )}
+          </>
+        )}
+      </Cartao>
       <Campo
         rotulo="Observação (opcional)"
-        placeholder="Ex.: sem cebola, troco, ponto de referência"
+        placeholder="Ex.: sem cebola"
         value={observacao}
         onChangeText={setObservacao}
       />
@@ -229,10 +275,10 @@ export default function CarrinhoTela() {
 
       <Erro mensagem={erro} />
       <Botao
-        titulo={token ? `Fechar pedido · ${formatarPreco(total)}` : 'Entrar e fechar pedido'}
+        titulo={token ? `Fechar pedido · ${formatarPreco(total)}` : 'Informe seu celular para fechar o pedido'}
         onPress={finalizar}
         carregando={enviando}
-        desativado={!!token && ((!retirada && !endereco.trim()) || trocoInvalido)}
+        desativado={!token || !nomeOk || !enderecoOk || trocoInvalido}
       />
       <Botao titulo="Continuar escolhendo" variante="secundario" onPress={continuar} />
     </Tela>

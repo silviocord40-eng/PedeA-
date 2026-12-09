@@ -3,7 +3,7 @@
  * O dono escolhe por função; sem escolha, valem os acessos padrão abaixo.
  * Cadastro de profissionais e permissões é só do dono.
  */
-export const AREAS = ['pedidos', 'mesas', 'cardapio', 'entregadores', 'relatorios', 'loja'] as const;
+export const AREAS = ['pedidos', 'mesas', 'cardapio', 'entregadores', 'clientes', 'relatorios', 'loja'] as const;
 export type Area = (typeof AREAS)[number];
 
 export const ROTULO_AREA: Record<Area, string> = {
@@ -11,6 +11,7 @@ export const ROTULO_AREA: Record<Area, string> = {
   mesas: 'Mesas e QR Code',
   cardapio: 'Cardápio',
   entregadores: 'Entregadores',
+  clientes: 'Clientes',
   relatorios: 'Relatórios gerenciais',
   loja: 'Minha loja (dados, horários, abrir e fechar)',
 };

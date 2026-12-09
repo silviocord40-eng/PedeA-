@@ -1,5 +1,5 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
-import { textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import { BadRequestException, Body, Controller, Get, HttpCode, Patch, Post, UseGuards } from '@nestjs/common';
+import { pontoOpcional, textoAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import { AutenticadoGuard, UsuarioAtual } from './auth.guard.js';
 import { AuthService, publicarUsuario, type Usuario } from './auth.service.js';
 
@@ -60,6 +60,25 @@ export class AuthController {
   async eu(@UsuarioAtual() usuario: Usuario) {
     // Quem entrou para a lista de administradores depois do login vira admin sem precisar sair e entrar.
     return publicarUsuario(await this.auth.ajustarPapel(usuario));
+  }
+
+  /** Cadastro do cliente: { nome, endereco, complemento, latitude, longitude }. O celular é o do login. */
+  @Patch('eu')
+  @UseGuards(AutenticadoGuard)
+  async atualizarEu(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
+    const endereco = textoAnulavel(corpo, 'endereco');
+    const ponto = pontoOpcional(corpo);
+    return publicarUsuario(
+      await this.auth.atualizarPerfil(usuario.id, {
+        nome: textoOpcional(corpo, 'nome'),
+        endereco,
+        complemento: textoAnulavel(corpo, 'complemento'),
+        // Endereço novo sem ponto no mapa apaga o ponto antigo, que seria de outro lugar.
+        ...(ponto || endereco !== undefined
+          ? { latitude: ponto?.latitude ?? null, longitude: ponto?.longitude ?? null }
+          : {}),
+      }),
+    );
   }
 }
 
