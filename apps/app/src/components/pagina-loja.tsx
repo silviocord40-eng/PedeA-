@@ -2,6 +2,7 @@ import { router, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
+import { BotaoAtalho } from '@/components/botao-atalho';
 import { CabecalhoLoja } from '@/components/cabecalho-loja';
 import { CardapioCliente } from '@/components/cardapio-cliente';
 import { resumoDaSelecao, type Selecao } from '@/components/escolher-item';
@@ -109,6 +110,7 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
       ) : (
         <Erro mensagem="Fechado agora. Você pode ver o cardápio." />
       )}
+      {r.slug ? <BotaoAtalho slug={r.slug} nome={r.nome} /> : null}
       <CardapioCliente cardapio={dados} selecao={selecao} aoMudar={setSelecao} />
       {usuario ? <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} /> : null}
     </Tela>
