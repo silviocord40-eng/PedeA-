@@ -16,7 +16,7 @@ Depois disso, cada mudança mesclada no GitHub é publicada sozinha.
 
 ## Como usar
 
-- **Entrar:** digite o celular. Na demonstração não enviamos SMS: o código aparece na tela e já vem preenchido.
+- **Cadastre-se:** nome, celular e senha. Na demonstração não enviamos SMS: o código de validação aparece na tela e já vem preenchido. Depois, entre com o celular e a senha.
 - **Administração:** entrando com o celular de `ADMIN_TELEFONES`, aparece o botão "Administração" para aprovar os restaurantes.
 - **Restaurante:** "Meu restaurante" → cadastrar → (admin aprova) → abrir a loja, montar o cardápio, mesas, entregadores e métricas.
 - **Entregador:** o restaurante cadastra o celular do entregador; ele entra com esse número e toca em "Sou entregador".

@@ -1,6 +1,7 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   ActivityIndicator,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -40,6 +41,49 @@ export function Campo({ rotulo, dica, ...props }: TextInputProps & { rotulo: str
         style={[estilos.campo, { color: tema.text, borderColor: tema.border, backgroundColor: tema.backgroundElement }]}
         {...props}
       />
+      {dica ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {dica}
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+}
+
+/** Campo de senha com o "olho" para mostrar ou esconder o que foi digitado. */
+export function CampoSenha({ rotulo, dica, ...props }: TextInputProps & { rotulo: string; dica?: string }) {
+  const tema = useTheme();
+  const [visivel, setVisivel] = useState(false);
+  return (
+    <View style={{ gap: Spacing.one }}>
+      <ThemedText type="smallBold">{rotulo}</ThemedText>
+      <View
+        style={[
+          estilos.campo,
+          estilos.campoSenha,
+          { borderColor: tema.border, backgroundColor: tema.backgroundElement },
+        ]}>
+        <TextInput
+          placeholderTextColor={tema.textSecondary}
+          secureTextEntry={!visivel}
+          autoCapitalize="none"
+          autoCorrect={false}
+          style={[estilos.entradaSenha, { color: tema.text }]}
+          accessibilityLabel={rotulo}
+          {...props}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={visivel ? 'Esconder senha' : 'Mostrar senha'}
+          onPress={() => setVisivel((v) => !v)}
+          hitSlop={10}
+          style={estilos.olho}>
+          <Image
+            source={visivel ? require('@/assets/images/olho-fechado.png') : require('@/assets/images/olho-aberto.png')}
+            style={{ width: 24, height: 24, tintColor: tema.textSecondary }}
+          />
+        </Pressable>
+      </View>
       {dica ? (
         <ThemedText type="small" themeColor="textSecondary">
           {dica}
@@ -149,6 +193,9 @@ const estilos = StyleSheet.create({
   rolagem: { flexGrow: 1, alignItems: 'center', padding: Spacing.four },
   conteudo: { width: '100%', maxWidth: Math.min(MaxContentWidth, 480), gap: Spacing.three },
   campo: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 16 },
+  campoSenha: { flexDirection: 'row', alignItems: 'center', paddingVertical: 0, paddingRight: Spacing.two },
+  entradaSenha: { flex: 1, fontSize: 16, paddingVertical: 12, outlineStyle: 'none' } as object,
+  olho: { padding: Spacing.two },
   botao: { borderRadius: 12, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
   cartao: { borderRadius: 16, padding: Spacing.three, gap: Spacing.two },
 });

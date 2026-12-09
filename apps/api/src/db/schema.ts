@@ -50,6 +50,11 @@ export const usuarios = pgTable('usuarios', {
   nome: text('nome').notNull(),
   telefone: text('telefone').notNull().unique(),
   email: text('email'),
+  /** Senha com scrypt (sal:hash em hex). null = conta antiga, só com código por SMS. */
+  senhaHash: text('senha_hash'),
+  /** Erros de senha seguidos e até quando o login por senha fica travado. */
+  tentativasSenha: integer('tentativas_senha').notNull().default(0),
+  senhaTravadaAte: timestamp('senha_travada_ate', { withTimezone: true }),
   papel: papelUsuario('papel').notNull().default('cliente'),
   criadoEm: criadoEm(),
 });
