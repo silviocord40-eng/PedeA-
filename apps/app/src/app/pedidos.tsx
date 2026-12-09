@@ -9,7 +9,7 @@ import { formatarData, formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
 export default function MeusPedidos() {
-  const { token } = useExigirLogin();
+  const { token } = useExigirLogin('cliente');
   const [lista, setLista] = useState<Pedido[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 

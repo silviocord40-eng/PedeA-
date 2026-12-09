@@ -3,11 +3,13 @@ import { useEffect } from 'react';
 
 import { useSessao } from './sessao';
 
-/** Manda para a tela de entrar quem abrir uma tela que exige login. */
-export function useExigirLogin() {
+export type PerfilLogin = 'cliente' | 'restaurante' | 'admin' | 'entregador';
+
+/** Manda para a tela de entrar (no perfil certo) quem abrir uma tela que exige login. */
+export function useExigirLogin(perfil: PerfilLogin = 'restaurante') {
   const sessao = useSessao();
   useEffect(() => {
-    if (!sessao.carregando && !sessao.token) router.replace('/entrar');
-  }, [sessao.carregando, sessao.token]);
+    if (!sessao.carregando && !sessao.token) router.replace({ pathname: '/entrar', params: { perfil } });
+  }, [sessao.carregando, sessao.token, perfil]);
   return sessao;
 }

@@ -16,7 +16,7 @@ import { useIntervalo } from '@/lib/use-intervalo';
 
 export default function PedidoTela() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { token } = useExigirLogin();
+  const { token } = useExigirLogin('cliente');
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const [pagamento, setPagamento] = useState<Pagamento | null>(null);
   const [erro, setErro] = useState<string | null>(null);
