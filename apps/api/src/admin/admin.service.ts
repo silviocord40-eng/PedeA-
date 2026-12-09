@@ -79,7 +79,8 @@ export class AdminService {
     // ---- Assinaturas ----
     const porStatus: Record<StatusAdmin, number> = { aguardando_aprovacao: 0, teste: 0, ativa: 0, carencia: 0, bloqueada: 0 };
     for (const l of lista) if (l.restaurante.situacao !== 'recusado') porStatus[l.status] += 1;
-    const pagantes = porStatus.ativa + porStatus.carencia;
+    // Pagantes = assinatura em dia. Quem está na carência (pagamento atrasado) aparece à parte.
+    const pagantes = porStatus.ativa;
     const testesVencendo = lista
       .filter((l) => l.status === 'teste' && l.assinatura)
       .map((l) => ({ id: l.restaurante.id, nome: l.restaurante.nome, cidade: l.restaurante.cidade, uf: l.restaurante.uf, fimDoTeste: fimDoTeste(l.assinatura!.testeIniciadoEm) }))
@@ -93,7 +94,7 @@ export class AdminService {
       const chave = `${l.restaurante.uf}|${l.restaurante.cidade.toLowerCase()}`;
       const atual = locais.get(chave) ?? { uf: l.restaurante.uf, cidade: l.restaurante.cidade, restaurantes: 0, assinantes: 0, emTeste: 0, bloqueados: 0 };
       atual.restaurantes += 1;
-      if (l.status === 'ativa' || l.status === 'carencia') atual.assinantes += 1;
+      if (l.status === 'ativa') atual.assinantes += 1;
       if (l.status === 'teste') atual.emTeste += 1;
       if (l.status === 'bloqueada') atual.bloqueados += 1;
       locais.set(chave, atual);

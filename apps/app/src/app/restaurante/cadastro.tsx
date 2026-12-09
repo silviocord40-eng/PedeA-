@@ -1,8 +1,10 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
+import { View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Erro, Tela } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
 import { api, ErroApi } from '@/lib/api';
 import { mascaraCelular, mascaraCnpj } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
@@ -13,17 +15,28 @@ export default function CadastroRestaurante() {
   const [cnpj, setCnpj] = useState('');
   const [telefone, setTelefone] = useState(usuario ? mascaraCelular(usuario.telefone.replace('+55', '')) : '');
   const [endereco, setEndereco] = useState('');
+  const [cidade, setCidade] = useState('Vila Velha');
+  const [uf, setUf] = useState('ES');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
   const completo =
-    nome.trim() && cnpj.replace(/\D/g, '').length === 14 && telefone.replace(/\D/g, '').length === 11 && endereco.trim();
+    nome.trim() &&
+    cnpj.replace(/\D/g, '').length === 14 &&
+    telefone.replace(/\D/g, '').length === 11 &&
+    endereco.trim() &&
+    cidade.trim() &&
+    /^[A-Za-z]{2}$/.test(uf);
 
   async function cadastrar() {
     setErro(null);
     setEnviando(true);
     try {
-      await api('/restaurantes', { metodo: 'POST', token, corpo: { nome, cnpj, telefone, endereco } });
+      await api('/restaurantes', {
+        metodo: 'POST',
+        token,
+        corpo: { nome, cnpj, telefone, endereco, cidade, uf: uf.toUpperCase() },
+      });
       await atualizarUsuario();
       router.replace('/restaurante');
     } catch (e) {
@@ -54,13 +67,22 @@ export default function CadastroRestaurante() {
         value={telefone}
         onChangeText={(t) => setTelefone(mascaraCelular(t))}
       />
-      <Campo
-        rotulo="Endereço"
-        placeholder="Rua, número, bairro"
-        dica="Por enquanto atendemos só Vila Velha (ES)."
-        value={endereco}
-        onChangeText={setEndereco}
-      />
+      <Campo rotulo="Endereço" placeholder="Rua, número, bairro" value={endereco} onChangeText={setEndereco} />
+      <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+        <View style={{ flex: 3 }}>
+          <Campo rotulo="Cidade" value={cidade} onChangeText={setCidade} autoCapitalize="words" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Campo
+            rotulo="Estado"
+            placeholder="ES"
+            maxLength={2}
+            autoCapitalize="characters"
+            value={uf}
+            onChangeText={(t) => setUf(t.replace(/[^A-Za-z]/g, '').toUpperCase())}
+          />
+        </View>
+      </View>
       <Erro mensagem={erro} />
       <Botao titulo="Enviar cadastro" onPress={cadastrar} carregando={enviando} desativado={!completo} />
     </Tela>
