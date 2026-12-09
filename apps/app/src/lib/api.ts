@@ -380,7 +380,8 @@ export const ROTULO_AREA: Record<Area, string> = {
 };
 export const AREAS = Object.keys(ROTULO_AREA) as Area[];
 
-export type Cargo = 'garcom' | 'atendente' | 'caixa' | 'cozinheiro' | 'auxiliar_cozinha' | 'gerente' | 'outro';
+export type Cargo =
+  'garcom' | 'atendente' | 'caixa' | 'cozinheiro' | 'auxiliar_cozinha' | 'entregador' | 'gerente' | 'outro';
 
 export const ROTULO_CARGO: Record<Cargo, string> = {
   garcom: 'Garçom',
@@ -388,6 +389,7 @@ export const ROTULO_CARGO: Record<Cargo, string> = {
   caixa: 'Caixa',
   cozinheiro: 'Cozinheiro(a)',
   auxiliar_cozinha: 'Auxiliar de cozinha',
+  entregador: 'Entregador',
   gerente: 'Gerente',
   outro: 'Outro',
 };
