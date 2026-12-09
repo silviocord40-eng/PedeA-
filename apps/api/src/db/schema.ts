@@ -174,6 +174,8 @@ export const itensCardapio = pgTable(
     nome: text('nome').notNull(),
     descricao: text('descricao'),
     precoCentavos: integer('preco_centavos').notNull(),
+    /** Quanto custa fazer o item (opcional). Só o dono vê; serve para calcular o lucro. */
+    custoCentavos: integer('custo_centavos'),
     fotoUrl: text('foto_url'),
     disponivel: boolean('disponivel').notNull().default(true),
     ordem: integer('ordem').notNull().default(0),
@@ -241,6 +243,8 @@ export const itensPedido = pgTable('itens_pedido', {
   /** Nome e preço copiados no momento do pedido, para o histórico não mudar se o cardápio mudar. */
   nome: text('nome').notNull(),
   precoUnitarioCentavos: integer('preco_unitario_centavos').notNull(),
+  /** Custo do item no momento do pedido, se o dono informou. */
+  custoUnitarioCentavos: integer('custo_unitario_centavos'),
   quantidade: integer('quantidade').notNull(),
   adicionaisTexto: text('adicionais_texto'),
   observacao: text('observacao'),

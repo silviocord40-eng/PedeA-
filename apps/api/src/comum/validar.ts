@@ -49,3 +49,10 @@ export function textoAnulavel(corpo: unknown, campo: string): string | null | un
 export function idValido(id: string | null | undefined): boolean {
   return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 }
+
+/** Inteiro que pode ser apagado: null vira null; ausente vira undefined. */
+export function inteiroAnulavel(corpo: unknown, campo: string, rotulo: string, minimo = 0): number | null | undefined {
+  const valor = (corpo as Record<string, unknown> | null | undefined)?.[campo];
+  if (valor === null) return null;
+  return inteiroOpcional(corpo, campo, rotulo, minimo);
+}

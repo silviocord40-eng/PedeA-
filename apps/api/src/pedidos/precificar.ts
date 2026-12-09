@@ -13,6 +13,7 @@ export interface ItemDoCardapio {
   id: string;
   nome: string;
   precoCentavos: number;
+  custoCentavos?: number | null;
   disponivel: boolean;
   grupos: {
     id: string;
@@ -27,6 +28,7 @@ export interface LinhaPrecificada {
   itemId: string;
   nome: string;
   precoUnitarioCentavos: number;
+  custoUnitarioCentavos: number | null;
   quantidade: number;
   adicionaisTexto: string | null;
   observacao: string | null;
@@ -87,6 +89,7 @@ export function precificar(
       itemId: item.id,
       nome: item.nome,
       precoUnitarioCentavos: item.precoCentavos + extras,
+      custoUnitarioCentavos: item.custoCentavos ?? null,
       quantidade: s.quantidade,
       adicionaisTexto: nomes.length ? nomes.join(', ') : null,
       observacao: s.observacao?.trim() || null,

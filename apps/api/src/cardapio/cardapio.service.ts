@@ -12,6 +12,7 @@ export interface DadosItem {
   nome?: string;
   descricao?: string | null;
   precoCentavos?: number;
+  custoCentavos?: number | null;
   categoriaId?: string | null;
   fotoUrl?: string | null;
   disponivel?: boolean;
@@ -73,6 +74,7 @@ export class CardapioService {
         nome: dados.nome,
         descricao: dados.descricao ?? null,
         precoCentavos: dados.precoCentavos,
+        custoCentavos: dados.custoCentavos ?? null,
         categoriaId: dados.categoriaId ?? null,
         fotoUrl: dados.fotoUrl ?? null,
         disponivel: dados.disponivel ?? true,
@@ -251,7 +253,14 @@ export class CardapioService {
   /** Cardápio que o cliente vê: só lojas aprovadas, com assinatura em dia, e só itens disponíveis. */
   async publico(restauranteId: string) {
     const loja = await this.lojaVisivel(restauranteId);
-    return { restaurante: this.resumoLoja(loja), ...(await this.montar(restauranteId, true)) };
+    const { categorias: cats, semCategoria } = await this.montar(restauranteId, true);
+    // O custo do item é só do dono: nunca vai para o cliente.
+    const semCusto = <T extends { custoCentavos: number | null }>({ custoCentavos: _custo, ...item }: T) => item;
+    return {
+      restaurante: this.resumoLoja(loja),
+      categorias: cats.map((c) => ({ ...c, itens: c.itens.map(semCusto) })),
+      semCategoria: semCategoria.map(semCusto),
+    };
   }
 
   // ---------- Posse ----------

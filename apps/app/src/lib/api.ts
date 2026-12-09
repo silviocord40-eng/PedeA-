@@ -88,6 +88,7 @@ export interface ItemCardapio {
   nome: string;
   descricao: string | null;
   precoCentavos: number;
+  custoCentavos?: number | null;
   categoriaId: string | null;
   fotoUrl: string | null;
   disponivel: boolean;
@@ -206,3 +207,36 @@ export const ROTULO_STATUS: Record<StatusPedido, string> = {
 };
 
 export const STATUS_FINAIS: StatusPedido[] = ['recusado', 'entregue', 'servido', 'cancelado'];
+
+export interface Metricas {
+  periodo: { de: string; ate: string; modo: 'todos' | 'delivery' | 'mesa' };
+  resumo: {
+    faturamentoCentavos: number;
+    produtosCentavos: number;
+    taxasEntregaCentavos: number;
+    pedidos: number;
+    ticketMedioCentavos: number;
+    itensVendidos: number;
+    cancelados: number;
+    custoCentavos: number;
+    lucroCentavos: number;
+    faturamentoComCustoCentavos: number;
+    itensSemCusto: number;
+    maisPedido: { nome: string; quantidade: number } | null;
+    maisRentavel: { nome: string; lucroCentavos: number } | null;
+  };
+  porDia: { dia: string; faturamentoCentavos: number; pedidos: number }[];
+  porHora: { hora: number; faturamentoCentavos: number; pedidos: number }[];
+  produtos: {
+    itemId: string | null;
+    nome: string;
+    quantidade: number;
+    pedidos: number;
+    faturamentoCentavos: number;
+    custoCentavos: number | null;
+    lucroCentavos: number | null;
+    margemPercentual: number | null;
+  }[];
+  porModo: Partial<Record<'delivery' | 'mesa', { pedidos: number; faturamentoCentavos: number }>>;
+  porPagamento: Partial<Record<'pix' | 'cartao' | 'no_local', { pedidos: number; faturamentoCentavos: number }>>;
+}

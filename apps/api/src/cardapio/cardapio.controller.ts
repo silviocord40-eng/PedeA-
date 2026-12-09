@@ -3,6 +3,7 @@ import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import {
   booleanoOpcional,
+  inteiroAnulavel,
   inteiroObrigatorio,
   inteiroOpcional,
   textoAnulavel,
@@ -30,6 +31,7 @@ function lerItem(corpo: unknown): DadosItem {
     nome: textoOpcional(corpo, 'nome'),
     descricao: textoAnulavel(corpo, 'descricao'),
     precoCentavos: inteiroOpcional(corpo, 'precoCentavos', 'O preço'),
+    custoCentavos: inteiroAnulavel(corpo, 'custoCentavos', 'O custo'),
     categoriaId: textoAnulavel(corpo, 'categoriaId'),
     fotoUrl: textoAnulavel(corpo, 'fotoUrl'),
     disponivel: booleanoOpcional(corpo, 'disponivel'),

@@ -56,6 +56,7 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `GET /restaurantes/meu/pedidos` | Dono | Painel: pedidos em andamento (`?todos=sim` para o histórico) |
 | `POST /restaurantes/meu/pedidos/:id/status` | Dono | Aceitar, recusar, em preparo, pronto, saiu para entrega (com `entregadorId`), entregue (com `codigoEntrega`), servido ou cancelar (com estorno automático) |
 | `GET/POST/PATCH/DELETE /restaurantes/meu/entregadores` | Dono | Entregadores da loja: nome, telefone, marca e modelo da moto |
+| `GET /restaurantes/meu/metricas?de=AAAA-MM-DD&ate=AAAA-MM-DD&modo=todos\|delivery\|mesa` | Dono | Faturamento, pedidos, ticket médio, cancelados, vendas por dia e por horário, ranking de produtos (quantidade, faturamento, lucro e margem), por tipo de pedido e forma de pagamento |
 | `GET /entregador/entregas` | Entregador | Entregas em rota com o entregador (entra com o celular cadastrado pelo restaurante) |
 | `POST /entregador/entregas/:id/entregue` | Entregador | Confirma a entrega com o código que o cliente vê no app |
 | `GET/POST/DELETE /restaurantes/meu/mesas` | Dono | Mesas com link do QR Code e conta aberta |
