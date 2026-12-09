@@ -1,18 +1,20 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { useColorScheme } from 'react-native';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { SessaoProvider } from '@/lib/sessao';
 
-SplashScreen.preventAutoHideAsync();
-
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+export default function Layout() {
+  const esquema = useColorScheme();
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <SessaoProvider>
+      <ThemeProvider value={esquema === 'dark' ? DarkTheme : DefaultTheme}>
+        <Stack>
+          <Stack.Screen name="index" options={{ title: 'PedeAí' }} />
+          <Stack.Screen name="entrar" options={{ title: 'Entrar' }} />
+          <Stack.Screen name="restaurante/index" options={{ title: 'Meu restaurante' }} />
+          <Stack.Screen name="restaurante/cadastro" options={{ title: 'Cadastrar restaurante' }} />
+        </Stack>
+      </ThemeProvider>
+    </SessaoProvider>
   );
 }

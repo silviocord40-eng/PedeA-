@@ -1,0 +1,110 @@
+import type { ReactNode } from 'react';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  type TextInputProps,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { ThemedText } from '@/components/themed-text';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+
+/** Tela com rolagem, largura máxima na web e teclado que não cobre os campos. */
+export function Tela({ children }: { children: ReactNode }) {
+  const tema = useTheme();
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: tema.background }} edges={['bottom']}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={estilos.rolagem} keyboardShouldPersistTaps="handled">
+          <View style={estilos.conteudo}>{children}</View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+export function Campo({ rotulo, dica, ...props }: TextInputProps & { rotulo: string; dica?: string }) {
+  const tema = useTheme();
+  return (
+    <View style={{ gap: Spacing.one }}>
+      <ThemedText type="smallBold">{rotulo}</ThemedText>
+      <TextInput
+        placeholderTextColor={tema.textSecondary}
+        style={[estilos.campo, { color: tema.text, borderColor: tema.border, backgroundColor: tema.backgroundElement }]}
+        {...props}
+      />
+      {dica ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {dica}
+        </ThemedText>
+      ) : null}
+    </View>
+  );
+}
+
+export function Botao({
+  titulo,
+  onPress,
+  carregando = false,
+  desativado = false,
+  variante = 'primario',
+}: {
+  titulo: string;
+  onPress: () => void;
+  carregando?: boolean;
+  desativado?: boolean;
+  variante?: 'primario' | 'secundario';
+}) {
+  const tema = useTheme();
+  const primario = variante === 'primario';
+  const inativo = desativado || carregando;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={inativo}
+      style={({ pressed }) => [
+        estilos.botao,
+        primario
+          ? { backgroundColor: tema.primary }
+          : { borderWidth: 1, borderColor: tema.border, backgroundColor: 'transparent' },
+        { opacity: inativo ? 0.5 : pressed ? 0.8 : 1 },
+      ]}>
+      {carregando ? (
+        <ActivityIndicator color={primario ? tema.onPrimary : tema.text} />
+      ) : (
+        <ThemedText style={{ color: primario ? tema.onPrimary : tema.text, fontWeight: 700 }}>{titulo}</ThemedText>
+      )}
+    </Pressable>
+  );
+}
+
+export function Erro({ mensagem }: { mensagem: string | null }) {
+  const tema = useTheme();
+  if (!mensagem) return null;
+  return (
+    <ThemedText type="small" style={{ color: tema.danger }} accessibilityLiveRegion="polite">
+      {mensagem}
+    </ThemedText>
+  );
+}
+
+export function Cartao({ children }: { children: ReactNode }) {
+  const tema = useTheme();
+  return <View style={[estilos.cartao, { backgroundColor: tema.backgroundElement }]}>{children}</View>;
+}
+
+const estilos = StyleSheet.create({
+  rolagem: { flexGrow: 1, alignItems: 'center', padding: Spacing.four },
+  conteudo: { width: '100%', maxWidth: Math.min(MaxContentWidth, 480), gap: Spacing.three },
+  campo: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 16 },
+  botao: { borderRadius: 12, paddingVertical: 14, alignItems: 'center', justifyContent: 'center', minHeight: 50 },
+  cartao: { borderRadius: 16, padding: Spacing.three, gap: Spacing.two },
+});
