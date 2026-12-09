@@ -40,7 +40,9 @@ export class AuthService {
   }
 
   /** Gera um código de 6 dígitos e envia por SMS. */
-  async solicitarCodigo(entrada: string): Promise<{ telefone: string; expiraEmSegundos: number }> {
+  async solicitarCodigo(
+    entrada: string,
+  ): Promise<{ telefone: string; expiraEmSegundos: number; codigoDemo?: string }> {
     const telefone = this.telefoneValido(entrada);
     const agora = Date.now();
 
@@ -60,7 +62,11 @@ export class AuthService {
       expiraEm: new Date(agora + VALIDADE_CODIGO_MS),
     });
     await this.sms.enviar(telefone, `Seu código do PedeAí é ${codigo}. Ele vale por 10 minutos.`);
-    return { telefone, expiraEmSegundos: VALIDADE_CODIGO_MS / 1000 };
+    return {
+      telefone,
+      expiraEmSegundos: VALIDADE_CODIGO_MS / 1000,
+      ...(this.config.modoDemo ? { codigoDemo: codigo } : {}),
+    };
   }
 
   /** Confere o código e devolve um token de acesso. Cria o usuário no primeiro acesso. */

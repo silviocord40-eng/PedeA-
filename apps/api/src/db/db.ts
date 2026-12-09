@@ -15,7 +15,7 @@ export interface ConexaoDb {
 
 /**
  * Abre o banco. Com "pglite:" usa o PostgreSQL embutido (bom para desenvolvimento e testes)
- * e aplica as migrações na hora; com "postgres://" conecta num PostgreSQL de verdade.
+ * ; com "postgres://" conecta num PostgreSQL de verdade. Nos dois casos aplica as migrações ao subir.
  */
 export async function conectar(url: string): Promise<ConexaoDb> {
   if (url.startsWith('pglite:')) {
@@ -31,7 +31,10 @@ export async function conectar(url: string): Promise<ConexaoDb> {
 
   const { Pool } = await import('pg');
   const { drizzle } = await import('drizzle-orm/node-postgres');
+  const { migrate } = await import('drizzle-orm/node-postgres/migrator');
   const pool = new Pool({ connectionString: url });
   const db = drizzle(pool, { schema });
+  // Aplica as migrações pendentes ao subir (o drizzle registra as já aplicadas e não repete).
+  await migrate(db, { migrationsFolder: PASTA_MIGRACOES });
   return { db: db as unknown as Db, fechar: () => pool.end() };
 }

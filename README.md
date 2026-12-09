@@ -72,3 +72,7 @@ O token vai no cabeçalho `Authorization: Bearer <token>`. Admins são os celula
 ## App instalável e notificações
 
 Veja [docs/app-instalavel.md](docs/app-instalavel.md).
+
+## Demonstração online
+
+Veja [docs/publicar-demo.md](docs/publicar-demo.md).

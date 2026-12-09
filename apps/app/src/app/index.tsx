@@ -70,6 +70,9 @@ export default function Inicio() {
         <>
           <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} />
           <Botao titulo="Sou entregador" variante="secundario" onPress={() => router.push('/entregador')} />
+          {usuario.papel === 'admin' ? (
+            <Botao titulo="Administração" variante="secundario" onPress={() => router.push('/admin')} />
+          ) : null}
           <Cartao>
             <ThemedText type="smallBold">Tem um restaurante?</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
