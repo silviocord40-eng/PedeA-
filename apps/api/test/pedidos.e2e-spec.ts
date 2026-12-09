@@ -135,23 +135,119 @@ describe('pedidos', () => {
         .send({ status })
         .expect(200);
     }
-    // "Entregue" é com o entregador, não com o restaurante.
+    // Não dá para pular de "pronto" para "entregue".
     await http()
       .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
       .set('Authorization', loja.dono)
       .send({ status: 'entregue' })
-      .expect(400);
+      .expect(409);
 
     const visto = await http().get(`/pedidos/${pedidoId}`).set('Authorization', cliente).expect(200);
     expect(visto.body.status).toBe('pronto');
     expect(visto.body.codigoEntrega).toMatch(/^\d{4}$/);
-    expect(visto.body.historico.map((h: { para: string }) => h.para)).toEqual([
+    expect(visto.body.entregador).toBeNull();
+
+    // Despachar exige escolher o entregador.
+    const joao = await http()
+      .post('/restaurantes/meu/entregadores')
+      .set('Authorization', loja.dono)
+      .send({ nome: 'João', telefone: '(27) 98888-1111', marcaMoto: 'Honda', modeloMoto: 'CG 160' })
+      .expect(201);
+    await http()
+      .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
+      .set('Authorization', loja.dono)
+      .send({ status: 'em_rota' })
+      .expect(400);
+    await http()
+      .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
+      .set('Authorization', loja.dono)
+      .send({ status: 'em_rota', entregadorId: joao.body.id })
+      .expect(200);
+
+    const emRota = await http().get(`/pedidos/${pedidoId}`).set('Authorization', cliente).expect(200);
+    expect(emRota.body.status).toBe('em_rota');
+    expect(emRota.body.entregador).toMatchObject({ nome: 'João', marcaMoto: 'Honda', modeloMoto: 'CG 160' });
+
+    // Entregue só com o código que o cliente vê no app.
+    await http()
+      .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
+      .set('Authorization', loja.dono)
+      .send({ status: 'entregue', codigoEntrega: '0000' === visto.body.codigoEntrega ? '1111' : '0000' })
+      .expect(400);
+
+    // O entregador entra com o celular cadastrado e vê a entrega com endereço e produtos.
+    const estranho = await entrar('27955554444', 'Não é entregador');
+    await http().get('/entregador/entregas').set('Authorization', estranho).expect(403);
+    const entregador = await entrar('27988881111', 'João');
+    const entregas = await http().get('/entregador/entregas').set('Authorization', entregador).expect(200);
+    expect(entregas.body).toHaveLength(1);
+    expect(entregas.body[0]).toMatchObject({
+      id: pedidoId,
+      status: 'em_rota',
+      restaurante: 'Moqueca da Praia',
+      enderecoEntrega: 'Rua Sete, 10, Centro, Vila Velha',
+    });
+    expect(entregas.body[0].itens).toHaveLength(2);
+    expect(entregas.body[0].codigoEntrega).toBeUndefined();
+    await http()
+      .post(`/entregador/entregas/${pedidoId}/entregue`)
+      .set('Authorization', estranho)
+      .send({ codigoEntrega: visto.body.codigoEntrega })
+      .expect(404);
+    await http()
+      .post(`/entregador/entregas/${pedidoId}/entregue`)
+      .set('Authorization', entregador)
+      .send({ codigoEntrega: visto.body.codigoEntrega })
+      .expect(200);
+
+    const fim = await http().get(`/pedidos/${pedidoId}`).set('Authorization', cliente).expect(200);
+    expect(fim.body.historico.map((h: { para: string }) => h.para)).toEqual([
       'aguardando_pagamento',
       'pago',
       'aceito',
       'em_preparo',
       'pronto',
+      'em_rota',
+      'entregue',
     ]);
+  });
+
+  it('entregadores: cadastro com moto, edição, telefone repetido e remoção', async () => {
+    const loja = await montarLoja();
+    const url = '/restaurantes/meu/entregadores';
+    await http().post(url).set('Authorization', loja.dono).send({ nome: 'Ana', telefone: '27988882222' }).expect(400);
+    await http()
+      .post(url)
+      .set('Authorization', loja.dono)
+      .send({ nome: 'Ana', telefone: '123', marcaMoto: 'Yamaha', modeloMoto: 'Factor 150' })
+      .expect(400);
+    const ana = await http()
+      .post(url)
+      .set('Authorization', loja.dono)
+      .send({ nome: 'Ana', telefone: '27988882222', marcaMoto: 'Yamaha', modeloMoto: 'Factor 150' })
+      .expect(201);
+    expect(ana.body).toMatchObject({ nome: 'Ana', telefone: '+5527988882222', marcaMoto: 'Yamaha', modeloMoto: 'Factor 150' });
+    await http()
+      .post(url)
+      .set('Authorization', loja.dono)
+      .send({ nome: 'Outra', telefone: '27988882222', marcaMoto: 'Honda', modeloMoto: 'Biz' })
+      .expect(409);
+
+    await http().patch(`${url}/${ana.body.id}`).set('Authorization', loja.dono).send({ modeloMoto: 'Fazer 250' }).expect(200);
+    const lista = await http().get(url).set('Authorization', loja.dono).expect(200);
+    expect(lista.body).toEqual([expect.objectContaining({ nome: 'Ana', modeloMoto: 'Fazer 250' })]);
+
+    // Outro dono não mexe nos entregadores desta loja.
+    const outro = await entrar('27977776666', 'Outro dono');
+    await http()
+      .post('/restaurantes')
+      .set('Authorization', outro)
+      .send({ nome: 'Pastel do Outro', cnpj: '11.444.777/0001-61', telefone: '27977776666', endereco: 'Itapuã' })
+      .expect(201);
+    await http().delete(`${url}/${ana.body.id}`).set('Authorization', outro).expect(404);
+
+    await http().delete(`${url}/${ana.body.id}`).set('Authorization', loja.dono).expect(204);
+    expect((await http().get(url).set('Authorization', loja.dono).expect(200)).body).toEqual([]);
   });
 
   it('delivery recusado depois de pago gera estorno automático', async () => {
@@ -217,6 +313,7 @@ describe('pedidos', () => {
     const loja = await montarLoja();
     const mesa = await http().post('/restaurantes/meu/mesas').set('Authorization', loja.dono).send({ numero: '5' }).expect(201);
     expect(mesa.body.link).toMatch(/\/mesa\/[\w-]+$/);
+    expect(mesa.body.qrCodePng).toMatch(/^data:image\/png;base64,/);
     const codigo = mesa.body.link.split('/').at(-1);
     await http().post('/restaurantes/meu/mesas').set('Authorization', loja.dono).send({ numero: '5' }).expect(409);
 

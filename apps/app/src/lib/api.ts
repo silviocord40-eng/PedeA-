@@ -58,6 +58,9 @@ export interface MeuRestaurante {
   telefone: string;
   enderecoTexto: string;
   situacao: 'pendente' | 'aprovado' | 'recusado';
+  aberto: boolean;
+  aceitaDelivery: boolean;
+  taxaEntregaCentavos: number;
   assinatura: {
     status: StatusAssinatura;
     precoMensal: string;
@@ -102,3 +105,104 @@ export interface Cardapio {
   categorias: Categoria[];
   semCategoria: ItemCardapio[];
 }
+
+export interface Loja {
+  id: string;
+  nome: string;
+  endereco: string;
+  aberto: boolean;
+  aceitaDelivery: boolean;
+  taxaEntregaCentavos: number;
+}
+
+export interface CardapioPublico extends Cardapio {
+  restaurante: Loja;
+}
+
+export type StatusPedido =
+  | 'aguardando_pagamento'
+  | 'pago'
+  | 'recebido'
+  | 'aceito'
+  | 'recusado'
+  | 'em_preparo'
+  | 'pronto'
+  | 'em_rota'
+  | 'entregue'
+  | 'servido'
+  | 'cancelado';
+
+export interface Pedido {
+  id: string;
+  numero: string;
+  restauranteId: string;
+  restaurante?: string;
+  modo: 'delivery' | 'mesa';
+  status: StatusPedido;
+  enderecoEntrega: string | null;
+  formaPagamento: 'pix' | 'cartao' | null;
+  nomeCliente: string | null;
+  subtotalCentavos: number;
+  taxaEntregaCentavos: number;
+  totalCentavos: number;
+  observacao: string | null;
+  criadoEm: string;
+  codigoEntrega?: string;
+  entregador?: Entregador | null;
+  itens: {
+    nome: string;
+    quantidade: number;
+    precoUnitarioCentavos: number;
+    adicionais: string | null;
+    observacao: string | null;
+  }[];
+}
+
+export interface Entregador {
+  id: string;
+  nome: string;
+  telefone: string;
+  marcaMoto: string | null;
+  modeloMoto: string | null;
+}
+
+export interface Pagamento {
+  id: string;
+  forma: 'pix' | 'cartao';
+  status: 'pendente' | 'paga' | 'falhou' | 'estornada';
+  valorCentavos: number;
+  pixCopiaECola: string | null;
+  urlPagamento: string | null;
+  simulado: boolean;
+}
+
+export interface ContaMesa {
+  id: string;
+  abertaEm: string;
+  pedidos: Pedido[];
+  totalCentavos: number;
+}
+
+export interface Mesa {
+  id: string;
+  numero: string;
+  link: string;
+  qrCodePng: string;
+  conta: ContaMesa | null;
+}
+
+export const ROTULO_STATUS: Record<StatusPedido, string> = {
+  aguardando_pagamento: 'Aguardando pagamento',
+  pago: 'Pago, aguardando o restaurante',
+  recebido: 'Recebido',
+  aceito: 'Aceito',
+  recusado: 'Recusado',
+  em_preparo: 'Em preparo',
+  pronto: 'Pronto',
+  em_rota: 'Saiu para entrega',
+  entregue: 'Entregue',
+  servido: 'Servido',
+  cancelado: 'Cancelado',
+};
+
+export const STATUS_FINAIS: StatusPedido[] = ['recusado', 'entregue', 'servido', 'cancelado'];

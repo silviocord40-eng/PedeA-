@@ -120,6 +120,8 @@ export const entregadores = pgTable(
     usuarioId: uuid('usuario_id').references(() => usuarios.id),
     nome: text('nome').notNull(),
     telefone: text('telefone').notNull(),
+    marcaMoto: text('marca_moto'),
+    modeloMoto: text('modelo_moto'),
     disponivel: boolean('disponivel').notNull().default(false),
     ativo: boolean('ativo').notNull().default(true),
     criadoEm: criadoEm(),

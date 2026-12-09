@@ -1,0 +1,49 @@
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { Cartao, Erro, Tela } from '@/components/ui';
+import { api, ErroApi, type Pedido, ROTULO_STATUS } from '@/lib/api';
+import { formatarData, formatarPreco } from '@/lib/formatar';
+import { useExigirLogin } from '@/lib/use-exigir-login';
+
+export default function MeusPedidos() {
+  const { token } = useExigirLogin();
+  const [lista, setLista] = useState<Pedido[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!token) return;
+      api<Pedido[]>('/pedidos', { token })
+        .then(setLista)
+        .catch((e) => setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.'));
+    }, [token]),
+  );
+
+  return (
+    <Tela>
+      <ThemedText type="subtitle">Meus pedidos</ThemedText>
+      <Erro mensagem={erro} />
+      {!lista && !erro ? <ActivityIndicator /> : null}
+      {lista?.length === 0 ? <ThemedText themeColor="textSecondary">Você ainda não fez pedidos.</ThemedText> : null}
+      {lista?.map((p) => (
+        <Pressable
+          key={p.id}
+          accessibilityRole="link"
+          onPress={() => router.push({ pathname: '/pedido/[id]', params: { id: p.id } })}>
+          <Cartao>
+            <ThemedText type="smallBold">
+              {p.restaurante} · #{p.numero}
+            </ThemedText>
+            <ThemedText type="small">{ROTULO_STATUS[p.status]}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {formatarData(p.criadoEm)} · {formatarPreco(p.totalCentavos)}
+            </ThemedText>
+          </Cartao>
+        </Pressable>
+      ))}
+    </Tela>
+  );
+}

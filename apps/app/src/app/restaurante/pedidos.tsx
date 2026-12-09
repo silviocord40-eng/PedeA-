@@ -1,0 +1,231 @@
+import { router } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { api, type Entregador, ErroApi, type Pedido, ROTULO_STATUS, type StatusPedido } from '@/lib/api';
+import { formatarData, formatarPreco } from '@/lib/formatar';
+import { useExigirLogin } from '@/lib/use-exigir-login';
+import { useIntervalo } from '@/lib/use-intervalo';
+
+/** Próximo passo de cada pedido no painel do restaurante. */
+function proximo(p: Pedido): { status: StatusPedido; titulo: string } | null {
+  switch (p.status) {
+    case 'pago':
+    case 'recebido':
+      return { status: 'aceito', titulo: 'Aceitar' };
+    case 'aceito':
+      return { status: 'em_preparo', titulo: 'Começar preparo' };
+    case 'em_preparo':
+      return { status: 'pronto', titulo: 'Marcar como pronto' };
+    case 'pronto':
+      return p.modo === 'mesa' ? { status: 'servido', titulo: 'Marcar como servido' } : null;
+    default:
+      return null;
+  }
+}
+
+export default function PainelPedidos() {
+  const { token } = useExigirLogin();
+  const [lista, setLista] = useState<Pedido[] | null>(null);
+  const [entregadores, setEntregadores] = useState<Entregador[]>([]);
+  const [erro, setErro] = useState<string | null>(null);
+
+  const carregar = useCallback(async () => {
+    if (!token) return;
+    try {
+      setLista(await api<Pedido[]>('/restaurantes/meu/pedidos', { token }));
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    }
+  }, [token]);
+
+  useEffect(() => {
+    carregar();
+    if (token)
+      api<Entregador[]>('/restaurantes/meu/entregadores', { token })
+        .then(setEntregadores)
+        .catch(() => {});
+  }, [carregar, token]);
+  // Novos pedidos aparecem sozinhos: a tela confere a cada 10 segundos.
+  useIntervalo(carregar, 10000);
+
+  return (
+    <Tela>
+      <ThemedText type="subtitle">Pedidos em andamento</ThemedText>
+      <Erro mensagem={erro} />
+      {!lista && !erro ? <ActivityIndicator /> : null}
+      {lista?.length === 0 ? (
+        <ThemedText themeColor="textSecondary">Nenhum pedido agora. Esta tela se atualiza sozinha.</ThemedText>
+      ) : null}
+      {lista?.map((p) => (
+        <CartaoPedido key={p.id} pedido={p} entregadores={entregadores} token={token!} aoMudar={carregar} />
+      ))}
+    </Tela>
+  );
+}
+
+function CartaoPedido({
+  pedido,
+  entregadores,
+  token,
+  aoMudar,
+}: {
+  pedido: Pedido;
+  entregadores: Entregador[];
+  token: string;
+  aoMudar: () => void;
+}) {
+  const tema = useTheme();
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [entregadorId, setEntregadorId] = useState<string | null>(null);
+  const [codigo, setCodigo] = useState('');
+  const passo = proximo(pedido);
+  const podeRecusar = pedido.status === 'pago' || pedido.status === 'recebido';
+
+  async function mudar(status: StatusPedido, extras: Record<string, string> = {}) {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await api(`/restaurantes/meu/pedidos/${pedido.id}/status`, {
+        metodo: 'POST',
+        token,
+        corpo: { status, ...extras },
+      });
+      aoMudar();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Cartao>
+      <View style={estilos.topo}>
+        <ThemedText type="smallBold" style={{ flex: 1 }}>
+          #{pedido.numero} ·{' '}
+          {pedido.modo === 'mesa' ? `Mesa${pedido.nomeCliente ? ` (${pedido.nomeCliente})` : ''}` : 'Delivery'}
+        </ThemedText>
+        <ThemedText type="small" style={{ color: tema.primary }}>
+          {ROTULO_STATUS[pedido.status]}
+        </ThemedText>
+      </View>
+      <ThemedText type="small" themeColor="textSecondary">
+        {formatarData(pedido.criadoEm)} · {formatarPreco(pedido.totalCentavos)}
+      </ThemedText>
+      {pedido.itens.map((i, n) => (
+        <ThemedText key={n} type="small">
+          {i.quantidade}× {i.nome}
+          {i.adicionais ? ` (${i.adicionais})` : ''}
+        </ThemedText>
+      ))}
+      {pedido.observacao ? <ThemedText type="small">Obs.: {pedido.observacao}</ThemedText> : null}
+      {pedido.enderecoEntrega ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Entregar em: {pedido.enderecoEntrega}
+        </ThemedText>
+      ) : null}
+
+      {passo ? <Botao titulo={passo.titulo} carregando={ocupado} onPress={() => mudar(passo.status)} /> : null}
+
+      {pedido.modo === 'delivery' && pedido.status === 'pronto' ? (
+        <View style={{ gap: Spacing.two }}>
+          <ThemedText type="smallBold">Quem vai entregar?</ThemedText>
+          {entregadores.length === 0 ? (
+            <>
+              <ThemedText type="small" themeColor="textSecondary">
+                Cadastre seus entregadores para despachar pedidos.
+              </ThemedText>
+              <Botao
+                titulo="Cadastrar entregador"
+                variante="secundario"
+                onPress={() => router.push('/restaurante/entregadores')}
+              />
+            </>
+          ) : (
+            <View style={estilos.chips}>
+              {entregadores.map((e) => (
+                <Pressable
+                  key={e.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: entregadorId === e.id }}
+                  onPress={() => setEntregadorId(e.id)}
+                  style={[
+                    estilos.chip,
+                    {
+                      borderColor: entregadorId === e.id ? tema.primary : tema.border,
+                      backgroundColor: entregadorId === e.id ? tema.primary : 'transparent',
+                    },
+                  ]}>
+                  <ThemedText
+                    type="small"
+                    style={{
+                      color: entregadorId === e.id ? tema.onPrimary : tema.text,
+                    }}>
+                    {e.nome}
+                  </ThemedText>
+                </Pressable>
+              ))}
+            </View>
+          )}
+          {entregadores.length > 0 ? (
+            <Botao
+              titulo="Saiu para entrega"
+              carregando={ocupado}
+              desativado={!entregadorId}
+              onPress={() => entregadorId && mudar('em_rota', { entregadorId })}
+            />
+          ) : null}
+        </View>
+      ) : null}
+
+      {pedido.status === 'em_rota' ? (
+        <View style={{ gap: Spacing.two }}>
+          {pedido.entregador ? (
+            <ThemedText type="small">
+              Com {pedido.entregador.nome}
+              {pedido.entregador.modeloMoto
+                ? ` (${[pedido.entregador.marcaMoto, pedido.entregador.modeloMoto].filter(Boolean).join(' ')})`
+                : ''}
+            </ThemedText>
+          ) : null}
+          <Campo
+            rotulo="Código de entrega"
+            dica="O cliente vê este código no app e informa ao entregador."
+            keyboardType="number-pad"
+            maxLength={4}
+            value={codigo}
+            onChangeText={(t) => setCodigo(t.replace(/\D/g, ''))}
+          />
+          <Botao
+            titulo="Confirmar entrega"
+            carregando={ocupado}
+            desativado={codigo.length !== 4}
+            onPress={() => mudar('entregue', { codigoEntrega: codigo })}
+          />
+        </View>
+      ) : null}
+
+      {podeRecusar ? (
+        <Botao titulo="Recusar" variante="secundario" desativado={ocupado} onPress={() => mudar('recusado')} />
+      ) : null}
+      <Erro mensagem={erro} />
+    </Cartao>
+  );
+}
+
+const estilos = StyleSheet.create({
+  topo: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  chip: {
+    borderWidth: 1,
+    borderRadius: 999,
+    paddingHorizontal: Spacing.three,
+    paddingVertical: Spacing.two,
+  },
+});

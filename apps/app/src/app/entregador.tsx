@@ -1,0 +1,175 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { api, ErroApi, type Pedido } from '@/lib/api';
+import { avisar, pedirPermissao, podePedirPermissao } from '@/lib/avisar';
+import { formatarData } from '@/lib/formatar';
+import { abrirMapa } from '@/lib/mapa';
+import { useExigirLogin } from '@/lib/use-exigir-login';
+import { useIntervalo } from '@/lib/use-intervalo';
+
+type Entrega = Pedido & { restaurante: string; enderecoRestaurante: string };
+
+/** Tela do entregador: entregas que o restaurante mandou para ele. */
+export default function EntregadorTela() {
+  const { token } = useExigirLogin();
+  const tema = useTheme();
+  const [lista, setLista] = useState<Entrega[] | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [novas, setNovas] = useState<string[]>([]);
+  const [permissao, setPermissao] = useState(podePedirPermissao());
+  const conhecidas = useRef<Set<string> | null>(null);
+
+  const carregar = useCallback(async () => {
+    if (!token) return;
+    try {
+      const l = await api<Entrega[]>('/entregador/entregas', { token });
+      const emRota = l.filter((e) => e.status === 'em_rota');
+      if (conhecidas.current) {
+        const chegaram = emRota.filter((e) => !conhecidas.current!.has(e.id));
+        for (const e of chegaram) avisar(`Nova entrega #${e.numero}`, `${e.restaurante} → ${e.enderecoEntrega ?? ''}`);
+        if (chegaram.length) setNovas((n) => [...n, ...chegaram.map((e) => e.id)]);
+      }
+      conhecidas.current = new Set(emRota.map((e) => e.id));
+      setLista(l);
+      setErro(null);
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    }
+  }, [token]);
+
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+  // Até termos notificação push, a tela confere novas entregas a cada 10 segundos.
+  useIntervalo(carregar, 10000);
+
+  const emRota = lista?.filter((e) => e.status === 'em_rota') ?? [];
+  const feitas = lista?.filter((e) => e.status === 'entregue') ?? [];
+
+  return (
+    <Tela>
+      <ThemedText type="subtitle">Minhas entregas</ThemedText>
+      {permissao ? (
+        <Cartao>
+          <ThemedText type="small">Quer ser avisado quando chegar uma entrega nova?</ThemedText>
+          <Botao
+            titulo="Ativar avisos"
+            onPress={async () => {
+              await pedirPermissao();
+              setPermissao(false);
+            }}
+          />
+        </Cartao>
+      ) : null}
+      <Erro mensagem={erro} />
+      {!lista && !erro ? <ActivityIndicator /> : null}
+      {lista && emRota.length === 0 ? (
+        <ThemedText themeColor="textSecondary">
+          Nenhuma entrega agora. Quando o restaurante mandar uma, ela aparece aqui.
+        </ThemedText>
+      ) : null}
+      {emRota.map((e) => (
+        <CartaoEntrega
+          key={e.id}
+          entrega={e}
+          nova={novas.includes(e.id)}
+          token={token!}
+          aoEntregar={() => {
+            setNovas((n) => n.filter((id) => id !== e.id));
+            carregar();
+          }}
+        />
+      ))}
+      {feitas.length > 0 ? (
+        <>
+          <ThemedText type="smallBold">Entregues hoje</ThemedText>
+          {feitas.map((e) => (
+            <ThemedText key={e.id} type="small" themeColor="textSecondary">
+              #{e.numero} · {e.restaurante} · {e.enderecoEntrega}
+            </ThemedText>
+          ))}
+        </>
+      ) : null}
+      <View style={{ height: Spacing.two, backgroundColor: tema.background }} />
+    </Tela>
+  );
+}
+
+function CartaoEntrega({
+  entrega,
+  nova,
+  token,
+  aoEntregar,
+}: {
+  entrega: Entrega;
+  nova: boolean;
+  token: string;
+  aoEntregar: () => void;
+}) {
+  const tema = useTheme();
+  const [codigo, setCodigo] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  async function confirmar() {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await api(`/entregador/entregas/${entrega.id}/entregue`, {
+        metodo: 'POST',
+        token,
+        corpo: { codigoEntrega: codigo },
+      });
+      aoEntregar();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Cartao>
+      {nova ? (
+        <ThemedText type="smallBold" style={{ color: tema.primary }}>
+          Entrega nova!
+        </ThemedText>
+      ) : null}
+      <ThemedText type="smallBold">
+        Pedido #{entrega.numero} · {entrega.restaurante}
+      </ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        {formatarData(entrega.criadoEm)}
+      </ThemedText>
+      <ThemedText type="smallBold">Entregar em</ThemedText>
+      <ThemedText>{entrega.enderecoEntrega}</ThemedText>
+      <Botao titulo="Abrir no mapa" onPress={() => entrega.enderecoEntrega && abrirMapa(entrega.enderecoEntrega)} />
+      <ThemedText type="smallBold">Produtos</ThemedText>
+      {entrega.itens.map((i, n) => (
+        <ThemedText key={n} type="small">
+          {i.quantidade}× {i.nome}
+          {i.adicionais ? ` (${i.adicionais})` : ''}
+        </ThemedText>
+      ))}
+      {entrega.observacao ? <ThemedText type="small">Obs.: {entrega.observacao}</ThemedText> : null}
+      <ThemedText type="small" themeColor="textSecondary">
+        Já pago pelo app. Não cobre nada do cliente.
+      </ThemedText>
+      <Campo
+        rotulo="Código de entrega"
+        dica="Peça ao cliente o código de 4 números que aparece no app dele."
+        keyboardType="number-pad"
+        maxLength={4}
+        value={codigo}
+        onChangeText={(t) => setCodigo(t.replace(/\D/g, ''))}
+      />
+      <Erro mensagem={erro} />
+      <Botao titulo="Confirmar entrega" carregando={ocupado} desativado={codigo.length !== 4} onPress={confirmar} />
+    </Cartao>
+  );
+}

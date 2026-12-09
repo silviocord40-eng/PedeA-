@@ -5,11 +5,12 @@ import { AuthModule } from './auth/auth.module.js';
 import { CardapioModule } from './cardapio/cardapio.module.js';
 import { ConfigModule } from './config.module.js';
 import { DbModule } from './db/db.module.js';
+import { EntregadoresModule } from './entregadores/entregadores.module.js';
 import { PedidosModule } from './pedidos/pedidos.module.js';
 import { RestaurantesModule } from './restaurantes/restaurantes.module.js';
 
 @Module({
-  imports: [ConfigModule, DbModule, AuthModule, RestaurantesModule, CardapioModule, PedidosModule],
+  imports: [ConfigModule, DbModule, AuthModule, RestaurantesModule, CardapioModule, EntregadoresModule, PedidosModule],
   controllers: [AppController],
   providers: [AppService],
 })
