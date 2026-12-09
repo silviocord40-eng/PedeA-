@@ -86,7 +86,7 @@ export default function EntregadoresTela() {
         <Campo
           rotulo="Nome"
           value={form.nome}
-          onChangeText={(nome) => setForm({ ...form, nome })}
+          onChangeText={(nome) => setForm((f) => ({ ...f, nome }))}
           autoCapitalize="words"
         />
         <Campo
@@ -94,19 +94,19 @@ export default function EntregadoresTela() {
           placeholder="(27) 99999-0000"
           keyboardType="phone-pad"
           value={form.telefone}
-          onChangeText={(t) => setForm({ ...form, telefone: mascaraCelular(t) })}
+          onChangeText={(t) => setForm((f) => ({ ...f, telefone: mascaraCelular(t) }))}
         />
         <Campo
           rotulo="Marca da moto"
           placeholder="Ex.: Honda"
           value={form.marcaMoto}
-          onChangeText={(marcaMoto) => setForm({ ...form, marcaMoto })}
+          onChangeText={(marcaMoto) => setForm((f) => ({ ...f, marcaMoto }))}
         />
         <Campo
           rotulo="Modelo da moto"
           placeholder="Ex.: CG 160"
           value={form.modeloMoto}
-          onChangeText={(modeloMoto) => setForm({ ...form, modeloMoto })}
+          onChangeText={(modeloMoto) => setForm((f) => ({ ...f, modeloMoto }))}
         />
         <Erro mensagem={erro} />
         <Botao
