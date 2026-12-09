@@ -11,7 +11,8 @@ const PARA_O_CLIENTE: Partial<Record<StatusPedido, (numero: string, extra: strin
   aceito: (n) => `O restaurante aceitou o pedido #${n}.`,
   em_preparo: (n) => `O pedido #${n} está em preparo.`,
   pronto: (n) => `O pedido #${n} está pronto e logo sai para entrega.`,
-  em_rota: (n, entregador) => `O pedido #${n} saiu para entrega${entregador ? ` com ${entregador}` : ''}. Acompanhe no mapa.`,
+  em_rota: (n, entregador) =>
+    `O pedido #${n} saiu para entrega${entregador ? ` com ${entregador}` : ''}. Acompanhe no mapa.`,
   entregue: (n) => `Pedido #${n} entregue. Bom apetite!`,
   recusado: (n) => `O restaurante não pôde aceitar o pedido #${n}. O valor volta para você.`,
 };
@@ -51,8 +52,8 @@ export class NotificacoesService {
   private async avisar(pedido: Pedido, para: StatusPedido) {
     const numero = pedido.id.slice(0, 4).toUpperCase();
 
-    // Pedido novo chegou para o restaurante: delivery depois de pago, mesa assim que é feito.
-    if ((pedido.modo !== 'mesa' && para === 'pago') || (pedido.modo === 'mesa' && para === 'recebido')) {
+    // Pedido novo chegou para o restaurante: pago pelo app depois de pago; mesa e pagamento na entrega, na hora.
+    if (para === 'pago' || para === 'recebido') {
       const [loja] = await this.db
         .select({ donoId: restaurantes.donoId })
         .from(restaurantes)
@@ -63,9 +64,14 @@ export class NotificacoesService {
           corpo:
             pedido.modo === 'mesa'
               ? 'Pedido feito na mesa pelo QR Code.'
-              : pedido.modo === 'retirada'
-                ? 'O cliente vai retirar na loja.'
-                : `Delivery para ${pedido.enderecoEntrega ?? ''}`,
+              : (pedido.modo === 'retirada'
+                  ? 'O cliente vai retirar na loja.'
+                  : `Delivery para ${pedido.enderecoEntrega ?? ''}`) +
+                (pedido.formaPagamento === 'dinheiro'
+                  ? ' Pagamento em dinheiro.'
+                  : pedido.formaPagamento === 'debito'
+                    ? ' Pagamento no débito (levar maquininha).'
+                    : ''),
           dados: { tela: 'restaurante/pedidos', pedidoId: pedido.id },
         });
       return;
@@ -101,6 +107,10 @@ export class NotificacoesService {
       .select({ token: dispositivos.token })
       .from(dispositivos)
       .where(inArray(dispositivos.usuarioId, usuarioIds));
-    if (lista.length) await this.push.enviar(lista.map((d) => d.token), mensagem);
+    if (lista.length)
+      await this.push.enviar(
+        lista.map((d) => d.token),
+        mensagem,
+      );
   }
 }

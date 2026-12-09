@@ -96,6 +96,35 @@ export function resumoHorarios(horarios: Horario[]): string[] {
   return linhas;
 }
 
+export type FormaPagamento = 'pix' | 'cartao' | 'dinheiro' | 'debito';
+export const pagaNaEntrega = (f: FormaPagamento | null | undefined) => f === 'dinheiro' || f === 'debito';
+
+/** Como o restaurante e o entregador recebem o pagamento do pedido. */
+export function resumoPagamento(p: {
+  formaPagamento: FormaPagamento | null;
+  totalCentavos: number;
+  trocoParaCentavos?: number | null;
+  modo: string;
+}): string | null {
+  const onde = p.modo === 'retirada' ? 'na retirada' : 'na entrega';
+  switch (p.formaPagamento) {
+    case 'pix':
+      return 'Pago pelo app (Pix)';
+    case 'cartao':
+      return 'Pago pelo app (cartão de crédito)';
+    case 'debito':
+      return `Cobrar ${formatarPrecoSimples(p.totalCentavos)} no cartão de débito ${onde} (levar maquininha)`;
+    case 'dinheiro':
+      return p.trocoParaCentavos
+        ? `Receber ${formatarPrecoSimples(p.totalCentavos)} em dinheiro ${onde} · troco para ${formatarPrecoSimples(p.trocoParaCentavos)} (levar ${formatarPrecoSimples(p.trocoParaCentavos - p.totalCentavos)})`
+        : `Receber ${formatarPrecoSimples(p.totalCentavos)} em dinheiro ${onde} · sem troco`;
+    default:
+      return null;
+  }
+}
+
+const formatarPrecoSimples = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
 export type StatusAssinatura = 'aguardando_aprovacao' | 'teste' | 'ativa' | 'carencia' | 'bloqueada';
 
 export interface MeuRestaurante {
@@ -172,6 +201,8 @@ export interface Loja {
   id: string;
   nome: string;
   endereco: string;
+  cidade?: string;
+  uf?: string;
   logoUrl: string | null;
   fotoUrl: string | null;
   aberto: boolean;
@@ -216,7 +247,9 @@ export interface Pedido {
   modo: 'delivery' | 'retirada' | 'mesa';
   status: StatusPedido;
   enderecoEntrega: string | null;
-  formaPagamento: 'pix' | 'cartao' | null;
+  formaPagamento: FormaPagamento | null;
+  /** Dinheiro: valor da nota com que o cliente vai pagar. */
+  trocoParaCentavos?: number | null;
   nomeCliente: string | null;
   subtotalCentavos: number;
   taxaEntregaCentavos: number;
@@ -320,7 +353,9 @@ export interface Metricas {
     margemPercentual: number | null;
   }[];
   porModo: Partial<Record<'delivery' | 'retirada' | 'mesa', { pedidos: number; faturamentoCentavos: number }>>;
-  porPagamento: Partial<Record<'pix' | 'cartao' | 'no_local', { pedidos: number; faturamentoCentavos: number }>>;
+  porPagamento: Partial<
+    Record<'pix' | 'cartao' | 'dinheiro' | 'debito' | 'no_local', { pedidos: number; faturamentoCentavos: number }>
+  >;
   /** null quando o restaurante não trabalha com comissão. */
   comissoes: {
     garcons: { garcomId: string; nome: string; pedidos: number; vendasCentavos: number; comissaoCentavos: number }[];

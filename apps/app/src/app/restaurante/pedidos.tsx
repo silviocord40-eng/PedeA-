@@ -6,7 +6,18 @@ import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type Entregador, ErroApi, type Funcionario, type Pedido, ROTULO_STATUS, type StatusPedido } from '@/lib/api';
+import {
+  api,
+  type Entregador,
+  ErroApi,
+  type Funcionario,
+  type Pedido,
+  ROTULO_STATUS,
+  type StatusPedido,
+  pagaNaEntrega,
+  resumoPagamento,
+} from '@/lib/api';
+import { verNoMapa } from '@/lib/mapa';
 import { formatarData, formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
@@ -162,10 +173,18 @@ function CartaoPedido({
         </ThemedText>
       ))}
       {pedido.observacao ? <ThemedText type="small">Obs.: {pedido.observacao}</ThemedText> : null}
-      {pedido.enderecoEntrega ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Entregar em: {pedido.enderecoEntrega}
+      {resumoPagamento(pedido) ? (
+        <ThemedText type="small" style={pagaNaEntrega(pedido.formaPagamento) ? { fontWeight: 700 } : undefined}>
+          {resumoPagamento(pedido)}
         </ThemedText>
+      ) : null}
+      {pedido.enderecoEntrega ? (
+        <View style={{ gap: Spacing.one }}>
+          <ThemedText type="small" themeColor="textSecondary">
+            Entregar em: {pedido.enderecoEntrega}
+          </ThemedText>
+          <Botao titulo="Abrir no Maps" variante="secundario" onPress={() => verNoMapa(pedido.enderecoEntrega!)} />
+        </View>
       ) : null}
 
       {pedido.modo === 'mesa' && garcons.length > 0 ? (

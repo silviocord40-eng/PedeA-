@@ -1,9 +1,21 @@
-import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import type { StatusPedido } from '@pedeai/shared';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { FORMAS_PAGAMENTO, type StatusPedido } from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
-import { textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import { inteiroAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import type { FormaPagamento } from '../pagamentos/gateway.js';
 import { PedidosService } from './pedidos.service.js';
 import type { ItemSolicitado } from './precificar.js';
@@ -45,8 +57,10 @@ export class ClientePedidosController {
 
   @Post()
   criar(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
-    const forma = textoObrigatorio(corpo, 'formaPagamento', 'a forma de pagamento (pix ou cartao)');
-    if (forma !== 'pix' && forma !== 'cartao') throw new BadRequestException('Forma de pagamento deve ser pix ou cartao.');
+    const forma = textoObrigatorio(corpo, 'formaPagamento', 'a forma de pagamento');
+    if (!(FORMAS_PAGAMENTO as readonly string[]).includes(forma)) {
+      throw new BadRequestException('Forma de pagamento deve ser pix, cartao, dinheiro ou debito.');
+    }
     return this.pedidos.criarDelivery(u, {
       restauranteId: textoObrigatorio(corpo, 'restauranteId', 'o restaurante'),
       itens: lerItens(corpo),
@@ -54,6 +68,7 @@ export class ClientePedidosController {
       retirada: lerTipo(corpo) === 'retirada',
       endereco: textoOpcional(corpo, 'endereco') ?? null,
       formaPagamento: forma as FormaPagamento,
+      trocoParaCentavos: inteiroAnulavel(corpo, 'trocoParaCentavos', 'O troco', 1),
       observacao: textoOpcional(corpo, 'observacao'),
     });
   }

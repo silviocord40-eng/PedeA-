@@ -32,7 +32,13 @@ const RANKINGS: { valor: Ranking; rotulo: string }[] = [
   { valor: 'quantidade', rotulo: 'Mais pedidos' },
   { valor: 'lucro', rotulo: 'Lucro' },
 ];
-const NOME_PAGAMENTO = { pix: 'Pix', cartao: 'Cartão', no_local: 'No local (mesa)' } as const;
+const NOME_PAGAMENTO = {
+  pix: 'Pix',
+  cartao: 'Crédito',
+  debito: 'Débito',
+  dinheiro: 'Dinheiro',
+  no_local: 'No local (mesa)',
+} as const;
 
 function iso(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -243,7 +249,7 @@ export default function MetricasTela() {
             <ThemedText type="smallBold">Por forma de pagamento</ThemedText>
             <BarrasHorizontais
               titulo="Faturamento por forma de pagamento"
-              barras={(['pix', 'cartao', 'no_local'] as const).map((f) => ({
+              barras={(['pix', 'cartao', 'debito', 'dinheiro', 'no_local'] as const).map((f) => ({
                 chave: f,
                 rotulo: NOME_PAGAMENTO[f],
                 valor: dados.porPagamento[f]?.faturamentoCentavos ?? 0,

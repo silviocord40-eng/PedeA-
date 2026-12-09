@@ -10,6 +10,8 @@ import {
 import {
   type Ator,
   exigeEstorno,
+  formatarPreco,
+  pagaNaEntrega,
   gerarCodigoEntrega,
   podeTransicionar,
   type StatusPedido,
@@ -58,7 +60,10 @@ export class PedidosService {
 
   // ---------- Criação ----------
 
-  /** Pedido de delivery: calcula o preço, cria a cobrança e espera o pagamento. */
+  /**
+   * Pedido de delivery ou retirada: calcula o preço e, se for pago pelo app, cria a cobrança e espera o
+   * pagamento. Dinheiro e débito são pagos na entrega: o pedido chega ao restaurante na hora.
+   */
   async criarDelivery(
     cliente: Usuario,
     dados: {
@@ -68,13 +73,16 @@ export class PedidosService {
       retirada?: boolean;
       endereco: string | null;
       formaPagamento: FormaPagamento;
+      /** Só para dinheiro: o valor da nota com que o cliente vai pagar. */
+      trocoParaCentavos?: number | null;
       observacao?: string;
     },
   ) {
     const loja = await this.cardapio.lojaVisivel(dados.restauranteId);
     if (!loja.aberto) throw new ConflictException('O restaurante está fechado agora.');
     const retirada = !!dados.retirada;
-    if (retirada && !loja.aceitaRetirada) throw new ConflictException('Este restaurante não está aceitando retirada na loja.');
+    if (retirada && !loja.aceitaRetirada)
+      throw new ConflictException('Este restaurante não está aceitando retirada na loja.');
     if (!retirada && !loja.aceitaDelivery) throw new ConflictException('Este restaurante não está fazendo entregas.');
     if (!retirada && !dados.endereco) throw new BadRequestException('Informe o endereço de entrega.');
     const modo = retirada ? 'retirada' : 'delivery';
@@ -82,6 +90,20 @@ export class PedidosService {
 
     const { linhas, subtotalCentavos } = precificar(dados.itens, await this.itensDoCardapio(loja.id));
     const totalCentavos = subtotalCentavos + taxaEntregaCentavos;
+    const naEntrega = pagaNaEntrega(dados.formaPagamento);
+    const troco = dados.formaPagamento === 'dinheiro' ? (dados.trocoParaCentavos ?? null) : null;
+    if (troco !== null && troco < totalCentavos) {
+      throw new BadRequestException(
+        `O troco deve ser para um valor maior que o total (${formatarPreco(totalCentavos)}).`,
+      );
+    }
+    // O endereço leva a cidade da loja, para o mapa do entregador achar o lugar certo.
+    const endereco =
+      retirada || !dados.endereco
+        ? null
+        : dados.endereco.toLowerCase().includes(loja.cidade.toLowerCase())
+          ? dados.endereco
+          : `${dados.endereco}, ${loja.cidade} - ${loja.uf}`;
 
     const pedido = await this.db.transaction(async (tx) => {
       const [p] = await tx
@@ -90,9 +112,10 @@ export class PedidosService {
           restauranteId: loja.id,
           clienteId: cliente.id,
           modo,
-          status: statusInicial(modo),
-          enderecoEntrega: retirada ? null : dados.endereco,
+          status: statusInicial(modo, dados.formaPagamento),
+          enderecoEntrega: endereco,
           formaPagamento: dados.formaPagamento,
+          trocoParaCentavos: troco,
           codigoEntrega: retirada ? null : gerarCodigoEntrega(),
           taxaEntregaCentavos,
           subtotalCentavos,
@@ -101,21 +124,29 @@ export class PedidosService {
         })
         .returning();
       await tx.insert(itensPedido).values(linhas.map((l) => ({ ...l, pedidoId: p.id })));
-      await tx.insert(historicoStatusPedido).values({ pedidoId: p.id, para: p.status, ator: 'cliente', usuarioId: cliente.id });
+      await tx
+        .insert(historicoStatusPedido)
+        .values({ pedidoId: p.id, para: p.status, ator: 'cliente', usuarioId: cliente.id });
       return p;
     });
 
+    if (naEntrega) {
+      this.notificacoes.aoMudarStatus(pedido, 'recebido');
+      return { ...(await this.detalhe(pedido.id)), pagamento: null };
+    }
+
+    const forma = dados.formaPagamento as 'pix' | 'cartao';
     const cobranca = await this.gateway.criarCobranca({
       pedidoId: pedido.id,
       valorCentavos: totalCentavos,
-      forma: dados.formaPagamento,
+      forma,
       descricao: `Pedido PedeAí em ${loja.nome}`,
     });
     const [pagamento] = await this.db
       .insert(pagamentos)
       .values({
         pedidoId: pedido.id,
-        forma: dados.formaPagamento,
+        forma,
         valorCentavos: totalCentavos,
         gateway: this.gateway.nome,
         gatewayId: cobranca.gatewayId,
@@ -181,10 +212,7 @@ export class PedidosService {
     if (pagamento.status === 'paga') return this.detalhe(pagamento.pedidoId); // webhook repetido
 
     const [pedido] = await this.db.select().from(pedidos).where(eq(pedidos.id, pagamento.pedidoId)).limit(1);
-    await this.db
-      .update(pagamentos)
-      .set({ status: 'paga', pagoEm: new Date() })
-      .where(eq(pagamentos.id, pagamento.id));
+    await this.db.update(pagamentos).set({ status: 'paga', pagoEm: new Date() }).where(eq(pagamentos.id, pagamento.id));
 
     if (pedido.status === 'aguardando_pagamento') {
       await this.mudarStatus(pedido, 'pago', 'sistema');
@@ -288,7 +316,8 @@ export class PedidosService {
   /** Entregas em rota com este entregador, e as entregues nas últimas 12 horas. */
   async entregasDoEntregador(usuario: Usuario) {
     const ids = await this.cadastrosDoEntregador(usuario);
-    if (ids.length === 0) throw new ForbiddenException('Seu celular não está cadastrado como entregador de nenhum restaurante.');
+    if (ids.length === 0)
+      throw new ForbiddenException('Seu celular não está cadastrado como entregador de nenhum restaurante.');
     const desde = new Date(Date.now() - 12 * 60 * 60 * 1000);
     const lista = await this.db
       .select({ pedido: pedidos, restaurante: restaurantes.nome, enderecoRestaurante: restaurantes.enderecoTexto })
@@ -314,7 +343,8 @@ export class PedidosService {
   /** O celular do entregador manda a posição enquanto tem entrega; o cliente vê no mapa. */
   async atualizarLocalizacao(usuario: Usuario, latitude: number, longitude: number) {
     const ids = await this.cadastrosDoEntregador(usuario);
-    if (ids.length === 0) throw new ForbiddenException('Seu celular não está cadastrado como entregador de nenhum restaurante.');
+    if (ids.length === 0)
+      throw new ForbiddenException('Seu celular não está cadastrado como entregador de nenhum restaurante.');
     await this.db
       .update(entregadores)
       .set({ latitude, longitude, localizacaoEm: new Date() })
@@ -325,7 +355,8 @@ export class PedidosService {
   async entregarComoEntregador(usuario: Usuario, pedidoId: string, codigo: string | undefined) {
     const ids = await this.cadastrosDoEntregador(usuario);
     const pedido = await this.buscar(pedidoId);
-    if (!pedido.entregadorId || !ids.includes(pedido.entregadorId)) throw new NotFoundException('Pedido não encontrado.');
+    if (!pedido.entregadorId || !ids.includes(pedido.entregadorId))
+      throw new NotFoundException('Pedido não encontrado.');
     if (pedido.status === 'em_rota') conferirCodigo(pedido, codigo);
     await this.mudarStatus(pedido, 'entregue', 'entregador', usuario.id);
     return this.detalhe(pedido.id);
@@ -417,7 +448,10 @@ export class PedidosService {
     return lista.map((p) => ({
       ...this.publicar(p, opcoes),
       garcom: garcons.find((g) => g.id === p.garcomId) ?? null,
-      entregador: publicarEntregador(doPedido.find((e) => e.id === p.entregadorId), p.status),
+      entregador: publicarEntregador(
+        doPedido.find((e) => e.id === p.entregadorId),
+        p.status,
+      ),
       itens: itens
         .filter((i) => i.pedidoId === p.id)
         .map((i) => ({
@@ -630,7 +664,10 @@ export class PedidosService {
 }
 
 function rotulo(status: StatusPedido): string {
-  return { recusado: 'recusado', entregue: 'entregue', servido: 'servido', cancelado: 'cancelado' }[status as string] ?? status;
+  return (
+    { recusado: 'recusado', entregue: 'entregue', servido: 'servido', cancelado: 'cancelado' }[status as string] ??
+    status
+  );
 }
 
 function conferirCodigo(pedido: Pedido, codigo: string | undefined) {

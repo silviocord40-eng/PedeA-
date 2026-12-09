@@ -149,7 +149,7 @@ describe('entrega ao vivo e notificações', () => {
     await esperar();
     expect(push.para(tokens.joao).at(-1)).toMatchObject({
       titulo: expect.stringContaining('Nova entrega'),
-      corpo: 'Rua Sete, 10',
+      corpo: 'Rua Sete, 10, Vila Velha - ES',
       dados: { tela: 'entregador', pedidoId },
     });
     expect(push.para(tokens.cliente).map((m) => m.corpo)).toEqual([

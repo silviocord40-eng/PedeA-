@@ -6,9 +6,19 @@ import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type CardapioPublico, ErroApi, faixaDeTempo, type Loja, type Pedido } from '@/lib/api';
+import { MapaEndereco } from '@/components/mapa-endereco';
+import {
+  api,
+  type CardapioPublico,
+  ErroApi,
+  faixaDeTempo,
+  type FormaPagamento,
+  type Loja,
+  type Pedido,
+} from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
-import { formatarPreco } from '@/lib/formatar';
+import { formatarPreco, lerPreco } from '@/lib/formatar';
+import { verNoMapa } from '@/lib/mapa';
 import { useSessao } from '@/lib/sessao';
 
 export default function CarrinhoTela() {
@@ -18,7 +28,8 @@ export default function CarrinhoTela() {
   const [loja, setLoja] = useState<Loja | null>(null);
   const [tipo, setTipo] = useState<'entrega' | 'retirada'>('entrega');
   const [endereco, setEndereco] = useState('');
-  const [forma, setForma] = useState<'pix' | 'cartao'>('pix');
+  const [forma, setForma] = useState<FormaPagamento>('pix');
+  const [troco, setTroco] = useState('');
   const [observacao, setObservacao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -45,6 +56,12 @@ export default function CarrinhoTela() {
 
   const retirada = tipo === 'retirada';
   const taxa = retirada ? 0 : (loja?.taxaEntregaCentavos ?? 0);
+  const total = carrinho.subtotalCentavos + taxa;
+  const trocoCentavos = troco.trim() ? lerPreco(troco) : null;
+  const trocoInvalido = forma === 'dinheiro' && !!troco.trim() && (trocoCentavos === null || trocoCentavos < total);
+  // O endereço com a cidade da loja, para o mapa achar o lugar certo.
+  const enderecoNoMapa =
+    endereco.trim().length >= 8 && loja?.cidade ? `${endereco.trim()}, ${loja.cidade} - ${loja.uf ?? ''}` : null;
 
   /** Volta ao cardápio do restaurante, sem perder o que já está no carrinho. */
   function continuar() {
@@ -69,6 +86,7 @@ export default function CarrinhoTela() {
           tipo,
           endereco: retirada ? undefined : endereco,
           formaPagamento: forma,
+          trocoParaCentavos: forma === 'dinheiro' ? trocoCentavos : undefined,
           observacao: observacao || undefined,
           itens: carrinho.linhas.map((l) => ({ itemId: l.itemId, quantidade: l.quantidade, adicionais: l.adicionais })),
         },
@@ -98,20 +116,14 @@ export default function CarrinhoTela() {
                   {l.adicionaisTexto}
                 </ThemedText>
               ) : null}
-              <View style={estilos.botoes}>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Menos ${l.nome}`}
-                  onPress={() => carrinho.mudarQuantidade(l.chave, l.quantidade - 1)}>
-                  <ThemedText style={{ color: tema.primary }}>{l.quantidade === 1 ? 'Remover' : '− 1'}</ThemedText>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={`Mais ${l.nome}`}
-                  onPress={() => carrinho.mudarQuantidade(l.chave, l.quantidade + 1)}>
-                  <ThemedText style={{ color: tema.primary }}>+ 1</ThemedText>
-                </Pressable>
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Remover ${l.nome}`}
+                onPress={() => carrinho.mudarQuantidade(l.chave, 0)}>
+                <ThemedText type="small" style={{ color: tema.primary }}>
+                  Remover
+                </ThemedText>
+              </Pressable>
             </View>
             <ThemedText>{formatarPreco(l.precoUnitarioCentavos * l.quantidade)}</ThemedText>
           </View>
@@ -126,7 +138,7 @@ export default function CarrinhoTela() {
           <ThemedText type="smallBold" style={{ flex: 1 }}>
             Total
           </ThemedText>
-          <ThemedText type="smallBold">{formatarPreco(carrinho.subtotalCentavos + taxa)}</ThemedText>
+          <ThemedText type="smallBold">{formatarPreco(total)}</ThemedText>
         </View>
       </Cartao>
 
@@ -158,6 +170,16 @@ export default function CarrinhoTela() {
           onChangeText={setEndereco}
         />
       )}
+      {!retirada && enderecoNoMapa ? (
+        <View style={{ gap: Spacing.one }}>
+          <MapaEndereco endereco={enderecoNoMapa} />
+          <Pressable accessibilityRole="button" onPress={() => verNoMapa(enderecoNoMapa)}>
+            <ThemedText type="small" style={{ color: tema.primary }}>
+              Conferir o endereço no Google Maps
+            </ThemedText>
+          </Pressable>
+        </View>
+      ) : null}
       <Campo
         rotulo="Observação (opcional)"
         placeholder="Ex.: sem cebola, troco, ponto de referência"
@@ -167,34 +189,50 @@ export default function CarrinhoTela() {
 
       <View style={{ gap: Spacing.one }}>
         <ThemedText type="smallBold">Pagamento</ThemedText>
-        <View style={estilos.botoes}>
-          {(['pix', 'cartao'] as const).map((f) => (
-            <Pressable
-              key={f}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: forma === f }}
-              onPress={() => setForma(f)}
-              style={[
-                estilos.chip,
-                {
-                  borderColor: forma === f ? tema.primary : tema.border,
-                  backgroundColor: forma === f ? tema.primary : 'transparent',
-                },
-              ]}>
-              <ThemedText style={{ color: forma === f ? tema.onPrimary : tema.text }}>
-                {f === 'pix' ? 'Pix' : 'Cartão'}
-              </ThemedText>
-            </Pressable>
-          ))}
-        </View>
+        <ThemedText type="small" themeColor="textSecondary">
+          Pagar agora pelo app
+        </ThemedText>
+        <Pilulas
+          opcoes={[
+            { valor: 'pix', rotulo: 'Pix' },
+            { valor: 'cartao', rotulo: 'Cartão de crédito' },
+          ]}
+          valor={forma === 'pix' || forma === 'cartao' ? forma : null}
+          aoEscolher={setForma}
+        />
+        <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: Spacing.one }}>
+          {retirada ? 'Pagar na retirada' : 'Pagar na entrega'}
+        </ThemedText>
+        <Pilulas
+          opcoes={[
+            { valor: 'dinheiro', rotulo: 'Dinheiro' },
+            { valor: 'debito', rotulo: 'Cartão de débito' },
+          ]}
+          valor={forma === 'dinheiro' || forma === 'debito' ? forma : null}
+          aoEscolher={setForma}
+        />
       </View>
+      {forma === 'dinheiro' ? (
+        <Campo
+          rotulo="Troco para quanto? (opcional)"
+          placeholder="Ex.: 100,00"
+          keyboardType="decimal-pad"
+          value={troco}
+          onChangeText={setTroco}
+          dica={
+            trocoInvalido
+              ? `O troco precisa ser para um valor maior que ${formatarPreco(total)}.`
+              : 'Deixe vazio se vai pagar o valor certo.'
+          }
+        />
+      ) : null}
 
       <Erro mensagem={erro} />
       <Botao
-        titulo={token ? `Fechar pedido · ${formatarPreco(carrinho.subtotalCentavos + taxa)}` : 'Entrar e fechar pedido'}
+        titulo={token ? `Fechar pedido · ${formatarPreco(total)}` : 'Entrar e fechar pedido'}
         onPress={finalizar}
         carregando={enviando}
-        desativado={!!token && !retirada && !endereco.trim()}
+        desativado={!!token && ((!retirada && !endereco.trim()) || trocoInvalido)}
       />
       <Botao titulo="Continuar escolhendo" variante="secundario" onPress={continuar} />
     </Tela>
@@ -203,6 +241,4 @@ export default function CarrinhoTela() {
 
 const estilos = StyleSheet.create({
   linha: { flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' },
-  botoes: { flexDirection: 'row', gap: Spacing.three, marginTop: Spacing.one },
-  chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.four, paddingVertical: Spacing.two },
 });

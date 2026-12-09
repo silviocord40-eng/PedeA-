@@ -31,9 +31,21 @@ const ETAPAS_MESA: { status: StatusPedido; rotulo: string }[] = [
 ];
 
 /** Linha do tempo do pedido: o que já aconteceu fica marcado, a etapa atual fica em destaque. */
-export function AcompanharPedido({ modo, status }: { modo: 'delivery' | 'retirada' | 'mesa'; status: StatusPedido }) {
+export function AcompanharPedido({
+  modo,
+  status,
+  pagaNaEntrega = false,
+}: {
+  modo: 'delivery' | 'retirada' | 'mesa';
+  status: StatusPedido;
+  /** Dinheiro ou débito: o pedido começa como recebido, sem a etapa do pagamento. */
+  pagaNaEntrega?: boolean;
+}) {
   const tema = useTheme();
-  const etapas = modo === 'delivery' ? ETAPAS_DELIVERY : modo === 'retirada' ? ETAPAS_RETIRADA : ETAPAS_MESA;
+  let etapas = modo === 'delivery' ? ETAPAS_DELIVERY : modo === 'retirada' ? ETAPAS_RETIRADA : ETAPAS_MESA;
+  if (pagaNaEntrega && modo !== 'mesa') {
+    etapas = [{ status: 'recebido', rotulo: 'Pedido enviado ao restaurante' }, ...etapas.slice(1)];
+  }
   const atual = etapas.findIndex((e) => e.status === status);
 
   return (

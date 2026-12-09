@@ -2,7 +2,8 @@
  * Ciclo de vida de um pedido no PedeAí.
  *
  * Três modos:
- * - delivery: o cliente paga pelo app antes de o restaurante ver o pedido;
+ * - delivery: o cliente paga pelo app (Pix ou crédito) antes de o restaurante ver o pedido,
+ *   ou paga na entrega (dinheiro ou débito na maquininha) e o pedido chega na hora;
  *   o entregador é da equipe do próprio restaurante.
  * - retirada: igual ao delivery, mas o cliente busca o pedido na loja.
  * - mesa: o cliente pede pelo QR Code da mesa e paga fora do app
@@ -32,6 +33,17 @@ interface Transicao {
   atores: readonly Ator[];
 }
 
+const RECEBIDO_PAGA_NA_ENTREGA: readonly Transicao[] = [
+  { de: 'recebido', para: 'aceito', atores: ['restaurante'] },
+  { de: 'recebido', para: 'recusado', atores: ['restaurante'] },
+  { de: 'recebido', para: 'cancelado', atores: ['cliente', 'restaurante', 'admin'] },
+];
+
+/** Formas de pagamento: Pix e crédito são pagos pelo app; dinheiro e débito, na entrega ou na retirada. */
+export type FormaPagamento = 'pix' | 'cartao' | 'dinheiro' | 'debito';
+export const FORMAS_PAGAMENTO: readonly FormaPagamento[] = ['pix', 'cartao', 'dinheiro', 'debito'];
+export const pagaNaEntrega = (forma: FormaPagamento | null | undefined) => forma === 'dinheiro' || forma === 'debito';
+
 const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
   delivery: [
     { de: 'aguardando_pagamento', para: 'pago', atores: ['sistema'] },
@@ -39,6 +51,8 @@ const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
     { de: 'pago', para: 'aceito', atores: ['restaurante'] },
     { de: 'pago', para: 'recusado', atores: ['restaurante'] },
     { de: 'pago', para: 'cancelado', atores: ['restaurante', 'admin'] },
+    // Pagamento na entrega (dinheiro ou débito): o pedido chega ao restaurante já como recebido.
+    ...RECEBIDO_PAGA_NA_ENTREGA,
     { de: 'aceito', para: 'em_preparo', atores: ['restaurante'] },
     { de: 'aceito', para: 'cancelado', atores: ['restaurante', 'admin'] },
     { de: 'em_preparo', para: 'pronto', atores: ['restaurante'] },
@@ -53,6 +67,8 @@ const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
     { de: 'pago', para: 'aceito', atores: ['restaurante'] },
     { de: 'pago', para: 'recusado', atores: ['restaurante'] },
     { de: 'pago', para: 'cancelado', atores: ['restaurante', 'admin'] },
+    // Pagamento na retirada (dinheiro ou débito).
+    ...RECEBIDO_PAGA_NA_ENTREGA,
     { de: 'aceito', para: 'em_preparo', atores: ['restaurante'] },
     { de: 'aceito', para: 'cancelado', atores: ['restaurante', 'admin'] },
     { de: 'em_preparo', para: 'pronto', atores: ['restaurante'] },
@@ -73,8 +89,8 @@ const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
 };
 
 /** Status em que um pedido nasce, conforme o modo. */
-export function statusInicial(modo: ModoPedido): StatusPedido {
-  return modo === 'mesa' ? 'recebido' : 'aguardando_pagamento';
+export function statusInicial(modo: ModoPedido, forma?: FormaPagamento | null): StatusPedido {
+  return modo === 'mesa' || pagaNaEntrega(forma) ? 'recebido' : 'aguardando_pagamento';
 }
 
 /** Status a partir dos quais o pedido não muda mais. */
