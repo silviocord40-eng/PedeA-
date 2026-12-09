@@ -21,7 +21,11 @@ export interface DadosCadastro {
   cnpj: string;
   telefone: string;
   endereco: string;
+  cidade?: string;
+  uf?: string;
 }
+
+const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 
 @Injectable()
 export class RestaurantesService {
@@ -34,6 +38,9 @@ export class RestaurantesService {
     const telefone = normalizarTelefone(dados.telefone);
     if (!telefone) throw new BadRequestException('Informe um celular válido com DDD para o restaurante.');
 
+    const uf = dados.uf?.toUpperCase();
+    if (uf && !UFS.includes(uf)) throw new BadRequestException('Estado (UF) inválido.');
+
     const [existente] = await this.db.select().from(restaurantes).where(eq(restaurantes.donoId, dono.id)).limit(1);
     if (existente) throw new ConflictException('Você já cadastrou um restaurante.');
     const [mesmoCnpj] = await this.db.select().from(restaurantes).where(eq(restaurantes.cnpj, cnpj)).limit(1);
@@ -41,7 +48,15 @@ export class RestaurantesService {
 
     const [restaurante] = await this.db
       .insert(restaurantes)
-      .values({ donoId: dono.id, nome: dados.nome, cnpj, telefone, enderecoTexto: dados.endereco })
+      .values({
+        donoId: dono.id,
+        nome: dados.nome,
+        cnpj,
+        telefone,
+        enderecoTexto: dados.endereco,
+        ...(dados.cidade ? { cidade: dados.cidade } : {}),
+        ...(uf ? { uf } : {}),
+      })
       .returning();
     if (dono.papel === 'cliente') {
       await this.db.update(usuarios).set({ papel: 'restaurante' }).where(eq(usuarios.id, dono.id));

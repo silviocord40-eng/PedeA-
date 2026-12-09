@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { AutenticadoGuard, Papeis, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
-import { booleanoOpcional, inteiroOpcional, textoObrigatorio } from '../comum/validar.js';
+import { booleanoOpcional, inteiroOpcional, textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import { RestaurantesService } from './restaurantes.service.js';
 
 @Controller('restaurantes')
@@ -16,6 +16,8 @@ export class RestaurantesController {
       cnpj: textoObrigatorio(corpo, 'cnpj', 'o CNPJ'),
       telefone: textoObrigatorio(corpo, 'telefone', 'o celular do restaurante'),
       endereco: textoObrigatorio(corpo, 'endereco', 'o endereço do restaurante'),
+      cidade: textoOpcional(corpo, 'cidade'),
+      uf: textoOpcional(corpo, 'uf'),
     });
   }
 
@@ -39,21 +41,12 @@ export class RestaurantesController {
   }
 }
 
-const SITUACOES = ['pendente', 'aprovado', 'recusado'] as const;
 
 @Controller('admin/restaurantes')
 @UseGuards(AutenticadoGuard)
 @Papeis('admin')
 export class AdminRestaurantesController {
   constructor(private readonly restaurantes: RestaurantesService) {}
-
-  @Get()
-  listar(@Query('situacao') situacao?: string) {
-    if (situacao && !SITUACOES.includes(situacao as (typeof SITUACOES)[number])) {
-      throw new BadRequestException('Situação deve ser pendente, aprovado ou recusado.');
-    }
-    return this.restaurantes.listar(situacao as (typeof SITUACOES)[number] | undefined);
-  }
 
   @Post(':id/aprovar')
   @HttpCode(200)
