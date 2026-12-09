@@ -84,3 +84,17 @@ describe('código de entrega', () => {
     expect(codigoEntregaConfere('0421', '0422')).toBe(false);
   });
 });
+
+describe('retirada na loja', () => {
+  it('segue como o delivery até pronto e o restaurante marca como entregue (retirado)', () => {
+    let s = statusInicial('retirada');
+    expect(s).toBe('aguardando_pagamento');
+    s = transicionar('retirada', s, 'pago', 'sistema');
+    s = transicionar('retirada', s, 'aceito', 'restaurante');
+    s = transicionar('retirada', s, 'em_preparo', 'restaurante');
+    s = transicionar('retirada', s, 'pronto', 'restaurante');
+    expect(podeTransicionar('retirada', s, 'em_rota', 'restaurante')).toBe(false);
+    expect(transicionar('retirada', s, 'entregue', 'restaurante')).toBe('entregue');
+    expect(exigeEstorno('retirada', 'pago', 'recusado')).toBe(true);
+  });
+});

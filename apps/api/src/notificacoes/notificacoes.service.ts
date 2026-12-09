@@ -16,6 +16,12 @@ const PARA_O_CLIENTE: Partial<Record<StatusPedido, (numero: string, extra: strin
   recusado: (n) => `O restaurante não pôde aceitar o pedido #${n}. O valor volta para você.`,
 };
 
+/** Textos que mudam quando o cliente vai buscar na loja. */
+const NA_RETIRADA: Partial<Record<StatusPedido, (numero: string) => string>> = {
+  pronto: (n) => `O pedido #${n} está pronto. Pode vir retirar na loja!`,
+  entregue: (n) => `Pedido #${n} retirado. Bom apetite!`,
+};
+
 /** Quem recebe cada aviso. Uma falha aqui nunca derruba o pedido. */
 @Injectable()
 export class NotificacoesService {
@@ -46,7 +52,7 @@ export class NotificacoesService {
     const numero = pedido.id.slice(0, 4).toUpperCase();
 
     // Pedido novo chegou para o restaurante: delivery depois de pago, mesa assim que é feito.
-    if ((pedido.modo === 'delivery' && para === 'pago') || (pedido.modo === 'mesa' && para === 'recebido')) {
+    if ((pedido.modo !== 'mesa' && para === 'pago') || (pedido.modo === 'mesa' && para === 'recebido')) {
       const [loja] = await this.db
         .select({ donoId: restaurantes.donoId })
         .from(restaurantes)
@@ -54,7 +60,12 @@ export class NotificacoesService {
       if (loja)
         await this.enviarPara([loja.donoId], {
           titulo: `Pedido novo #${numero}`,
-          corpo: pedido.modo === 'mesa' ? 'Pedido feito na mesa pelo QR Code.' : `Delivery para ${pedido.enderecoEntrega ?? ''}`,
+          corpo:
+            pedido.modo === 'mesa'
+              ? 'Pedido feito na mesa pelo QR Code.'
+              : pedido.modo === 'retirada'
+                ? 'O cliente vai retirar na loja.'
+                : `Delivery para ${pedido.enderecoEntrega ?? ''}`,
           dados: { tela: 'restaurante/pedidos', pedidoId: pedido.id },
         });
       return;
@@ -75,8 +86,8 @@ export class NotificacoesService {
       }
     }
 
-    const texto = PARA_O_CLIENTE[para];
-    if (pedido.modo === 'delivery' && pedido.clienteId && texto) {
+    const texto = (pedido.modo === 'retirada' ? NA_RETIRADA[para] : undefined) ?? PARA_O_CLIENTE[para];
+    if (pedido.modo !== 'mesa' && pedido.clienteId && texto) {
       await this.enviarPara([pedido.clienteId], {
         titulo: 'PedeAí',
         corpo: texto(numero, nomeEntregador),

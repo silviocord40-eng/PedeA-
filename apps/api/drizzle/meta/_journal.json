@@ -64,6 +64,13 @@
       "when": 1796828495655,
       "tag": "0008_senha",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796830625893,
+      "tag": "0009_link_retirada",
+      "breakpoints": true
     }
   ]
 }

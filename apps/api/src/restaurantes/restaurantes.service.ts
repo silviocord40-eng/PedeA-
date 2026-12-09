@@ -8,8 +8,11 @@ import {
   PRECO_PLANO_CENTAVOS,
   statusAssinatura,
 } from '@pedeai/shared';
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, like, or } from 'drizzle-orm';
+import QRCode from 'qrcode';
 import type { Usuario } from '../auth/auth.service.js';
+import { gerarSlug, slugValido } from '../comum/slug.js';
+import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
 import { assinaturas, restaurantes, usuarios } from '../db/schema.js';
 
@@ -25,13 +28,62 @@ export interface DadosCadastro {
   uf?: string;
   logoUrl?: string | null;
   fotoUrl?: string | null;
+  /** Link escolhido pelo dono (/r/<slug>). Se não vier, é gerado pelo nome. */
+  slug?: string;
 }
 
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
 
 @Injectable()
 export class RestaurantesService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(CONFIG) private readonly config: Config,
+  ) {}
+
+  /** Link curto e único a partir do nome: moqueca-da-praia, moqueca-da-praia-2... */
+  private async slugLivre(nome: string): Promise<string> {
+    const base = gerarSlug(nome);
+    const usados = new Set(
+      (
+        await this.db
+          .select({ slug: restaurantes.slug })
+          .from(restaurantes)
+          .where(or(eq(restaurantes.slug, base), like(restaurantes.slug, `${base}-%`)))
+      ).map((r) => r.slug),
+    );
+    if (!usados.has(base)) return base;
+    for (let i = 2; ; i++) if (!usados.has(`${base}-${i}`)) return `${base}-${i}`;
+  }
+
+  /** Confere se um link pode ser usado. Devolve uma sugestão quando já está em uso. */
+  async linkDisponivel(entrada: string, restauranteId?: string) {
+    const slug = gerarSlug(entrada);
+    if (!slugValido(slug)) return { slug, disponivel: false, motivo: 'Use de 3 a 40 letras ou números.' };
+    const [dono] = await this.db
+      .select({ id: restaurantes.id })
+      .from(restaurantes)
+      .where(eq(restaurantes.slug, slug))
+      .limit(1);
+    if (!dono || dono.id === restauranteId) return { slug, disponivel: true };
+    return { slug, disponivel: false, motivo: 'Este link já está em uso.', sugestao: await this.slugLivre(slug) };
+  }
+
+  private async slugEscolhido(entrada: string, restauranteId?: string) {
+    const r = await this.linkDisponivel(entrada, restauranteId);
+    if (!r.disponivel) {
+      if (r.sugestao) throw new ConflictException(`O link ${r.slug} já está em uso. Que tal ${r.sugestao}?`);
+      throw new BadRequestException(`Link inválido: ${r.motivo}`);
+    }
+    return r.slug;
+  }
+
+  /** Link de pedidos do restaurante (para WhatsApp e Instagram) e o QR Code dele. */
+  async linkDePedidos(donoId: string) {
+    const r = await this.doDono(donoId);
+    const link = `${this.config.appUrl}/r/${r.slug}`;
+    return { link, qrCodePng: await QRCode.toDataURL(link, { width: 512, margin: 2 }) };
+  }
 
   /** O dono cadastra a loja; ela fica pendente até o admin aprovar. */
   async cadastrar(dono: Usuario, dados: DadosCadastro): Promise<Restaurante> {
@@ -53,6 +105,7 @@ export class RestaurantesService {
       .values({
         donoId: dono.id,
         nome: dados.nome,
+        slug: dados.slug ? await this.slugEscolhido(dados.slug) : await this.slugLivre(dados.nome),
         cnpj,
         telefone,
         enderecoTexto: dados.endereco,
@@ -104,10 +157,25 @@ export class RestaurantesService {
       logoUrl?: string | null;
       fotoUrl?: string | null;
       comissaoGarcons?: boolean;
+      aceitaRetirada?: boolean;
+      tempoEntregaMin?: number;
+      tempoEntregaMax?: number;
+      tempoRetiradaMin?: number;
+      tempoRetiradaMax?: number;
+      slug?: string;
     },
   ) {
     const atual = await this.doDono(donoId);
+    if (dados.slug !== undefined) dados.slug = await this.slugEscolhido(dados.slug, atual.id);
     if (Object.keys(dados).length === 0) throw new BadRequestException('Nada para alterar.');
+    const tempos = {
+      entrega: [dados.tempoEntregaMin ?? atual.tempoEntregaMin, dados.tempoEntregaMax ?? atual.tempoEntregaMax],
+      retirada: [dados.tempoRetiradaMin ?? atual.tempoRetiradaMin, dados.tempoRetiradaMax ?? atual.tempoRetiradaMax],
+    };
+    for (const [qual, [min, max]] of Object.entries(tempos)) {
+      if (min! > max!) throw new BadRequestException(`O tempo mínimo de ${qual} deve ser menor que o máximo.`);
+      if (max! > 240) throw new BadRequestException(`O tempo de ${qual} deve ser de até 240 minutos.`);
+    }
     if (dados.aberto && atual.situacao !== 'aprovado') {
       throw new BadRequestException('A loja só pode abrir depois que o cadastro for aprovado.');
     }

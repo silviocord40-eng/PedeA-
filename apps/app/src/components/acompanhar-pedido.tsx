@@ -14,6 +14,14 @@ const ETAPAS_DELIVERY: { status: StatusPedido; rotulo: string }[] = [
   { status: 'entregue', rotulo: 'Entregue' },
 ];
 
+const ETAPAS_RETIRADA: { status: StatusPedido; rotulo: string }[] = [
+  { status: 'pago', rotulo: 'Pagamento confirmado' },
+  { status: 'aceito', rotulo: 'Aceito pelo restaurante' },
+  { status: 'em_preparo', rotulo: 'Em preparo' },
+  { status: 'pronto', rotulo: 'Pronto para retirar' },
+  { status: 'entregue', rotulo: 'Retirado' },
+];
+
 const ETAPAS_MESA: { status: StatusPedido; rotulo: string }[] = [
   { status: 'recebido', rotulo: 'Recebido' },
   { status: 'aceito', rotulo: 'Aceito pela cozinha' },
@@ -23,9 +31,9 @@ const ETAPAS_MESA: { status: StatusPedido; rotulo: string }[] = [
 ];
 
 /** Linha do tempo do pedido: o que já aconteceu fica marcado, a etapa atual fica em destaque. */
-export function AcompanharPedido({ modo, status }: { modo: 'delivery' | 'mesa'; status: StatusPedido }) {
+export function AcompanharPedido({ modo, status }: { modo: 'delivery' | 'retirada' | 'mesa'; status: StatusPedido }) {
   const tema = useTheme();
-  const etapas = modo === 'delivery' ? ETAPAS_DELIVERY : ETAPAS_MESA;
+  const etapas = modo === 'delivery' ? ETAPAS_DELIVERY : modo === 'retirada' ? ETAPAS_RETIRADA : ETAPAS_MESA;
   const atual = etapas.findIndex((e) => e.status === status);
 
   return (

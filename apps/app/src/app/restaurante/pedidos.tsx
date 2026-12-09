@@ -22,7 +22,9 @@ function proximo(p: Pedido): { status: StatusPedido; titulo: string } | null {
     case 'em_preparo':
       return { status: 'pronto', titulo: 'Marcar como pronto' };
     case 'pronto':
-      return p.modo === 'mesa' ? { status: 'servido', titulo: 'Marcar como servido' } : null;
+      if (p.modo === 'mesa') return { status: 'servido', titulo: 'Marcar como servido' };
+      if (p.modo === 'retirada') return { status: 'entregue', titulo: 'Cliente retirou' };
+      return null;
     default:
       return null;
   }
@@ -140,7 +142,11 @@ function CartaoPedido({
       <View style={estilos.topo}>
         <ThemedText type="smallBold" style={{ flex: 1 }}>
           #{pedido.numero} ·{' '}
-          {pedido.modo === 'mesa' ? `Mesa${pedido.nomeCliente ? ` (${pedido.nomeCliente})` : ''}` : 'Delivery'}
+          {pedido.modo === 'mesa'
+            ? `Mesa${pedido.nomeCliente ? ` (${pedido.nomeCliente})` : ''}`
+            : pedido.modo === 'retirada'
+              ? 'Retirar na loja'
+              : 'Delivery'}
         </ThemedText>
         <ThemedText type="small" style={{ color: tema.primary }}>
           {ROTULO_STATUS[pedido.status]}

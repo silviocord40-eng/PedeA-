@@ -120,9 +120,10 @@ export class MeuCardapioController {
 export class CardapioPublicoController {
   constructor(private readonly cardapio: CardapioService) {}
 
-  @Get()
-  listar() {
-    return this.cardapio.lojasVisiveis();
+  // Sem lista pública de restaurantes: cada um divulga o seu link.
+  @Get('link/:slug')
+  porLink(@Param('slug') slug: string) {
+    return this.cardapio.publicoPorLink(slug);
   }
 
   @Get(':id/cardapio')

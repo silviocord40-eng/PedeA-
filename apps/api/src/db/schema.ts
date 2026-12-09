@@ -27,7 +27,7 @@ const criadoEm = () => timestamp('criado_em', { withTimezone: true }).notNull().
 
 export const papelUsuario = pgEnum('papel_usuario', ['cliente', 'restaurante', 'entregador', 'admin']);
 export const situacaoCadastro = pgEnum('situacao_cadastro', ['pendente', 'aprovado', 'recusado']);
-export const modoPedido = pgEnum('modo_pedido', ['delivery', 'mesa']);
+export const modoPedido = pgEnum('modo_pedido', ['delivery', 'mesa', 'retirada']);
 export const statusPedido = pgEnum('status_pedido', [
   'aguardando_pagamento',
   'pago',
@@ -87,6 +87,14 @@ export const restaurantes = pgTable('restaurantes', {
   enderecoTexto: text('endereco_texto').notNull(),
   /** Imagens enviadas pelo app (caminho /imagens/<id>). */
   logoUrl: text('logo_url'),
+  /** Endereço curto do link de pedidos do restaurante: /r/<slug>. */
+  slug: text('slug').unique(),
+  aceitaRetirada: boolean('aceita_retirada').notNull().default(true),
+  /** Tempo estimado, em minutos, que o cliente vê antes de pedir. */
+  tempoEntregaMin: integer('tempo_entrega_min').notNull().default(40),
+  tempoEntregaMax: integer('tempo_entrega_max').notNull().default(60),
+  tempoRetiradaMin: integer('tempo_retirada_min').notNull().default(15),
+  tempoRetiradaMax: integer('tempo_retirada_max').notNull().default(25),
   /** O restaurante paga comissão aos garçons sobre os pedidos de mesa. */
   comissaoGarcons: boolean('comissao_garcons').notNull().default(false),
   fotoUrl: text('foto_url'),

@@ -36,3 +36,14 @@ export function lerPreco(texto: string): number | null {
 export function precoParaCampo(centavos: number): string {
   return (centavos / 100).toFixed(2).replace('.', ',');
 }
+
+/** "Moqueca da Praia!" -> "moqueca-da-praia" (o mesmo formato do link na API). */
+export function gerarSlug(texto: string): string {
+  return texto
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+/g, '')
+    .slice(0, 40);
+}

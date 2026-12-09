@@ -91,8 +91,16 @@ describe('pedidos', () => {
     const loja = await montarLoja();
     const cliente = await entrar('27911112222', 'Cliente');
 
-    const lojas = await http().get('/lojas').expect(200);
-    expect(lojas.body).toEqual([expect.objectContaining({ nome: 'Moqueca da Praia', aberto: true })]);
+    // Sem lista pública: o cliente abre o link do restaurante.
+    await http().get('/lojas').expect(404);
+    const pagina = await http().get('/lojas/link/moqueca-da-praia').expect(200);
+    expect(pagina.body.restaurante).toMatchObject({
+      nome: 'Moqueca da Praia',
+      aberto: true,
+      slug: 'moqueca-da-praia',
+      aceitaRetirada: true,
+      tempoEntrega: { min: 40, max: 60 },
+    });
 
     const criado = await http()
       .post('/pedidos')

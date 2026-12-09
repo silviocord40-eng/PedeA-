@@ -246,10 +246,25 @@ export class CardapioService {
       endereco: loja.enderecoTexto,
       logoUrl: loja.logoUrl,
       fotoUrl: loja.fotoUrl,
+      slug: loja.slug,
+      aceitaRetirada: loja.aceitaRetirada,
+      tempoEntrega: { min: loja.tempoEntregaMin, max: loja.tempoEntregaMax },
+      tempoRetirada: { min: loja.tempoRetiradaMin, max: loja.tempoRetiradaMax },
       aberto: loja.aberto,
       aceitaDelivery: loja.aceitaDelivery,
       taxaEntregaCentavos: loja.taxaEntregaCentavos,
     };
+  }
+
+  /** Cardápio aberto pelo link do restaurante (/r/<slug>). */
+  async publicoPorLink(slug: string) {
+    const [loja] = await this.db
+      .select({ id: restaurantes.id })
+      .from(restaurantes)
+      .where(eq(restaurantes.slug, slug.toLowerCase()))
+      .limit(1);
+    if (!loja) throw new NotFoundException('Restaurante não encontrado. Confira o link.');
+    return this.publico(loja.id);
   }
 
   /** Cardápio que o cliente vê: só lojas aprovadas, com assinatura em dia, e só itens disponíveis. */

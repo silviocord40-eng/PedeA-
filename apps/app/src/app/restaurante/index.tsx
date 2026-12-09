@@ -1,10 +1,12 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
 import { CampoFoto } from '@/components/campo-foto';
+import { LinkDePedidos } from '@/components/link-pedidos';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type MeuRestaurante } from '@/lib/api';
 import { formatarData, lerPreco, mascaraCelular, mascaraCnpj, precoParaCampo } from '@/lib/formatar';
@@ -71,6 +73,7 @@ export default function MeuRestauranteTela() {
       <ThemedText type="subtitle">{restaurante.nome}</ThemedText>
       <SituacaoCadastro situacao={restaurante.situacao} />
       <SituacaoAssinatura assinatura={restaurante.assinatura} />
+      <LinkDePedidos token={token} aprovado={restaurante.situacao === 'aprovado'} />
       {restaurante.situacao === 'aprovado' ? (
         <AjustesLoja
           restaurante={restaurante}
@@ -78,7 +81,11 @@ export default function MeuRestauranteTela() {
         />
       ) : null}
       <Botao titulo="Pedidos" onPress={() => router.push('/restaurante/pedidos')} />
-      <Botao titulo="Métricas e faturamento" variante="secundario" onPress={() => router.push('/restaurante/metricas')} />
+      <Botao
+        titulo="Métricas e faturamento"
+        variante="secundario"
+        onPress={() => router.push('/restaurante/metricas')}
+      />
       <Botao titulo="Montar cardápio" variante="secundario" onPress={() => router.push('/restaurante/cardapio')} />
       <Botao titulo="Mesas e QR Codes" variante="secundario" onPress={() => router.push('/restaurante/mesas')} />
       <Botao titulo="Funcionários" variante="secundario" onPress={() => router.push('/restaurante/funcionarios')} />
@@ -107,6 +114,23 @@ function AjustesLoja({
   const { token } = useSessao();
   const tema = useTheme();
   const [taxa, setTaxa] = useState(precoParaCampo(restaurante.taxaEntregaCentavos));
+  const [tempos, setTempos] = useState({
+    entregaMin: String(restaurante.tempoEntregaMin),
+    entregaMax: String(restaurante.tempoEntregaMax),
+    retiradaMin: String(restaurante.tempoRetiradaMin),
+    retiradaMax: String(restaurante.tempoRetiradaMax),
+  });
+  const mudarTempo = (campo: keyof typeof tempos, valor: string) =>
+    setTempos((t) => ({ ...t, [campo]: valor.replace(/\D/g, '').slice(0, 3) }));
+  const temposMudaram =
+    Number(tempos.entregaMin) !== restaurante.tempoEntregaMin ||
+    Number(tempos.entregaMax) !== restaurante.tempoEntregaMax ||
+    Number(tempos.retiradaMin) !== restaurante.tempoRetiradaMin ||
+    Number(tempos.retiradaMax) !== restaurante.tempoRetiradaMax;
+  const temposValidos =
+    Object.values(tempos).every((v) => Number(v) >= 1 && Number(v) <= 240) &&
+    Number(tempos.entregaMin) <= Number(tempos.entregaMax) &&
+    Number(tempos.retiradaMin) <= Number(tempos.retiradaMax);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -150,6 +174,63 @@ function AjustesLoja({
         desativado={ocupado}
         onPress={() => salvar({ aceitaDelivery: !restaurante.aceitaDelivery })}
       />
+      <Botao
+        titulo={restaurante.aceitaRetirada ? 'Parar a retirada na loja' : 'Aceitar retirada na loja'}
+        variante="secundario"
+        desativado={ocupado}
+        onPress={() => salvar({ aceitaRetirada: !restaurante.aceitaRetirada })}
+      />
+      <ThemedText type="smallBold">Tempo que o cliente vê (minutos)</ThemedText>
+      <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+        <View style={{ flex: 1 }}>
+          <Campo
+            rotulo="Entrega: de"
+            keyboardType="number-pad"
+            value={tempos.entregaMin}
+            onChangeText={(v) => mudarTempo('entregaMin', v)}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Campo
+            rotulo="até"
+            keyboardType="number-pad"
+            value={tempos.entregaMax}
+            onChangeText={(v) => mudarTempo('entregaMax', v)}
+          />
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+        <View style={{ flex: 1 }}>
+          <Campo
+            rotulo="Retirada: de"
+            keyboardType="number-pad"
+            value={tempos.retiradaMin}
+            onChangeText={(v) => mudarTempo('retiradaMin', v)}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Campo
+            rotulo="até"
+            keyboardType="number-pad"
+            value={tempos.retiradaMax}
+            onChangeText={(v) => mudarTempo('retiradaMax', v)}
+          />
+        </View>
+      </View>
+      {temposMudaram ? (
+        <Botao
+          titulo="Salvar tempos"
+          desativado={ocupado || !temposValidos}
+          onPress={() =>
+            salvar({
+              tempoEntregaMin: Number(tempos.entregaMin),
+              tempoEntregaMax: Number(tempos.entregaMax),
+              tempoRetiradaMin: Number(tempos.retiradaMin),
+              tempoRetiradaMax: Number(tempos.retiradaMax),
+            })
+          }
+        />
+      ) : null}
       <Campo
         rotulo="Taxa de entrega (R$)"
         keyboardType="decimal-pad"
