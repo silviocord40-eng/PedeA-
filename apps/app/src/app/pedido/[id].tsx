@@ -1,8 +1,10 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 
 import { AcompanharPedido } from '@/components/acompanhar-pedido';
+import { MapaEntregador } from '@/components/mapa-entregador';
+import { linkDaPosicao } from '@/components/mapa-url';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -128,6 +130,36 @@ export default function PedidoTela() {
         </Cartao>
       ) : null}
 
+      {pedido.status === 'em_rota' ? (
+        <Cartao>
+          <ThemedText type="smallBold">Onde está o entregador</ThemedText>
+          {pedido.entregador?.localizacao ? (
+            <>
+              <MapaEntregador
+                latitude={pedido.entregador.localizacao.latitude}
+                longitude={pedido.entregador.localizacao.longitude}
+              />
+              <ThemedText type="small" themeColor="textSecondary">
+                Atualizado {haQuanto(pedido.entregador.localizacao.em)}. O mapa se atualiza sozinho.
+              </ThemedText>
+              <Pressable
+                accessibilityRole="link"
+                onPress={() =>
+                  Linking.openURL(
+                    linkDaPosicao(pedido.entregador!.localizacao!.latitude, pedido.entregador!.localizacao!.longitude),
+                  )
+                }>
+                <ThemedText type="linkPrimary">Abrir no Google Maps</ThemedText>
+              </Pressable>
+            </>
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary">
+              A posição do entregador aparece aqui assim que o celular dele enviar a localização.
+            </ThemedText>
+          )}
+        </Cartao>
+      ) : null}
+
       {pedido.entregador && !encerrado ? (
         <Cartao>
           <ThemedText type="smallBold">Seu entregador</ThemedText>
@@ -181,4 +213,11 @@ export default function PedidoTela() {
       <Erro mensagem={erro} />
     </Tela>
   );
+}
+
+function haQuanto(iso: string) {
+  const segundos = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  if (segundos < 60) return 'agora há pouco';
+  const minutos = Math.round(segundos / 60);
+  return `há ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}`;
 }

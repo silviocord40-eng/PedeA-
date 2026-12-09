@@ -8,6 +8,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Pedido } from '@/lib/api';
 import { avisar, pedirPermissao, podePedirPermissao } from '@/lib/avisar';
 import { formatarData } from '@/lib/formatar';
+import { useEnviarLocalizacao } from '@/lib/localizacao';
 import { abrirMapa } from '@/lib/mapa';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
@@ -50,6 +51,7 @@ export default function EntregadorTela() {
 
   const emRota = lista?.filter((e) => e.status === 'em_rota') ?? [];
   const feitas = lista?.filter((e) => e.status === 'entregue') ?? [];
+  const gps = useEnviarLocalizacao(emRota.length > 0, token);
 
   return (
     <Tela>
@@ -65,6 +67,20 @@ export default function EntregadorTela() {
             }}
           />
         </Cartao>
+      ) : null}
+      {gps !== 'desligado' ? (
+        <ThemedText
+          type="small"
+          style={{ color: gps === 'enviando' ? tema.success : gps === 'pedindo' ? tema.textSecondary : tema.danger }}>
+          {
+            {
+              pedindo: 'Ligando o GPS…',
+              enviando: 'Sua localização está sendo enviada ao cliente.',
+              negado: 'Permita o acesso à localização para o cliente acompanhar a entrega.',
+              erro: 'Não foi possível enviar sua localização. Confira o GPS e a internet.',
+            }[gps]
+          }
+        </ThemedText>
       ) : null}
       <Erro mensagem={erro} />
       {!lista && !erro ? <ActivityIndicator /> : null}

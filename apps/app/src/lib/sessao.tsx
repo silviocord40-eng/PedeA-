@@ -2,6 +2,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 
 import { api, ErroApi, type Usuario } from './api';
 import { armazenamento } from './armazenamento';
+import { esquecerCelular, registrarCelular, useAbrirAoTocar } from './notificacoes';
 
 const CHAVE_TOKEN = 'pedeai.token';
 
@@ -22,10 +23,17 @@ export function SessaoProvider({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<Usuario | null>(null);
 
   const sair = useCallback(async () => {
+    if (token) await esquecerCelular(token);
     await armazenamento.apagar(CHAVE_TOKEN);
     setToken(null);
     setUsuario(null);
-  }, []);
+  }, [token]);
+
+  // Com a sessão aberta, registra o celular para receber notificações.
+  useEffect(() => {
+    if (token) registrarCelular(token).catch((e) => console.warn('Notificações:', e));
+  }, [token]);
+  useAbrirAoTocar();
 
   // Ao abrir o app, recupera a sessão salva e confere se o token ainda vale.
   useEffect(() => {

@@ -183,6 +183,24 @@ export class EntregadorController {
     return this.pedidos.entregasDoEntregador(u);
   }
 
+  /** Ex.: { "latitude": -20.33, "longitude": -40.29 }. Enviado a cada 15 segundos com entrega em rota. */
+  @Post('localizacao')
+  @HttpCode(204)
+  async localizacao(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+    const { latitude, longitude } = (corpo ?? {}) as { latitude?: unknown; longitude?: unknown };
+    if (
+      typeof latitude !== 'number' ||
+      typeof longitude !== 'number' ||
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 ||
+      Math.abs(longitude) > 180
+    ) {
+      throw new BadRequestException('Localização inválida.');
+    }
+    await this.pedidos.atualizarLocalizacao(u, latitude, longitude);
+  }
+
   /** Ex.: { "codigoEntrega": "1234" }. */
   @Post('entregas/:id/entregue')
   @HttpCode(200)

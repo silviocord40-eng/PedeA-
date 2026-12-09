@@ -59,6 +59,8 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `GET /restaurantes/meu/metricas?de=AAAA-MM-DD&ate=AAAA-MM-DD&modo=todos\|delivery\|mesa` | Dono | Faturamento, pedidos, ticket médio, cancelados, vendas por dia e por horário, ranking de produtos (quantidade, faturamento, lucro e margem), por tipo de pedido e forma de pagamento |
 | `GET /entregador/entregas` | Entregador | Entregas em rota com o entregador (entra com o celular cadastrado pelo restaurante) |
 | `POST /entregador/entregas/:id/entregue` | Entregador | Confirma a entrega com o código que o cliente vê no app |
+| `POST /entregador/localizacao` | Entregador | Posição do celular durante a entrega (o cliente vê no mapa com o pedido em rota) |
+| `POST /dispositivos`, `DELETE /dispositivos/:token` | Logado | Registra o celular para notificações push |
 | `GET/POST/DELETE /restaurantes/meu/mesas` | Dono | Mesas com link do QR Code e conta aberta |
 | `POST /restaurantes/meu/mesas/:id/fechar-conta` | Dono | Fecha a conta depois do pagamento no caixa ou na maquininha |
 | `GET /mesas/:codigo` | Público | Página do QR Code: restaurante, mesa e conta |
@@ -66,3 +68,7 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `POST /pagamentos/simulado/:id/confirmar` | Dev | Simula o pagamento enquanto o gateway real não está ligado |
 
 O token vai no cabeçalho `Authorization: Bearer <token>`. Admins são os celulares listados em `ADMIN_TELEFONES`.
+
+## App instalável e notificações
+
+Veja [docs/app-instalavel.md](docs/app-instalavel.md).
