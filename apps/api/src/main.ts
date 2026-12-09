@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -20,9 +20,25 @@ async function bootstrap() {
   if (pastaApp && existsSync(join(pastaApp, 'index.html'))) {
     app.setGlobalPrefix('api');
     app.useStaticAssets(pastaApp, { index: false, maxAge: '1h' });
+    const indexHtml = readFileSync(join(pastaApp, 'index.html'), 'utf8');
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
-      res.sendFile(join(pastaApp, 'index.html'));
+      // No link de pedidos (/r/<slug>), o celular já encontra o manifesto e o ícone para criar o atalho.
+      const slug = req.path.match(/^\/r\/([a-z0-9-]{3,40})\/?$/i)?.[1]?.toLowerCase();
+      if (!slug) return res.sendFile(join(pastaApp, 'index.html'));
+      const base = `/api/lojas/link/${slug}`;
+      res
+        .type('html')
+        .send(
+          indexHtml.replace(
+            '</head>',
+            `<link rel="manifest" href="${base}/manifest.webmanifest" />` +
+              `<link rel="apple-touch-icon" href="${base}/icone-192.png" />` +
+              '<meta name="mobile-web-app-capable" content="yes" />' +
+              '<meta name="apple-mobile-web-app-capable" content="yes" />' +
+              '<meta name="theme-color" content="#EA580C" /></head>',
+          ),
+        );
     });
   }
 
