@@ -22,6 +22,13 @@
       "when": 1796789633305,
       "tag": "0002_talented_venus",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796790086756,
+      "tag": "0003_entregador_moto",
+      "breakpoints": true
     }
   ]
 }

@@ -26,7 +26,16 @@ function lerItens(corpo: unknown): ItemSolicitado[] {
   });
 }
 
-const STATUS_DO_RESTAURANTE: StatusPedido[] = ['aceito', 'recusado', 'em_preparo', 'pronto', 'servido', 'cancelado'];
+const STATUS_DO_RESTAURANTE: StatusPedido[] = [
+  'aceito',
+  'recusado',
+  'em_preparo',
+  'pronto',
+  'em_rota',
+  'entregue',
+  'servido',
+  'cancelado',
+];
 
 /** Pedidos de delivery do cliente logado. */
 @Controller('pedidos')
@@ -83,13 +92,20 @@ export class RestaurantePedidosController {
     return this.pedidos.listarDoRestaurante(await this.cardapio.restauranteDoDono(u.id), todos !== 'sim');
   }
 
-  /** Ex.: { "status": "aceito" }. */
+  /**
+   * Ex.: { "status": "aceito" }.
+   * Para despachar: { "status": "em_rota", "entregadorId": "..." }.
+   * Para confirmar a entrega: { "status": "entregue", "codigoEntrega": "1234" } (o código que o cliente informa).
+   */
   @Post('pedidos/:id/status')
   @HttpCode(200)
   async mudarStatus(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
     const status = textoObrigatorio(corpo, 'status', 'o novo status') as StatusPedido;
     if (!STATUS_DO_RESTAURANTE.includes(status)) throw new BadRequestException('Status inválido.');
-    return this.pedidos.mudarStatusComoRestaurante(await this.cardapio.restauranteDoDono(u.id), id, status, u.id);
+    return this.pedidos.mudarStatusComoRestaurante(await this.cardapio.restauranteDoDono(u.id), id, status, u.id, {
+      entregadorId: textoOpcional(corpo, 'entregadorId'),
+      codigoEntrega: textoOpcional(corpo, 'codigoEntrega'),
+    });
   }
 
   @Get('mesas')

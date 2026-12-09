@@ -18,13 +18,16 @@ import {
   TransicaoInvalidaError,
 } from '@pedeai/shared';
 import { and, asc, desc, eq, inArray, isNull, notInArray } from 'drizzle-orm';
+import QRCode from 'qrcode';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
 import { idValido } from '../comum/validar.js';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
+import { EntregadoresService } from '../entregadores/entregadores.service.js';
 import {
   contasMesa,
+  entregadores,
   historicoStatusPedido,
   itensPedido,
   mesas,
@@ -45,6 +48,7 @@ export class PedidosService {
     @Inject(CONFIG) private readonly config: Config,
     private readonly cardapio: CardapioService,
     private readonly gateway: GatewayPagamento,
+    private readonly entregadoresService: EntregadoresService,
   ) {}
 
   // ---------- Criação ----------
@@ -185,10 +189,27 @@ export class PedidosService {
   // ---------- Status ----------
 
   /** Restaurante avança o pedido (aceitar, recusar, em preparo, pronto, servido, cancelar). */
-  async mudarStatusComoRestaurante(restauranteId: string, pedidoId: string, para: StatusPedido, usuarioId: string) {
+  async mudarStatusComoRestaurante(
+    restauranteId: string,
+    pedidoId: string,
+    para: StatusPedido,
+    usuarioId: string,
+    extras: { entregadorId?: string; codigoEntrega?: string } = {},
+  ) {
     const pedido = await this.buscar(pedidoId);
     if (pedido.restauranteId !== restauranteId) throw new NotFoundException('Pedido não encontrado.');
-    await this.mudarStatus(pedido, para, 'restaurante', usuarioId);
+    const campos: Partial<Pedido> = {};
+    if (para === 'em_rota' && pedido.modo === 'delivery' && pedido.status === 'pronto') {
+      if (!extras.entregadorId) throw new BadRequestException('Escolha o entregador que vai levar o pedido.');
+      const entregador = await this.entregadoresService.doRestaurante(restauranteId, extras.entregadorId);
+      campos.entregadorId = entregador.id;
+    }
+    if (para === 'entregue' && pedido.status === 'em_rota' && pedido.codigoEntrega) {
+      if (extras.codigoEntrega?.replace(/\D/g, '') !== pedido.codigoEntrega) {
+        throw new BadRequestException('Código de entrega errado. Peça ao cliente o código que aparece no app.');
+      }
+    }
+    await this.mudarStatus(pedido, para, 'restaurante', usuarioId, campos);
     return this.detalhe(pedido.id);
   }
 
@@ -200,7 +221,13 @@ export class PedidosService {
     return this.detalhe(pedido.id);
   }
 
-  private async mudarStatus(pedido: Pedido, para: StatusPedido, ator: Ator, usuarioId?: string) {
+  private async mudarStatus(
+    pedido: Pedido,
+    para: StatusPedido,
+    ator: Ator,
+    usuarioId?: string,
+    campos: Partial<Pedido> = {},
+  ) {
     if (!podeTransicionar(pedido.modo, pedido.status, para, ator)) {
       const erro = new TransicaoInvalidaError(pedido.modo, pedido.status, para, ator);
       throw new ConflictException(
@@ -211,7 +238,7 @@ export class PedidosService {
     // Atualiza só se o status ainda for o mesmo (evita duas pessoas mudando ao mesmo tempo).
     const [atualizado] = await this.db
       .update(pedidos)
-      .set({ status: para })
+      .set({ ...campos, status: para })
       .where(and(eq(pedidos.id, pedido.id), eq(pedidos.status, pedido.status)))
       .returning();
     if (!atualizado) throw new ConflictException('O pedido mudou enquanto você mexia nele. Atualize a tela.');
@@ -290,8 +317,23 @@ export class PedidosService {
           lista.map((p) => p.id),
         ),
       );
+    const idsEntregadores = [...new Set(lista.map((p) => p.entregadorId).filter((id): id is string => !!id))];
+    const doPedido =
+      idsEntregadores.length > 0
+        ? await this.db
+            .select({
+              id: entregadores.id,
+              nome: entregadores.nome,
+              telefone: entregadores.telefone,
+              marcaMoto: entregadores.marcaMoto,
+              modeloMoto: entregadores.modeloMoto,
+            })
+            .from(entregadores)
+            .where(inArray(entregadores.id, idsEntregadores))
+        : [];
     return lista.map((p) => ({
       ...this.publicar(p, opcoes),
+      entregador: doPedido.find((e) => e.id === p.entregadorId) ?? null,
       itens: itens
         .filter((i) => i.pedidoId === p.id)
         .map((i) => ({
@@ -400,9 +442,7 @@ export class PedidosService {
       .orderBy(asc(mesas.numero));
     return Promise.all(
       lista.map(async (m) => ({
-        id: m.id,
-        numero: m.numero,
-        link: `${this.config.appUrl}/mesa/${m.codigoQr}`,
+        ...(await this.linkDaMesa(m.id, m.numero, m.codigoQr)),
         conta: await this.contaAberta(m.id),
       })),
     );
@@ -419,7 +459,14 @@ export class PedidosService {
     const [mesa] = existente
       ? await this.db.update(mesas).set({ ativa: true, codigoQr }).where(eq(mesas.id, existente.id)).returning()
       : await this.db.insert(mesas).values({ restauranteId, numero, codigoQr }).returning();
-    return { id: mesa.id, numero: mesa.numero, link: `${this.config.appUrl}/mesa/${mesa.codigoQr}` };
+    return this.linkDaMesa(mesa.id, mesa.numero, mesa.codigoQr);
+  }
+
+  /** Link da mesa e o QR Code dele em PNG (data URL), pronto para mostrar ou imprimir. */
+  private async linkDaMesa(id: string, numero: string, codigoQr: string) {
+    const link = `${this.config.appUrl}/mesa/${codigoQr}`;
+    const qrCodePng = await QRCode.toDataURL(link, { width: 512, margin: 2 });
+    return { id, numero, link, qrCodePng };
   }
 
   async desativarMesa(restauranteId: string, mesaId: string) {
