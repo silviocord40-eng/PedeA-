@@ -77,6 +77,7 @@ export default function MeuRestauranteTela() {
         />
       ) : null}
       <Botao titulo="Pedidos" onPress={() => router.push('/restaurante/pedidos')} />
+      <Botao titulo="Métricas e faturamento" variante="secundario" onPress={() => router.push('/restaurante/metricas')} />
       <Botao titulo="Montar cardápio" variante="secundario" onPress={() => router.push('/restaurante/cardapio')} />
       <Botao titulo="Mesas e QR Codes" variante="secundario" onPress={() => router.push('/restaurante/mesas')} />
       <Botao titulo="Entregadores" variante="secundario" onPress={() => router.push('/restaurante/entregadores')} />

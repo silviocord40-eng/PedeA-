@@ -35,6 +35,7 @@ export default function ItemTela() {
   const [nome, setNome] = useState('');
   const [descricao, setDescricao] = useState('');
   const [preco, setPreco] = useState('');
+  const [custo, setCusto] = useState('');
   const [categoriaId, setCategoriaId] = useState<string | null>(null);
   const [fotoUrl, setFotoUrl] = useState('');
   const [disponivel, setDisponivel] = useState(true);
@@ -58,6 +59,7 @@ export default function ItemTela() {
         setNome(item.nome);
         setDescricao(item.descricao ?? '');
         setPreco(precoParaCampo(item.precoCentavos));
+        setCusto(item.custoCentavos != null ? precoParaCampo(item.custoCentavos) : '');
         setCategoriaId(item.categoriaId);
         setFotoUrl(item.fotoUrl ?? '');
         setDisponivel(item.disponivel);
@@ -87,14 +89,18 @@ export default function ItemTela() {
   }
 
   const precoCentavos = lerPreco(preco);
+  const custoCentavos = custo.trim() ? lerPreco(custo) : null;
+  const custoInvalido = !!custo.trim() && custoCentavos === null;
 
   const salvar = () =>
     executar(async () => {
       if (precoCentavos === null) throw new ErroApi(400, 'Preço inválido. Use o formato 25,90.');
+      if (custoInvalido) throw new ErroApi(400, 'Custo inválido. Use o formato 12,50.');
       const corpo = {
         nome,
         descricao: descricao || null,
         precoCentavos,
+        custoCentavos,
         categoriaId,
         fotoUrl: fotoUrl || null,
         disponivel,
@@ -164,6 +170,18 @@ export default function ItemTela() {
         value={preco}
         onChangeText={setPreco}
         dica={preco && precoCentavos === null ? 'Use o formato 25,90.' : undefined}
+      />
+      <Campo
+        rotulo="Custo para fazer (R$, opcional)"
+        placeholder="12,50"
+        keyboardType="decimal-pad"
+        value={custo}
+        onChangeText={setCusto}
+        dica={
+          custoInvalido
+            ? 'Use o formato 12,50.'
+            : 'Só você vê. Serve para calcular o lucro e o produto mais rentável nas métricas.'
+        }
       />
 
       <View style={{ gap: Spacing.one }}>
