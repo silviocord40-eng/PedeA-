@@ -65,6 +65,7 @@ export default function MeuRestauranteTela() {
       <ThemedText type="subtitle">{restaurante.nome}</ThemedText>
       <SituacaoCadastro situacao={restaurante.situacao} />
       <SituacaoAssinatura assinatura={restaurante.assinatura} />
+      <Botao titulo="Montar cardápio" onPress={() => router.push('/restaurante/cardapio')} />
       <Cartao>
         <ThemedText type="smallBold">Dados do cadastro</ThemedText>
         <ThemedText type="small">CNPJ: {mascaraCnpj(restaurante.cnpj)}</ThemedText>

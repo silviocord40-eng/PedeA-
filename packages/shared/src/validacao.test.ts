@@ -31,3 +31,21 @@ describe('normalizarCnpj', () => {
     expect(formatarCnpj('11222333000181')).toBe('11.222.333/0001-81');
   });
 });
+
+import { lerPreco } from './validacao.js';
+
+describe('lerPreco', () => {
+  it('aceita vírgula, ponto, centavos opcionais e R$', () => {
+    expect(lerPreco('25,90')).toBe(2590);
+    expect(lerPreco('25.9')).toBe(2590);
+    expect(lerPreco('R$ 89')).toBe(8900);
+    expect(lerPreco('0,50')).toBe(50);
+  });
+
+  it('recusa texto que não é preço', () => {
+    expect(lerPreco('')).toBeNull();
+    expect(lerPreco('abc')).toBeNull();
+    expect(lerPreco('10,999')).toBeNull();
+    expect(lerPreco('-5')).toBeNull();
+  });
+});

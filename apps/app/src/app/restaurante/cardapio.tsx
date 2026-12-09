@@ -1,0 +1,159 @@
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { api, type Cardapio, ErroApi, type ItemCardapio } from '@/lib/api';
+import { formatarPreco } from '@/lib/formatar';
+import { useExigirLogin } from '@/lib/use-exigir-login';
+
+export default function CardapioTela() {
+  const { token } = useExigirLogin();
+  const [cardapio, setCardapio] = useState<Cardapio | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [novaCategoria, setNovaCategoria] = useState('');
+  const [salvando, setSalvando] = useState(false);
+
+  const carregar = useCallback(() => {
+    if (!token) return;
+    api<Cardapio>('/restaurantes/meu/cardapio', { token })
+      .then(setCardapio)
+      .catch((e) => setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.'));
+  }, [token]);
+
+  useFocusEffect(carregar);
+
+  async function criarCategoria() {
+    setErro(null);
+    setSalvando(true);
+    try {
+      await api('/restaurantes/meu/categorias', { metodo: 'POST', token, corpo: { nome: novaCategoria } });
+      setNovaCategoria('');
+      carregar();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  async function alternar(item: ItemCardapio) {
+    // Atualiza a tela na hora e desfaz se a API recusar.
+    const trocar = (c: Cardapio, disponivel: boolean): Cardapio => {
+      const mudar = (i: ItemCardapio) => (i.id === item.id ? { ...i, disponivel } : i);
+      return {
+        categorias: c.categorias.map((cat) => ({ ...cat, itens: cat.itens.map(mudar) })),
+        semCategoria: c.semCategoria.map(mudar),
+      };
+    };
+    setCardapio((c) => (c ? trocar(c, !item.disponivel) : c));
+    try {
+      await api(`/restaurantes/meu/itens/${item.id}`, { metodo: 'PATCH', token, corpo: { disponivel: !item.disponivel } });
+    } catch (e) {
+      setCardapio((c) => (c ? trocar(c, item.disponivel) : c));
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    }
+  }
+
+  if (!cardapio) {
+    return (
+      <Tela>
+        {erro ? <Erro mensagem={erro} /> : <ActivityIndicator />}
+      </Tela>
+    );
+  }
+
+  const vazio = cardapio.categorias.length === 0 && cardapio.semCategoria.length === 0;
+
+  return (
+    <Tela>
+      <ThemedText type="subtitle">Cardápio</ThemedText>
+      <ThemedText themeColor="textSecondary">
+        Use o botão ao lado de cada item para pausar o que acabou. Itens pausados somem para o cliente.
+      </ThemedText>
+      <Botao titulo="Novo item" onPress={() => router.push('/restaurante/item')} />
+
+      {vazio ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Comece criando categorias (ex.: Pratos, Bebidas) e depois os itens.
+        </ThemedText>
+      ) : null}
+
+      {cardapio.categorias.map((cat) => (
+        <Secao key={cat.id} titulo={cat.nome} itens={cat.itens} aoAlternar={alternar} />
+      ))}
+      {cardapio.semCategoria.length ? (
+        <Secao titulo="Sem categoria" itens={cardapio.semCategoria} aoAlternar={alternar} />
+      ) : null}
+
+      <Cartao>
+        <Campo rotulo="Nova categoria" placeholder="Ex.: Bebidas" value={novaCategoria} onChangeText={setNovaCategoria} />
+        <Botao
+          titulo="Criar categoria"
+          variante="secundario"
+          onPress={criarCategoria}
+          carregando={salvando}
+          desativado={!novaCategoria.trim()}
+        />
+      </Cartao>
+      <Erro mensagem={erro} />
+    </Tela>
+  );
+}
+
+function Secao({
+  titulo,
+  itens,
+  aoAlternar,
+}: {
+  titulo: string;
+  itens: ItemCardapio[];
+  aoAlternar: (item: ItemCardapio) => void;
+}) {
+  const tema = useTheme();
+  return (
+    <Cartao>
+      <ThemedText type="smallBold">{titulo}</ThemedText>
+      {itens.length === 0 ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Nenhum item nesta categoria.
+        </ThemedText>
+      ) : null}
+      {itens.map((item) => (
+        <View key={item.id} style={[estilos.linha, { borderTopColor: tema.border }]}>
+          <Pressable
+            style={{ flex: 1 }}
+            accessibilityRole="link"
+            onPress={() => router.push({ pathname: '/restaurante/item', params: { id: item.id } })}>
+            <ThemedText style={{ opacity: item.disponivel ? 1 : 0.5 }}>{item.nome}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {formatarPreco(item.precoCentavos)}
+              {item.disponivel ? '' : ' · pausado'}
+              {item.grupos.length ? ` · ${item.grupos.length} grupo(s) de adicionais` : ''}
+            </ThemedText>
+          </Pressable>
+          <Switch
+            accessibilityLabel={`${item.nome} disponível`}
+            value={item.disponivel}
+            onValueChange={() => aoAlternar(item)}
+            trackColor={{ true: tema.primary, false: tema.border }}
+            thumbColor="#ffffff"
+          />
+        </View>
+      ))}
+    </Cartao>
+  );
+}
+
+const estilos = StyleSheet.create({
+  linha: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingTop: Spacing.two,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+});
