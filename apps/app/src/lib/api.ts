@@ -58,6 +58,9 @@ export interface MeuRestaurante {
   telefone: string;
   enderecoTexto: string;
   situacao: 'pendente' | 'aprovado' | 'recusado';
+  aberto: boolean;
+  aceitaDelivery: boolean;
+  taxaEntregaCentavos: number;
   assinatura: {
     status: StatusAssinatura;
     precoMensal: string;
@@ -145,7 +148,22 @@ export interface Pedido {
   observacao: string | null;
   criadoEm: string;
   codigoEntrega?: string;
-  itens: { nome: string; quantidade: number; precoUnitarioCentavos: number; adicionais: string | null; observacao: string | null }[];
+  entregador?: Entregador | null;
+  itens: {
+    nome: string;
+    quantidade: number;
+    precoUnitarioCentavos: number;
+    adicionais: string | null;
+    observacao: string | null;
+  }[];
+}
+
+export interface Entregador {
+  id: string;
+  nome: string;
+  telefone: string;
+  marcaMoto: string | null;
+  modeloMoto: string | null;
 }
 
 export interface Pagamento {

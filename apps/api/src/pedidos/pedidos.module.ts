@@ -5,6 +5,7 @@ import { EntregadoresModule } from '../entregadores/entregadores.module.js';
 import { PagamentosModule } from '../pagamentos/pagamentos.module.js';
 import {
   ClientePedidosController,
+  EntregadorController,
   MesaPublicaController,
   PagamentosController,
   RestaurantePedidosController,
@@ -13,7 +14,7 @@ import { PedidosService } from './pedidos.service.js';
 
 @Module({
   imports: [AuthModule, CardapioModule, EntregadoresModule, PagamentosModule],
-  controllers: [ClientePedidosController, RestaurantePedidosController, MesaPublicaController, PagamentosController],
+  controllers: [ClientePedidosController, EntregadorController, RestaurantePedidosController, MesaPublicaController, PagamentosController],
   providers: [PedidosService],
 })
 export class PedidosModule {}

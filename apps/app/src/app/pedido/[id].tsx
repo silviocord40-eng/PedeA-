@@ -1,0 +1,184 @@
+import { useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+
+import { AcompanharPedido } from '@/components/acompanhar-pedido';
+import { ThemedText } from '@/components/themed-text';
+import { Botao, Cartao, Erro, Tela } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { api, ErroApi, type Pagamento, type Pedido, ROTULO_STATUS, STATUS_FINAIS } from '@/lib/api';
+import { formatarData, formatarPreco } from '@/lib/formatar';
+import { useExigirLogin } from '@/lib/use-exigir-login';
+import { useIntervalo } from '@/lib/use-intervalo';
+
+export default function PedidoTela() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { token } = useExigirLogin();
+  const [pedido, setPedido] = useState<Pedido | null>(null);
+  const [pagamento, setPagamento] = useState<Pagamento | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  const carregar = useCallback(async () => {
+    if (!token) return;
+    try {
+      const p = await api<Pedido>(`/pedidos/${id}`, { token });
+      setPedido(p);
+      if (p.status === 'aguardando_pagamento') {
+        setPagamento(await api<Pagamento>(`/pedidos/${id}/pagamento`, { token }));
+      }
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    }
+  }, [id, token]);
+
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+  // Até termos atualização em tempo real, a tela confere o pedido a cada 5 segundos.
+  useIntervalo(carregar, 5000, !!pedido && !STATUS_FINAIS.includes(pedido.status));
+
+  async function acao(fn: () => Promise<unknown>) {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await fn();
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  if (!pedido) {
+    return <Tela>{erro ? <Erro mensagem={erro} /> : <ActivityIndicator />}</Tela>;
+  }
+
+  const aguardando = pedido.status === 'aguardando_pagamento';
+  const encerrado = pedido.status === 'cancelado' || pedido.status === 'recusado';
+
+  return (
+    <Tela>
+      <ThemedText type="subtitle">Pedido #{pedido.numero}</ThemedText>
+      <ThemedText themeColor="textSecondary">
+        {pedido.restaurante ? `${pedido.restaurante} · ` : ''}
+        {formatarData(pedido.criadoEm)}
+      </ThemedText>
+
+      {aguardando && pagamento ? (
+        <Cartao>
+          <ThemedText type="smallBold">Falta pagar {formatarPreco(pagamento.valorCentavos)}</ThemedText>
+          {pagamento.pixCopiaECola ? (
+            <>
+              <ThemedText type="small" themeColor="textSecondary">
+                Copie o código Pix abaixo e pague no app do seu banco. O pedido vai para o restaurante assim que o
+                pagamento cair.
+              </ThemedText>
+              <ThemedText selectable type="code">
+                {pagamento.pixCopiaECola}
+              </ThemedText>
+            </>
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary">
+              Pague com cartão na página de pagamento.
+            </ThemedText>
+          )}
+          {pagamento.simulado ? (
+            <Botao
+              titulo="Simular pagamento (teste)"
+              carregando={ocupado}
+              onPress={() =>
+                acao(() =>
+                  api(`/pagamentos/simulado/${pagamento.id}/confirmar`, {
+                    metodo: 'POST',
+                  }),
+                )
+              }
+            />
+          ) : null}
+          <Botao
+            titulo="Cancelar pedido"
+            variante="secundario"
+            desativado={ocupado}
+            onPress={() =>
+              acao(() =>
+                api(`/pedidos/${pedido.id}/cancelar`, {
+                  metodo: 'POST',
+                  token,
+                }),
+              )
+            }
+          />
+        </Cartao>
+      ) : null}
+
+      {encerrado ? (
+        <Cartao>
+          <ThemedText type="smallBold">{ROTULO_STATUS[pedido.status]}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {pedido.status === 'recusado'
+              ? 'O restaurante não pôde aceitar o pedido. Se você já pagou, o valor volta para você automaticamente.'
+              : 'Este pedido foi cancelado.'}
+          </ThemedText>
+        </Cartao>
+      ) : !aguardando ? (
+        <Cartao>
+          <AcompanharPedido modo={pedido.modo} status={pedido.status} />
+        </Cartao>
+      ) : null}
+
+      {pedido.entregador && !encerrado ? (
+        <Cartao>
+          <ThemedText type="smallBold">Seu entregador</ThemedText>
+          <ThemedText>{pedido.entregador.nome}</ThemedText>
+          {pedido.entregador.marcaMoto || pedido.entregador.modeloMoto ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              Moto {[pedido.entregador.marcaMoto, pedido.entregador.modeloMoto].filter(Boolean).join(' ')}
+            </ThemedText>
+          ) : null}
+        </Cartao>
+      ) : null}
+
+      {pedido.codigoEntrega && !aguardando && !encerrado && pedido.status !== 'entregue' ? (
+        <Cartao>
+          <ThemedText type="smallBold">Código de entrega</ThemedText>
+          <ThemedText type="title">{pedido.codigoEntrega}</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Diga este código ao entregador quando receber o pedido.
+          </ThemedText>
+        </Cartao>
+      ) : null}
+
+      <Cartao>
+        {pedido.itens.map((i, n) => (
+          <View key={n} style={{ flexDirection: 'row', gap: Spacing.two }}>
+            <View style={{ flex: 1 }}>
+              <ThemedText>
+                {i.quantidade}× {i.nome}
+              </ThemedText>
+              {i.adicionais ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {i.adicionais}
+                </ThemedText>
+              ) : null}
+            </View>
+            <ThemedText>{formatarPreco(i.precoUnitarioCentavos * i.quantidade)}</ThemedText>
+          </View>
+        ))}
+        {pedido.taxaEntregaCentavos ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Entrega {formatarPreco(pedido.taxaEntregaCentavos)}
+          </ThemedText>
+        ) : null}
+        <ThemedText type="smallBold">Total {formatarPreco(pedido.totalCentavos)}</ThemedText>
+        {pedido.enderecoEntrega ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Entregar em: {pedido.enderecoEntrega}
+          </ThemedText>
+        ) : null}
+      </Cartao>
+      <Erro mensagem={erro} />
+    </Tela>
+  );
+}

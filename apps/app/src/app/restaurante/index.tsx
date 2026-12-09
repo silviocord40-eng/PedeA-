@@ -3,10 +3,11 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Cartao, Erro, Tela } from '@/components/ui';
+import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type MeuRestaurante } from '@/lib/api';
-import { formatarData, mascaraCelular, mascaraCnpj } from '@/lib/formatar';
+import { formatarData, lerPreco, mascaraCelular, mascaraCnpj, precoParaCampo } from '@/lib/formatar';
+import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
 type Estado =
@@ -26,7 +27,11 @@ export default function MeuRestauranteTela() {
         .then((restaurante) => setEstado({ tipo: 'ok', restaurante }))
         .catch((e) => {
           if (e instanceof ErroApi && e.status === 404) setEstado({ tipo: 'sem-restaurante' });
-          else setEstado({ tipo: 'erro', mensagem: e instanceof ErroApi ? e.message : 'Algo deu errado.' });
+          else
+            setEstado({
+              tipo: 'erro',
+              mensagem: e instanceof ErroApi ? e.message : 'Algo deu errado.',
+            });
         });
     }, [token]),
   );
@@ -65,7 +70,16 @@ export default function MeuRestauranteTela() {
       <ThemedText type="subtitle">{restaurante.nome}</ThemedText>
       <SituacaoCadastro situacao={restaurante.situacao} />
       <SituacaoAssinatura assinatura={restaurante.assinatura} />
-      <Botao titulo="Montar cardápio" onPress={() => router.push('/restaurante/cardapio')} />
+      {restaurante.situacao === 'aprovado' ? (
+        <AjustesLoja
+          restaurante={restaurante}
+          aoMudar={(r) => setEstado({ tipo: 'ok', restaurante: { ...restaurante, ...r } })}
+        />
+      ) : null}
+      <Botao titulo="Pedidos" onPress={() => router.push('/restaurante/pedidos')} />
+      <Botao titulo="Montar cardápio" variante="secundario" onPress={() => router.push('/restaurante/cardapio')} />
+      <Botao titulo="Mesas e QR Codes" variante="secundario" onPress={() => router.push('/restaurante/mesas')} />
+      <Botao titulo="Entregadores" variante="secundario" onPress={() => router.push('/restaurante/entregadores')} />
       <Cartao>
         <ThemedText type="smallBold">Dados do cadastro</ThemedText>
         <ThemedText type="small">CNPJ: {mascaraCnpj(restaurante.cnpj)}</ThemedText>
@@ -76,11 +90,91 @@ export default function MeuRestauranteTela() {
   );
 }
 
+function AjustesLoja({
+  restaurante,
+  aoMudar,
+}: {
+  restaurante: MeuRestaurante;
+  aoMudar: (r: Partial<MeuRestaurante>) => void;
+}) {
+  const { token } = useSessao();
+  const tema = useTheme();
+  const [taxa, setTaxa] = useState(precoParaCampo(restaurante.taxaEntregaCentavos));
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  async function salvar(dados: Record<string, unknown>) {
+    setErro(null);
+    setOcupado(true);
+    try {
+      aoMudar(
+        await api<MeuRestaurante>('/restaurantes/meu', {
+          metodo: 'PATCH',
+          token,
+          corpo: dados,
+        }),
+      );
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const taxaCentavos = lerPreco(taxa);
+  return (
+    <Cartao>
+      <ThemedText
+        type="smallBold"
+        style={{
+          color: restaurante.aberto ? tema.success : tema.textSecondary,
+        }}>
+        {restaurante.aberto ? 'Loja aberta, recebendo pedidos' : 'Loja fechada'}
+      </ThemedText>
+      <Botao
+        titulo={restaurante.aberto ? 'Fechar a loja' : 'Abrir a loja'}
+        variante={restaurante.aberto ? 'secundario' : 'primario'}
+        carregando={ocupado}
+        onPress={() => salvar({ aberto: !restaurante.aberto })}
+      />
+      <Botao
+        titulo={restaurante.aceitaDelivery ? 'Parar de fazer entregas' : 'Voltar a fazer entregas'}
+        variante="secundario"
+        desativado={ocupado}
+        onPress={() => salvar({ aceitaDelivery: !restaurante.aceitaDelivery })}
+      />
+      <Campo
+        rotulo="Taxa de entrega (R$)"
+        keyboardType="decimal-pad"
+        placeholder="0,00"
+        value={taxa}
+        onChangeText={setTaxa}
+      />
+      {taxaCentavos !== null && taxaCentavos !== restaurante.taxaEntregaCentavos ? (
+        <Botao
+          titulo="Salvar taxa de entrega"
+          desativado={ocupado}
+          onPress={() => salvar({ taxaEntregaCentavos: taxaCentavos })}
+        />
+      ) : null}
+      <Erro mensagem={erro} />
+    </Cartao>
+  );
+}
+
 function SituacaoCadastro({ situacao }: { situacao: MeuRestaurante['situacao'] }) {
   const tema = useTheme();
   const textos = {
-    pendente: { titulo: 'Cadastro em análise', texto: 'Nossa equipe está conferindo seus dados.', cor: tema.textSecondary },
-    aprovado: { titulo: 'Cadastro aprovado', texto: 'Sua loja está liberada no PedeAí.', cor: tema.success },
+    pendente: {
+      titulo: 'Cadastro em análise',
+      texto: 'Nossa equipe está conferindo seus dados.',
+      cor: tema.textSecondary,
+    },
+    aprovado: {
+      titulo: 'Cadastro aprovado',
+      texto: 'Sua loja está liberada no PedeAí.',
+      cor: tema.success,
+    },
     recusado: {
       titulo: 'Cadastro recusado',
       texto: 'Fale com o suporte do PedeAí para saber o motivo.',
@@ -113,7 +207,11 @@ function SituacaoAssinatura({ assinatura }: { assinatura: MeuRestaurante['assina
         : '',
       cor: tema.primary,
     },
-    ativa: { titulo: 'Assinatura ativa', texto: `Plano de ${precoMensal} por mês.`, cor: tema.success },
+    ativa: {
+      titulo: 'Assinatura ativa',
+      texto: `Plano de ${precoMensal} por mês.`,
+      cor: tema.success,
+    },
     carencia: {
       titulo: 'Pagamento pendente',
       texto: 'Sua mensalidade não foi paga. A loja será bloqueada em até 3 dias.',

@@ -1,0 +1,150 @@
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Image, View } from 'react-native';
+
+import { ThemedText } from '@/components/themed-text';
+import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { api, ErroApi, type Mesa, ROTULO_STATUS } from '@/lib/api';
+import { formatarPreco } from '@/lib/formatar';
+import { useExigirLogin } from '@/lib/use-exigir-login';
+import { useIntervalo } from '@/lib/use-intervalo';
+
+export default function MesasTela() {
+  const { token } = useExigirLogin();
+  const [lista, setLista] = useState<Mesa[] | null>(null);
+  const [numero, setNumero] = useState('');
+  const [verQr, setVerQr] = useState<string | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  const carregar = useCallback(async () => {
+    if (!token) return;
+    try {
+      setLista(await api<Mesa[]>('/restaurantes/meu/mesas', { token }));
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    }
+  }, [token]);
+
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+  useIntervalo(carregar, 15000);
+
+  async function acao(fn: () => Promise<unknown>) {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await fn();
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Tela>
+      <ThemedText type="subtitle">Mesas</ThemedText>
+      <ThemedText themeColor="textSecondary">
+        Cada mesa tem um QR Code. O cliente escaneia, vê o cardápio e pede sem baixar nada. A conta é paga no caixa ou
+        na maquininha.
+      </ThemedText>
+      <Cartao>
+        <Campo rotulo="Nova mesa" placeholder="Ex.: 1, 2, Varanda 3" value={numero} onChangeText={setNumero} />
+        <Botao
+          titulo="Criar mesa"
+          carregando={ocupado}
+          desativado={!numero.trim()}
+          onPress={() =>
+            acao(async () => {
+              await api('/restaurantes/meu/mesas', {
+                metodo: 'POST',
+                token,
+                corpo: { numero },
+              });
+              setNumero('');
+            })
+          }
+        />
+      </Cartao>
+      <Erro mensagem={erro} />
+      {!lista ? <ActivityIndicator /> : null}
+      {lista?.map((m) => (
+        <Cartao key={m.id}>
+          <ThemedText type="smallBold">Mesa {m.numero}</ThemedText>
+          {m.conta ? (
+            <>
+              <ThemedText type="small">
+                Conta aberta: {formatarPreco(m.conta.totalCentavos)} em {m.conta.pedidos.length}{' '}
+                {m.conta.pedidos.length === 1 ? 'pedido' : 'pedidos'}
+              </ThemedText>
+              {m.conta.pedidos.map((p) => (
+                <ThemedText key={p.id} type="small" themeColor="textSecondary">
+                  #{p.numero} {p.nomeCliente ? `(${p.nomeCliente}) ` : ''}· {ROTULO_STATUS[p.status]} ·{' '}
+                  {formatarPreco(p.totalCentavos)}
+                </ThemedText>
+              ))}
+              <Botao
+                titulo="Conta paga, fechar mesa"
+                desativado={ocupado}
+                onPress={() =>
+                  acao(() =>
+                    api(`/restaurantes/meu/mesas/${m.id}/fechar-conta`, {
+                      metodo: 'POST',
+                      token,
+                    }),
+                  )
+                }
+              />
+            </>
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary">
+              Sem conta aberta.
+            </ThemedText>
+          )}
+          {verQr === m.id ? (
+            <View style={{ alignItems: 'center', gap: Spacing.two }}>
+              <Image
+                source={{ uri: m.qrCodePng }}
+                style={{ width: 220, height: 220 }}
+                accessibilityLabel={`QR Code da mesa ${m.numero}`}
+              />
+              <ThemedText type="small" selectable themeColor="textSecondary">
+                {m.link}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Imprima ou salve a imagem e cole na mesa.
+              </ThemedText>
+            </View>
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+            <View style={{ flex: 1 }}>
+              <Botao
+                titulo={verQr === m.id ? 'Esconder QR Code' : 'Ver QR Code'}
+                variante="secundario"
+                onPress={() => setVerQr(verQr === m.id ? null : m.id)}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Botao
+                titulo="Remover mesa"
+                variante="secundario"
+                desativado={ocupado}
+                onPress={() =>
+                  acao(() =>
+                    api(`/restaurantes/meu/mesas/${m.id}`, {
+                      metodo: 'DELETE',
+                      token,
+                    }),
+                  )
+                }
+              />
+            </View>
+          </View>
+        </Cartao>
+      ))}
+    </Tela>
+  );
+}

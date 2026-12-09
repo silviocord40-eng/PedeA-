@@ -171,3 +171,22 @@ export class PagamentosController {
     return this.pedidos.confirmarPagamento('simulado', pagamento.gatewayId);
   }
 }
+
+/** Tela do entregador: entra com o celular que o restaurante cadastrou. */
+@Controller('entregador')
+@UseGuards(AutenticadoGuard)
+export class EntregadorController {
+  constructor(private readonly pedidos: PedidosService) {}
+
+  @Get('entregas')
+  entregas(@UsuarioAtual() u: Usuario) {
+    return this.pedidos.entregasDoEntregador(u);
+  }
+
+  /** Ex.: { "codigoEntrega": "1234" }. */
+  @Post('entregas/:id/entregue')
+  @HttpCode(200)
+  entregue(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    return this.pedidos.entregarComoEntregador(u, id, textoObrigatorio(corpo, 'codigoEntrega', 'o código de entrega'));
+  }
+}

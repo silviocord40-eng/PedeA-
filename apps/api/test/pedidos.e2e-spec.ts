@@ -174,10 +174,30 @@ describe('pedidos', () => {
       .set('Authorization', loja.dono)
       .send({ status: 'entregue', codigoEntrega: '0000' === visto.body.codigoEntrega ? '1111' : '0000' })
       .expect(400);
+
+    // O entregador entra com o celular cadastrado e vê a entrega com endereço e produtos.
+    const estranho = await entrar('27955554444', 'Não é entregador');
+    await http().get('/entregador/entregas').set('Authorization', estranho).expect(403);
+    const entregador = await entrar('27988881111', 'João');
+    const entregas = await http().get('/entregador/entregas').set('Authorization', entregador).expect(200);
+    expect(entregas.body).toHaveLength(1);
+    expect(entregas.body[0]).toMatchObject({
+      id: pedidoId,
+      status: 'em_rota',
+      restaurante: 'Moqueca da Praia',
+      enderecoEntrega: 'Rua Sete, 10, Centro, Vila Velha',
+    });
+    expect(entregas.body[0].itens).toHaveLength(2);
+    expect(entregas.body[0].codigoEntrega).toBeUndefined();
     await http()
-      .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
-      .set('Authorization', loja.dono)
-      .send({ status: 'entregue', codigoEntrega: visto.body.codigoEntrega })
+      .post(`/entregador/entregas/${pedidoId}/entregue`)
+      .set('Authorization', estranho)
+      .send({ codigoEntrega: visto.body.codigoEntrega })
+      .expect(404);
+    await http()
+      .post(`/entregador/entregas/${pedidoId}/entregue`)
+      .set('Authorization', entregador)
+      .send({ codigoEntrega: visto.body.codigoEntrega })
       .expect(200);
 
     const fim = await http().get(`/pedidos/${pedidoId}`).set('Authorization', cliente).expect(200);

@@ -46,7 +46,10 @@ export default function Inicio() {
         </ThemedText>
       ) : null}
       {lojas?.map((l) => (
-        <Pressable key={l.id} accessibilityRole="link" onPress={() => router.push({ pathname: '/loja/[id]', params: { id: l.id } })}>
+        <Pressable
+          key={l.id}
+          accessibilityRole="link"
+          onPress={() => router.push({ pathname: '/loja/[id]', params: { id: l.id } })}>
           <Cartao>
             <ThemedText type="smallBold">{l.nome}</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
@@ -66,6 +69,7 @@ export default function Inicio() {
       {usuario ? (
         <>
           <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} />
+          <Botao titulo="Sou entregador" variante="secundario" onPress={() => router.push('/entregador')} />
           <Cartao>
             <ThemedText type="smallBold">Tem um restaurante?</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">

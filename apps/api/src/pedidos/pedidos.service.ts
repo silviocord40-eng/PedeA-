@@ -17,7 +17,7 @@ import {
   statusInicial,
   TransicaoInvalidaError,
 } from '@pedeai/shared';
-import { and, asc, desc, eq, inArray, isNull, notInArray } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNull, notInArray } from 'drizzle-orm';
 import QRCode from 'qrcode';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
@@ -204,11 +204,7 @@ export class PedidosService {
       const entregador = await this.entregadoresService.doRestaurante(restauranteId, extras.entregadorId);
       campos.entregadorId = entregador.id;
     }
-    if (para === 'entregue' && pedido.status === 'em_rota' && pedido.codigoEntrega) {
-      if (extras.codigoEntrega?.replace(/\D/g, '') !== pedido.codigoEntrega) {
-        throw new BadRequestException('Código de entrega errado. Peça ao cliente o código que aparece no app.');
-      }
-    }
+    if (para === 'entregue' && pedido.status === 'em_rota') conferirCodigo(pedido, extras.codigoEntrega);
     await this.mudarStatus(pedido, para, 'restaurante', usuarioId, campos);
     return this.detalhe(pedido.id);
   }
@@ -258,6 +254,53 @@ export class PedidosService {
         await this.db.update(pagamentos).set({ status: 'estornada' }).where(eq(pagamentos.id, pagamento.id));
       }
     }
+  }
+
+  // ---------- Entregador ----------
+
+  /** Cadastros de entregador ligados ao celular de quem entrou (pode trabalhar para mais de um restaurante). */
+  private async cadastrosDoEntregador(usuario: Usuario) {
+    return this.db
+      .select({ id: entregadores.id })
+      .from(entregadores)
+      .where(and(eq(entregadores.telefone, usuario.telefone), eq(entregadores.ativo, true)))
+      .then((l) => l.map((e) => e.id));
+  }
+
+  /** Entregas em rota com este entregador, e as entregues nas últimas 12 horas. */
+  async entregasDoEntregador(usuario: Usuario) {
+    const ids = await this.cadastrosDoEntregador(usuario);
+    if (ids.length === 0) throw new ForbiddenException('Seu celular não está cadastrado como entregador de nenhum restaurante.');
+    const desde = new Date(Date.now() - 12 * 60 * 60 * 1000);
+    const lista = await this.db
+      .select({ pedido: pedidos, restaurante: restaurantes.nome, enderecoRestaurante: restaurantes.enderecoTexto })
+      .from(pedidos)
+      .innerJoin(restaurantes, eq(restaurantes.id, pedidos.restauranteId))
+      .where(
+        and(
+          inArray(pedidos.entregadorId, ids),
+          inArray(pedidos.status, ['em_rota', 'entregue']),
+          gte(pedidos.criadoEm, desde),
+        ),
+      )
+      .orderBy(desc(pedidos.criadoEm))
+      .limit(50);
+    const comItens = await this.comItens(lista.map((l) => l.pedido));
+    return comItens.map((p, i) => ({
+      ...p,
+      restaurante: lista[i]!.restaurante,
+      enderecoRestaurante: lista[i]!.enderecoRestaurante,
+    }));
+  }
+
+  /** O entregador confirma a entrega com o código que o cliente vê no app. */
+  async entregarComoEntregador(usuario: Usuario, pedidoId: string, codigo: string | undefined) {
+    const ids = await this.cadastrosDoEntregador(usuario);
+    const pedido = await this.buscar(pedidoId);
+    if (!pedido.entregadorId || !ids.includes(pedido.entregadorId)) throw new NotFoundException('Pedido não encontrado.');
+    if (pedido.status === 'em_rota') conferirCodigo(pedido, codigo);
+    await this.mudarStatus(pedido, 'entregue', 'entregador', usuario.id);
+    return this.detalhe(pedido.id);
   }
 
   // ---------- Leitura ----------
@@ -510,4 +553,10 @@ export class PedidosService {
 
 function rotulo(status: StatusPedido): string {
   return { recusado: 'recusado', entregue: 'entregue', servido: 'servido', cancelado: 'cancelado' }[status as string] ?? status;
+}
+
+function conferirCodigo(pedido: Pedido, codigo: string | undefined) {
+  if (pedido.codigoEntrega && codigo?.replace(/\D/g, '') !== pedido.codigoEntrega) {
+    throw new BadRequestException('Código de entrega errado. Peça ao cliente o código que aparece no app.');
+  }
 }
