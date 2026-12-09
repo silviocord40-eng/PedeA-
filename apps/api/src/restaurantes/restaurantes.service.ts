@@ -75,6 +75,17 @@ export class RestaurantesService {
     };
   }
 
+  /** Abrir/fechar a loja, aceitar delivery e taxa de entrega. */
+  async ajustar(donoId: string, dados: { aberto?: boolean; aceitaDelivery?: boolean; taxaEntregaCentavos?: number }) {
+    const atual = await this.doDono(donoId);
+    if (Object.keys(dados).length === 0) throw new BadRequestException('Nada para alterar.');
+    if (dados.aberto && atual.situacao !== 'aprovado') {
+      throw new BadRequestException('A loja só pode abrir depois que o cadastro for aprovado.');
+    }
+    const [r] = await this.db.update(restaurantes).set(dados).where(eq(restaurantes.id, atual.id)).returning();
+    return r;
+  }
+
   listar(situacao?: Situacao): Promise<Restaurante[]> {
     const consulta = this.db.select().from(restaurantes).orderBy(desc(restaurantes.criadoEm));
     return situacao ? consulta.where(eq(restaurantes.situacao, situacao)) : consulta;

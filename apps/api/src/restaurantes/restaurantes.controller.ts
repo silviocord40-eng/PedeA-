@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { AutenticadoGuard, Papeis, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
-import { textoObrigatorio } from '../comum/validar.js';
+import { booleanoOpcional, inteiroOpcional, textoObrigatorio } from '../comum/validar.js';
 import { RestaurantesService } from './restaurantes.service.js';
 
 @Controller('restaurantes')
@@ -22,6 +22,20 @@ export class RestaurantesController {
   @Get('meu')
   meu(@UsuarioAtual() usuario: Usuario) {
     return this.restaurantes.doDono(usuario.id);
+  }
+
+  /** Ex.: { "aberto": true } abre a loja para pedidos. */
+  @Patch('meu')
+  ajustar(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
+    const dados = {
+      aberto: booleanoOpcional(corpo, 'aberto'),
+      aceitaDelivery: booleanoOpcional(corpo, 'aceitaDelivery'),
+      taxaEntregaCentavos: inteiroOpcional(corpo, 'taxaEntregaCentavos', 'A taxa de entrega'),
+    };
+    return this.restaurantes.ajustar(
+      usuario.id,
+      Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined)),
+    );
   }
 }
 

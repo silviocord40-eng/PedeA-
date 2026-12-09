@@ -27,7 +27,7 @@ pnpm app         # app no celular (Expo Go ou build de desenvolvimento)
 
 A API funciona sem instalar nada além do Node: por padrão ela usa um PostgreSQL embutido (PGlite), salvo em `apps/api/.pglite`, e aplica as migrações sozinha. Para usar um PostgreSQL de verdade, copie `apps/api/.env.example` para `apps/api/.env` e ajuste `DATABASE_URL`.
 
-Enquanto não houver provedor de SMS, o código de login aparece no terminal da API.
+Enquanto não houver provedor de SMS, o código de login aparece no terminal da API. Enquanto o gateway de pagamento não for contratado, os pagamentos são simulados: nada é cobrado, e `POST /pagamentos/simulado/:id/confirmar` faz o papel do cliente pagando.
 
 ## API
 
@@ -46,6 +46,19 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `POST/PATCH/DELETE /restaurantes/meu/itens[/:id]` | Dono | Itens; `{"disponivel": false}` pausa um item |
 | `POST /restaurantes/meu/itens/:id/grupos` | Dono | Cria um grupo de adicionais com suas opções |
 | `PUT/DELETE /restaurantes/meu/grupos/:id` | Dono | Substitui ou apaga um grupo de adicionais |
+| `PATCH /restaurantes/meu` | Dono | Abrir/fechar a loja, aceitar delivery, taxa de entrega |
+| `GET /lojas` | Público | Lojas aprovadas e em dia, abertas primeiro |
 | `GET /lojas/:id/cardapio` | Público | Cardápio que o cliente vê: só loja aprovada e em dia, só itens disponíveis |
+
+| `POST /pedidos` | Cliente | Pedido de delivery: o preço é calculado no servidor e a cobrança Pix/cartão é criada |
+| `GET /pedidos`, `GET /pedidos/:id` | Cliente | Meus pedidos; o detalhe mostra o código de entrega e o histórico |
+| `POST /pedidos/:id/cancelar` | Cliente | Cancela enquanto não pagou |
+| `GET /restaurantes/meu/pedidos` | Dono | Painel: pedidos em andamento (`?todos=sim` para o histórico) |
+| `POST /restaurantes/meu/pedidos/:id/status` | Dono | Aceitar, recusar, em preparo, pronto, servido ou cancelar (com estorno automático) |
+| `GET/POST/DELETE /restaurantes/meu/mesas` | Dono | Mesas com link do QR Code e conta aberta |
+| `POST /restaurantes/meu/mesas/:id/fechar-conta` | Dono | Fecha a conta depois do pagamento no caixa ou na maquininha |
+| `GET /mesas/:codigo` | Público | Página do QR Code: restaurante, mesa e conta |
+| `POST /mesas/:codigo/pedidos` | Público | Pedido feito na mesa, sem login |
+| `POST /pagamentos/simulado/:id/confirmar` | Dev | Simula o pagamento enquanto o gateway real não está ligado |
 
 O token vai no cabeçalho `Authorization: Bearer <token>`. Admins são os celulares listados em `ADMIN_TELEFONES`.

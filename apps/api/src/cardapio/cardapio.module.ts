@@ -7,5 +7,6 @@ import { CardapioService } from './cardapio.service.js';
   imports: [AuthModule],
   controllers: [MeuCardapioController, CardapioPublicoController],
   providers: [CardapioService],
+  exports: [CardapioService],
 })
 export class CardapioModule {}

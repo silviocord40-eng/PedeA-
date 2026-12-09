@@ -1,0 +1,157 @@
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import type { StatusPedido } from '@pedeai/shared';
+import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
+import type { Usuario } from '../auth/auth.service.js';
+import { CardapioService } from '../cardapio/cardapio.service.js';
+import { textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import type { FormaPagamento } from '../pagamentos/gateway.js';
+import { PedidosService } from './pedidos.service.js';
+import type { ItemSolicitado } from './precificar.js';
+
+function lerItens(corpo: unknown): ItemSolicitado[] {
+  const itens = (corpo as Record<string, unknown> | null | undefined)?.itens;
+  if (!Array.isArray(itens) || itens.length === 0) throw new BadRequestException('O pedido está vazio.');
+  return itens.map((i: Record<string, unknown>) => {
+    if (typeof i?.itemId !== 'string') throw new BadRequestException('Item do pedido sem itemId.');
+    const adicionais = i.adicionais ?? [];
+    if (!Array.isArray(adicionais) || adicionais.some((a) => typeof a !== 'string')) {
+      throw new BadRequestException('Adicionais devem ser uma lista de ids.');
+    }
+    return {
+      itemId: i.itemId,
+      quantidade: typeof i.quantidade === 'number' ? i.quantidade : 1,
+      adicionais: adicionais as string[],
+      observacao: typeof i.observacao === 'string' ? i.observacao.slice(0, 200) : undefined,
+    };
+  });
+}
+
+const STATUS_DO_RESTAURANTE: StatusPedido[] = ['aceito', 'recusado', 'em_preparo', 'pronto', 'servido', 'cancelado'];
+
+/** Pedidos de delivery do cliente logado. */
+@Controller('pedidos')
+@UseGuards(AutenticadoGuard)
+export class ClientePedidosController {
+  constructor(private readonly pedidos: PedidosService) {}
+
+  @Post()
+  criar(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+    const forma = textoObrigatorio(corpo, 'formaPagamento', 'a forma de pagamento (pix ou cartao)');
+    if (forma !== 'pix' && forma !== 'cartao') throw new BadRequestException('Forma de pagamento deve ser pix ou cartao.');
+    return this.pedidos.criarDelivery(u, {
+      restauranteId: textoObrigatorio(corpo, 'restauranteId', 'o restaurante'),
+      itens: lerItens(corpo),
+      endereco: textoObrigatorio(corpo, 'endereco', 'o endereço de entrega'),
+      formaPagamento: forma as FormaPagamento,
+      observacao: textoOpcional(corpo, 'observacao'),
+    });
+  }
+
+  @Get()
+  listar(@UsuarioAtual() u: Usuario) {
+    return this.pedidos.listarDoCliente(u);
+  }
+
+  @Get(':id')
+  ver(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
+    return this.pedidos.doCliente(u, id);
+  }
+
+  @Get(':id/pagamento')
+  pagamento(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
+    return this.pedidos.pagamentoDoPedido(u, id);
+  }
+
+  @Post(':id/cancelar')
+  @HttpCode(200)
+  cancelar(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
+    return this.pedidos.cancelarComoCliente(u, id);
+  }
+}
+
+/** Painel de pedidos e mesas do restaurante. */
+@Controller('restaurantes/meu')
+@UseGuards(AutenticadoGuard)
+export class RestaurantePedidosController {
+  constructor(
+    private readonly pedidos: PedidosService,
+    private readonly cardapio: CardapioService,
+  ) {}
+
+  @Get('pedidos')
+  async listar(@UsuarioAtual() u: Usuario, @Query('todos') todos?: string) {
+    return this.pedidos.listarDoRestaurante(await this.cardapio.restauranteDoDono(u.id), todos !== 'sim');
+  }
+
+  /** Ex.: { "status": "aceito" }. */
+  @Post('pedidos/:id/status')
+  @HttpCode(200)
+  async mudarStatus(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    const status = textoObrigatorio(corpo, 'status', 'o novo status') as StatusPedido;
+    if (!STATUS_DO_RESTAURANTE.includes(status)) throw new BadRequestException('Status inválido.');
+    return this.pedidos.mudarStatusComoRestaurante(await this.cardapio.restauranteDoDono(u.id), id, status, u.id);
+  }
+
+  @Get('mesas')
+  async mesas(@UsuarioAtual() u: Usuario) {
+    return this.pedidos.listarMesas(await this.cardapio.restauranteDoDono(u.id));
+  }
+
+  @Post('mesas')
+  async criarMesa(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+    return this.pedidos.criarMesa(
+      await this.cardapio.restauranteDoDono(u.id),
+      textoObrigatorio(corpo, 'numero', 'o número ou nome da mesa'),
+    );
+  }
+
+  @Delete('mesas/:id')
+  @HttpCode(204)
+  async removerMesa(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
+    await this.pedidos.desativarMesa(await this.cardapio.restauranteDoDono(u.id), id);
+  }
+
+  @Post('mesas/:id/fechar-conta')
+  @HttpCode(200)
+  async fecharConta(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
+    return this.pedidos.fecharConta(await this.cardapio.restauranteDoDono(u.id), id);
+  }
+}
+
+/** Página aberta pelo QR Code da mesa. Não precisa de login. */
+@Controller('mesas')
+export class MesaPublicaController {
+  constructor(private readonly pedidos: PedidosService) {}
+
+  @Get(':codigo')
+  ver(@Param('codigo') codigo: string) {
+    return this.pedidos.paginaDaMesa(codigo);
+  }
+
+  @Post(':codigo/pedidos')
+  pedir(@Param('codigo') codigo: string, @Body() corpo: unknown) {
+    return this.pedidos.criarNaMesa(codigo, {
+      itens: lerItens(corpo),
+      nome: textoOpcional(corpo, 'nome'),
+      observacao: textoOpcional(corpo, 'observacao'),
+    });
+  }
+}
+
+/** Retorno do gateway de pagamento. */
+@Controller('pagamentos')
+export class PagamentosController {
+  constructor(private readonly pedidos: PedidosService) {}
+
+  /**
+   * Só em desenvolvimento: simula o cliente pagando o Pix ou o cartão.
+   * Quando o gateway real entrar, a confirmação vem pelo webhook assinado dele.
+   */
+  @Post('simulado/:id/confirmar')
+  @HttpCode(200)
+  async confirmarSimulado(@Param('id') id: string) {
+    this.pedidos.garantirSimulado();
+    const pagamento = await this.pedidos.pagamentoPorId(id);
+    return this.pedidos.confirmarPagamento('simulado', pagamento.gatewayId);
+  }
+}

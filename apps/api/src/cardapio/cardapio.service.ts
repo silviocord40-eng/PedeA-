@@ -205,8 +205,8 @@ export class CardapioService {
     };
   }
 
-  /** Cardápio que o cliente vê: só lojas aprovadas, com assinatura em dia, e só itens disponíveis. */
-  async publico(restauranteId: string) {
+  /** Loja que pode aparecer para o cliente: aprovada e com assinatura em dia. */
+  async lojaVisivel(restauranteId: string) {
     if (!idValido(restauranteId)) throw new NotFoundException('Restaurante não encontrado.');
     const [loja] = await this.db.select().from(restaurantes).where(eq(restaurantes.id, restauranteId)).limit(1);
     if (!loja || loja.situacao !== 'aprovado') throw new NotFoundException('Restaurante não encontrado.');
@@ -219,18 +219,39 @@ export class CardapioService {
     if (!assinatura || !lojaPodeVender(assinatura, new Date())) {
       throw new ForbiddenException('Este restaurante está temporariamente indisponível no PedeAí.');
     }
+    return loja;
+  }
 
+  /** Lojas que aparecem para o cliente, abertas primeiro. */
+  async lojasVisiveis() {
+    const linhas = await this.db
+      .select({ loja: restaurantes, assinatura: assinaturas })
+      .from(restaurantes)
+      .innerJoin(assinaturas, eq(assinaturas.restauranteId, restaurantes.id))
+      .where(eq(restaurantes.situacao, 'aprovado'))
+      .orderBy(asc(restaurantes.nome));
+    const agora = new Date();
+    return linhas
+      .filter((l) => lojaPodeVender(l.assinatura, agora))
+      .map(({ loja }) => this.resumoLoja(loja))
+      .sort((a, b) => Number(b.aberto) - Number(a.aberto));
+  }
+
+  resumoLoja(loja: typeof restaurantes.$inferSelect) {
     return {
-      restaurante: {
-        id: loja.id,
-        nome: loja.nome,
-        endereco: loja.enderecoTexto,
-        aberto: loja.aberto,
-        aceitaDelivery: loja.aceitaDelivery,
-        taxaEntregaCentavos: loja.taxaEntregaCentavos,
-      },
-      ...(await this.montar(restauranteId, true)),
+      id: loja.id,
+      nome: loja.nome,
+      endereco: loja.enderecoTexto,
+      aberto: loja.aberto,
+      aceitaDelivery: loja.aceitaDelivery,
+      taxaEntregaCentavos: loja.taxaEntregaCentavos,
     };
+  }
+
+  /** Cardápio que o cliente vê: só lojas aprovadas, com assinatura em dia, e só itens disponíveis. */
+  async publico(restauranteId: string) {
+    const loja = await this.lojaVisivel(restauranteId);
+    return { restaurante: this.resumoLoja(loja), ...(await this.montar(restauranteId, true)) };
   }
 
   // ---------- Posse ----------

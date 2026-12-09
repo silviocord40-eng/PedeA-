@@ -1,0 +1,466 @@
+import { randomBytes } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  type Ator,
+  exigeEstorno,
+  gerarCodigoEntrega,
+  podeTransicionar,
+  type StatusPedido,
+  statusFinal,
+  statusInicial,
+  TransicaoInvalidaError,
+} from '@pedeai/shared';
+import { and, asc, desc, eq, inArray, isNull, notInArray } from 'drizzle-orm';
+import type { Usuario } from '../auth/auth.service.js';
+import { CardapioService } from '../cardapio/cardapio.service.js';
+import { idValido } from '../comum/validar.js';
+import { CONFIG, type Config } from '../config.js';
+import { DB, type Db } from '../db/db.js';
+import {
+  contasMesa,
+  historicoStatusPedido,
+  itensPedido,
+  mesas,
+  pagamentos,
+  pedidos,
+  restaurantes,
+} from '../db/schema.js';
+import { type FormaPagamento, GatewayPagamento } from '../pagamentos/gateway.js';
+import { type ItemSolicitado, precificar } from './precificar.js';
+
+type Pedido = typeof pedidos.$inferSelect;
+const FINAIS: StatusPedido[] = ['recusado', 'entregue', 'servido', 'cancelado'];
+
+@Injectable()
+export class PedidosService {
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    @Inject(CONFIG) private readonly config: Config,
+    private readonly cardapio: CardapioService,
+    private readonly gateway: GatewayPagamento,
+  ) {}
+
+  // ---------- Criação ----------
+
+  /** Pedido de delivery: calcula o preço, cria a cobrança e espera o pagamento. */
+  async criarDelivery(
+    cliente: Usuario,
+    dados: {
+      restauranteId: string;
+      itens: ItemSolicitado[];
+      endereco: string;
+      formaPagamento: FormaPagamento;
+      observacao?: string;
+    },
+  ) {
+    const loja = await this.cardapio.lojaVisivel(dados.restauranteId);
+    if (!loja.aberto) throw new ConflictException('O restaurante está fechado agora.');
+    if (!loja.aceitaDelivery) throw new ConflictException('Este restaurante não está fazendo entregas.');
+
+    const { linhas, subtotalCentavos } = precificar(dados.itens, await this.itensDoCardapio(loja.id));
+    const totalCentavos = subtotalCentavos + loja.taxaEntregaCentavos;
+
+    const pedido = await this.db.transaction(async (tx) => {
+      const [p] = await tx
+        .insert(pedidos)
+        .values({
+          restauranteId: loja.id,
+          clienteId: cliente.id,
+          modo: 'delivery',
+          status: statusInicial('delivery'),
+          enderecoEntrega: dados.endereco,
+          formaPagamento: dados.formaPagamento,
+          codigoEntrega: gerarCodigoEntrega(),
+          taxaEntregaCentavos: loja.taxaEntregaCentavos,
+          subtotalCentavos,
+          totalCentavos,
+          observacao: dados.observacao ?? null,
+        })
+        .returning();
+      await tx.insert(itensPedido).values(linhas.map((l) => ({ ...l, pedidoId: p.id })));
+      await tx.insert(historicoStatusPedido).values({ pedidoId: p.id, para: p.status, ator: 'cliente', usuarioId: cliente.id });
+      return p;
+    });
+
+    const cobranca = await this.gateway.criarCobranca({
+      pedidoId: pedido.id,
+      valorCentavos: totalCentavos,
+      forma: dados.formaPagamento,
+      descricao: `Pedido PedeAí em ${loja.nome}`,
+    });
+    const [pagamento] = await this.db
+      .insert(pagamentos)
+      .values({
+        pedidoId: pedido.id,
+        forma: dados.formaPagamento,
+        valorCentavos: totalCentavos,
+        gateway: this.gateway.nome,
+        gatewayId: cobranca.gatewayId,
+        pixCopiaECola: cobranca.pixCopiaECola ?? null,
+        urlPagamento: cobranca.urlPagamento ?? null,
+      })
+      .returning();
+    await this.db.update(pedidos).set({ pagamentoGatewayId: cobranca.gatewayId }).where(eq(pedidos.id, pedido.id));
+
+    return { ...(await this.detalhe(pedido.id)), pagamento: this.resumoPagamento(pagamento) };
+  }
+
+  /** Pedido feito pelo QR Code da mesa: vai direto para a cozinha; paga-se no caixa ou na maquininha. */
+  async criarNaMesa(codigoQr: string, dados: { itens: ItemSolicitado[]; nome?: string; observacao?: string }) {
+    const { mesa, loja } = await this.mesaPorCodigo(codigoQr);
+    if (!loja.aberto) throw new ConflictException('O restaurante não está recebendo pedidos agora.');
+
+    const { linhas, subtotalCentavos } = precificar(dados.itens, await this.itensDoCardapio(loja.id));
+
+    const pedido = await this.db.transaction(async (tx) => {
+      let [conta] = await tx
+        .select()
+        .from(contasMesa)
+        .where(and(eq(contasMesa.mesaId, mesa.id), isNull(contasMesa.pagaEm)))
+        .limit(1);
+      if (!conta) [conta] = await tx.insert(contasMesa).values({ mesaId: mesa.id }).returning();
+
+      const [p] = await tx
+        .insert(pedidos)
+        .values({
+          restauranteId: loja.id,
+          modo: 'mesa',
+          status: statusInicial('mesa'),
+          contaMesaId: conta.id,
+          nomeCliente: dados.nome ?? null,
+          subtotalCentavos,
+          totalCentavos: subtotalCentavos,
+          observacao: dados.observacao ?? null,
+        })
+        .returning();
+      await tx.insert(itensPedido).values(linhas.map((l) => ({ ...l, pedidoId: p.id })));
+      await tx.insert(historicoStatusPedido).values({ pedidoId: p.id, para: p.status, ator: 'cliente' });
+      return p;
+    });
+    return this.detalhe(pedido.id);
+  }
+
+  // ---------- Pagamento ----------
+
+  /** Chamado pelo webhook do gateway (ou pelo simulador) quando a cobrança é paga. */
+  async confirmarPagamento(gateway: string, gatewayId: string) {
+    const [pagamento] = await this.db
+      .select()
+      .from(pagamentos)
+      .where(and(eq(pagamentos.gateway, gateway), eq(pagamentos.gatewayId, gatewayId)))
+      .limit(1);
+    if (!pagamento) throw new NotFoundException('Pagamento não encontrado.');
+    if (pagamento.status === 'paga') return this.detalhe(pagamento.pedidoId); // webhook repetido
+
+    const [pedido] = await this.db.select().from(pedidos).where(eq(pedidos.id, pagamento.pedidoId)).limit(1);
+    await this.db
+      .update(pagamentos)
+      .set({ status: 'paga', pagoEm: new Date() })
+      .where(eq(pagamentos.id, pagamento.id));
+
+    if (pedido.status === 'aguardando_pagamento') {
+      await this.mudarStatus(pedido, 'pago', 'sistema');
+    } else {
+      // Pagou depois de o pedido ser cancelado: devolve o dinheiro.
+      await this.gateway.estornar(gatewayId, pagamento.valorCentavos);
+      await this.db.update(pagamentos).set({ status: 'estornada' }).where(eq(pagamentos.id, pagamento.id));
+    }
+    return this.detalhe(pedido.id);
+  }
+
+  async pagamentoPorId(id: string) {
+    if (!idValido(id)) throw new NotFoundException('Pagamento não encontrado.');
+    const [p] = await this.db.select().from(pagamentos).where(eq(pagamentos.id, id)).limit(1);
+    if (!p) throw new NotFoundException('Pagamento não encontrado.');
+    return p;
+  }
+
+  // ---------- Status ----------
+
+  /** Restaurante avança o pedido (aceitar, recusar, em preparo, pronto, servido, cancelar). */
+  async mudarStatusComoRestaurante(restauranteId: string, pedidoId: string, para: StatusPedido, usuarioId: string) {
+    const pedido = await this.buscar(pedidoId);
+    if (pedido.restauranteId !== restauranteId) throw new NotFoundException('Pedido não encontrado.');
+    await this.mudarStatus(pedido, para, 'restaurante', usuarioId);
+    return this.detalhe(pedido.id);
+  }
+
+  /** Cliente só pode cancelar enquanto não pagou. */
+  async cancelarComoCliente(cliente: Usuario, pedidoId: string) {
+    const pedido = await this.buscar(pedidoId);
+    if (pedido.clienteId !== cliente.id) throw new NotFoundException('Pedido não encontrado.');
+    await this.mudarStatus(pedido, 'cancelado', 'cliente', cliente.id);
+    return this.detalhe(pedido.id);
+  }
+
+  private async mudarStatus(pedido: Pedido, para: StatusPedido, ator: Ator, usuarioId?: string) {
+    if (!podeTransicionar(pedido.modo, pedido.status, para, ator)) {
+      const erro = new TransicaoInvalidaError(pedido.modo, pedido.status, para, ator);
+      throw new ConflictException(
+        statusFinal(pedido.status) ? `Este pedido já foi ${rotulo(pedido.status)}.` : erro.message,
+      );
+    }
+
+    // Atualiza só se o status ainda for o mesmo (evita duas pessoas mudando ao mesmo tempo).
+    const [atualizado] = await this.db
+      .update(pedidos)
+      .set({ status: para })
+      .where(and(eq(pedidos.id, pedido.id), eq(pedidos.status, pedido.status)))
+      .returning();
+    if (!atualizado) throw new ConflictException('O pedido mudou enquanto você mexia nele. Atualize a tela.');
+
+    await this.db
+      .insert(historicoStatusPedido)
+      .values({ pedidoId: pedido.id, de: pedido.status, para, ator, usuarioId: usuarioId ?? null });
+
+    if (exigeEstorno(pedido.modo, pedido.status, para) && pedido.pagamentoGatewayId) {
+      const [pagamento] = await this.db
+        .select()
+        .from(pagamentos)
+        .where(eq(pagamentos.gatewayId, pedido.pagamentoGatewayId))
+        .limit(1);
+      if (pagamento?.status === 'paga') {
+        await this.gateway.estornar(pagamento.gatewayId, pagamento.valorCentavos);
+        await this.db.update(pagamentos).set({ status: 'estornada' }).where(eq(pagamentos.id, pagamento.id));
+      }
+    }
+  }
+
+  // ---------- Leitura ----------
+
+  async doCliente(cliente: Usuario, pedidoId: string) {
+    const pedido = await this.buscar(pedidoId);
+    if (pedido.clienteId !== cliente.id) throw new NotFoundException('Pedido não encontrado.');
+    return this.detalhe(pedido.id, { comCodigoEntrega: true });
+  }
+
+  async listarDoCliente(cliente: Usuario) {
+    const lista = await this.db
+      .select({ pedido: pedidos, restaurante: restaurantes.nome })
+      .from(pedidos)
+      .innerJoin(restaurantes, eq(restaurantes.id, pedidos.restauranteId))
+      .where(eq(pedidos.clienteId, cliente.id))
+      .orderBy(desc(pedidos.criadoEm))
+      .limit(50);
+    return lista.map(({ pedido, restaurante }) => ({ ...this.publicar(pedido), restaurante }));
+  }
+
+  /**
+   * Painel do restaurante. Pedidos de delivery só aparecem depois de pagos.
+   * `ativos` mostra só o que ainda não terminou.
+   */
+  async listarDoRestaurante(restauranteId: string, ativos: boolean) {
+    const condicoes = [eq(pedidos.restauranteId, restauranteId), notInArray(pedidos.status, ['aguardando_pagamento'])];
+    if (ativos) condicoes.push(notInArray(pedidos.status, FINAIS));
+    const lista = await this.db
+      .select()
+      .from(pedidos)
+      .where(and(...condicoes))
+      .orderBy(ativos ? asc(pedidos.criadoEm) : desc(pedidos.criadoEm))
+      .limit(100);
+    return this.comItens(lista);
+  }
+
+  async detalhe(pedidoId: string, opcoes: { comCodigoEntrega?: boolean } = {}) {
+    const pedido = await this.buscar(pedidoId);
+    const [comItens] = await this.comItens([pedido], opcoes);
+    const historico = await this.db
+      .select({ de: historicoStatusPedido.de, para: historicoStatusPedido.para, em: historicoStatusPedido.criadoEm })
+      .from(historicoStatusPedido)
+      .where(eq(historicoStatusPedido.pedidoId, pedido.id))
+      .orderBy(asc(historicoStatusPedido.criadoEm));
+    return { ...comItens, historico };
+  }
+
+  private async comItens(lista: Pedido[], opcoes: { comCodigoEntrega?: boolean } = {}) {
+    if (lista.length === 0) return [];
+    const itens = await this.db
+      .select()
+      .from(itensPedido)
+      .where(
+        inArray(
+          itensPedido.pedidoId,
+          lista.map((p) => p.id),
+        ),
+      );
+    return lista.map((p) => ({
+      ...this.publicar(p, opcoes),
+      itens: itens
+        .filter((i) => i.pedidoId === p.id)
+        .map((i) => ({
+          nome: i.nome,
+          quantidade: i.quantidade,
+          precoUnitarioCentavos: i.precoUnitarioCentavos,
+          adicionais: i.adicionaisTexto,
+          observacao: i.observacao,
+        })),
+    }));
+  }
+
+  /** O código de entrega só vai para o cliente; o restaurante e o entregador não o veem. */
+  private publicar(p: Pedido, { comCodigoEntrega = false } = {}) {
+    const { codigoEntrega, pagamentoGatewayId: _gateway, ...resto } = p;
+    return { ...resto, numero: p.id.slice(0, 4).toUpperCase(), ...(comCodigoEntrega ? { codigoEntrega } : {}) };
+  }
+
+  private resumoPagamento(p: typeof pagamentos.$inferSelect) {
+    return {
+      id: p.id,
+      forma: p.forma,
+      status: p.status,
+      valorCentavos: p.valorCentavos,
+      pixCopiaECola: p.pixCopiaECola,
+      urlPagamento: p.urlPagamento,
+      simulado: p.gateway === 'simulado',
+    };
+  }
+
+  async pagamentoDoPedido(cliente: Usuario, pedidoId: string) {
+    const pedido = await this.buscar(pedidoId);
+    if (pedido.clienteId !== cliente.id) throw new NotFoundException('Pedido não encontrado.');
+    const [p] = await this.db
+      .select()
+      .from(pagamentos)
+      .where(eq(pagamentos.pedidoId, pedido.id))
+      .orderBy(desc(pagamentos.criadoEm))
+      .limit(1);
+    if (!p) throw new NotFoundException('Este pedido não tem pagamento pelo app.');
+    return this.resumoPagamento(p);
+  }
+
+  private async buscar(id: string): Promise<Pedido> {
+    if (!idValido(id)) throw new NotFoundException('Pedido não encontrado.');
+    const [p] = await this.db.select().from(pedidos).where(eq(pedidos.id, id)).limit(1);
+    if (!p) throw new NotFoundException('Pedido não encontrado.');
+    return p;
+  }
+
+  private async itensDoCardapio(restauranteId: string) {
+    const { categorias, semCategoria } = await this.cardapio.montar(restauranteId);
+    return [...categorias.flatMap((c) => c.itens), ...semCategoria];
+  }
+
+  // ---------- Mesas ----------
+
+  async mesaPorCodigo(codigoQr: string) {
+    const [linha] = await this.db
+      .select({ mesa: mesas })
+      .from(mesas)
+      .where(and(eq(mesas.codigoQr, codigoQr), eq(mesas.ativa, true)))
+      .limit(1);
+    if (!linha) throw new NotFoundException('Mesa não encontrada. Peça ajuda ao garçom.');
+    const loja = await this.cardapio.lojaVisivel(linha.mesa.restauranteId);
+    return { mesa: linha.mesa, loja };
+  }
+
+  /** Dados que a página do QR Code mostra: restaurante, número da mesa e pedidos da conta aberta. */
+  async paginaDaMesa(codigoQr: string) {
+    const { mesa, loja } = await this.mesaPorCodigo(codigoQr);
+    return {
+      restaurante: this.cardapio.resumoLoja(loja),
+      mesa: { numero: mesa.numero },
+      conta: await this.contaAberta(mesa.id),
+    };
+  }
+
+  async contaAberta(mesaId: string) {
+    const [conta] = await this.db
+      .select()
+      .from(contasMesa)
+      .where(and(eq(contasMesa.mesaId, mesaId), isNull(contasMesa.pagaEm)))
+      .limit(1);
+    if (!conta) return null;
+    const lista = await this.db
+      .select()
+      .from(pedidos)
+      .where(eq(pedidos.contaMesaId, conta.id))
+      .orderBy(asc(pedidos.criadoEm));
+    const comItens = await this.comItens(lista);
+    const validos = comItens.filter((p) => p.status !== 'cancelado' && p.status !== 'recusado');
+    return {
+      id: conta.id,
+      abertaEm: conta.abertaEm,
+      pedidos: comItens,
+      totalCentavos: validos.reduce((t, p) => t + p.totalCentavos, 0),
+    };
+  }
+
+  async listarMesas(restauranteId: string) {
+    const lista = await this.db
+      .select()
+      .from(mesas)
+      .where(and(eq(mesas.restauranteId, restauranteId), eq(mesas.ativa, true)))
+      .orderBy(asc(mesas.numero));
+    return Promise.all(
+      lista.map(async (m) => ({
+        id: m.id,
+        numero: m.numero,
+        link: `${this.config.appUrl}/mesa/${m.codigoQr}`,
+        conta: await this.contaAberta(m.id),
+      })),
+    );
+  }
+
+  async criarMesa(restauranteId: string, numero: string) {
+    const [existente] = await this.db
+      .select()
+      .from(mesas)
+      .where(and(eq(mesas.restauranteId, restauranteId), eq(mesas.numero, numero)))
+      .limit(1);
+    if (existente?.ativa) throw new ConflictException(`A mesa ${numero} já existe.`);
+    const codigoQr = randomBytes(9).toString('base64url');
+    const [mesa] = existente
+      ? await this.db.update(mesas).set({ ativa: true, codigoQr }).where(eq(mesas.id, existente.id)).returning()
+      : await this.db.insert(mesas).values({ restauranteId, numero, codigoQr }).returning();
+    return { id: mesa.id, numero: mesa.numero, link: `${this.config.appUrl}/mesa/${mesa.codigoQr}` };
+  }
+
+  async desativarMesa(restauranteId: string, mesaId: string) {
+    const mesa = await this.mesaDoRestaurante(restauranteId, mesaId);
+    if (await this.contaAberta(mesa.id)) throw new ConflictException('Feche a conta da mesa antes de removê-la.');
+    await this.db.update(mesas).set({ ativa: false }).where(eq(mesas.id, mesa.id));
+  }
+
+  /** O garçom recebeu no caixa ou na maquininha: fecha a conta da mesa. */
+  async fecharConta(restauranteId: string, mesaId: string) {
+    const mesa = await this.mesaDoRestaurante(restauranteId, mesaId);
+    const conta = await this.contaAberta(mesa.id);
+    if (!conta) throw new BadRequestException('Esta mesa não tem conta aberta.');
+    const pendentes = conta.pedidos.filter((p) => !FINAIS.includes(p.status));
+    if (pendentes.length) {
+      throw new ConflictException('Ainda há pedidos desta mesa em andamento. Marque-os como servidos ou cancele.');
+    }
+    await this.db.update(contasMesa).set({ pagaEm: new Date() }).where(eq(contasMesa.id, conta.id));
+    return { ...conta, pagaEm: new Date() };
+  }
+
+  private async mesaDoRestaurante(restauranteId: string, mesaId: string) {
+    if (!idValido(mesaId)) throw new NotFoundException('Mesa não encontrada.');
+    const [m] = await this.db
+      .select()
+      .from(mesas)
+      .where(and(eq(mesas.id, mesaId), eq(mesas.restauranteId, restauranteId), eq(mesas.ativa, true)))
+      .limit(1);
+    if (!m) throw new NotFoundException('Mesa não encontrada.');
+    return m;
+  }
+
+  ehSimulado(): boolean {
+    return this.gateway.nome === 'simulado';
+  }
+
+  garantirSimulado(): void {
+    if (!this.ehSimulado()) throw new ForbiddenException('Simulador de pagamento desligado.');
+  }
+}
+
+function rotulo(status: StatusPedido): string {
+  return { recusado: 'recusado', entregue: 'entregue', servido: 'servido', cancelado: 'cancelado' }[status as string] ?? status;
+}
