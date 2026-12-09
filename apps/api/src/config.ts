@@ -1,4 +1,5 @@
 import { Logger } from '@nestjs/common';
+import { normalizarTelefone } from '@pedeai/shared';
 
 const logger = new Logger('Config');
 
@@ -32,10 +33,17 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     databaseUrl: env.DATABASE_URL ?? 'pglite:./.pglite',
     jwtSecret,
+    // Aceita o celular em qualquer formato: +5527999999999, 27999999999, (27) 99999-9999...
     adminTelefones: (env.ADMIN_TELEFONES ?? '')
-      .split(',')
+      .split(/[,;]/)
       .map((t) => t.trim())
-      .filter(Boolean),
+      .filter(Boolean)
+      .map((t) => {
+        const n = normalizarTelefone(t);
+        if (!n) logger.warn(`ADMIN_TELEFONES: "${t}" não é um celular válido e foi ignorado.`);
+        return n;
+      })
+      .filter((t): t is string => !!t),
     appUrl: comEsquema(env.APP_URL ?? env.RENDER_EXTERNAL_URL ?? 'http://localhost:8081').replace(/\/$/, ''),
     gatewayPagamento: 'simulado',
     push: env.PUSH === 'expo' ? 'expo' : 'console',

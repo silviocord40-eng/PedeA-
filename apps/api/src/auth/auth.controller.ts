@@ -57,8 +57,9 @@ export class AuthController {
 
   @Get('eu')
   @UseGuards(AutenticadoGuard)
-  eu(@UsuarioAtual() usuario: Usuario) {
-    return publicarUsuario(usuario);
+  async eu(@UsuarioAtual() usuario: Usuario) {
+    // Quem entrou para a lista de administradores depois do login vira admin sem precisar sair e entrar.
+    return publicarUsuario(await this.auth.ajustarPapel(usuario));
   }
 }
 

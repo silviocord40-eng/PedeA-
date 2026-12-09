@@ -1,7 +1,7 @@
 # Publicação de demonstração no Render (https://render.com).
 # No painel do Render: New > Blueprint > escolha este repositório.
 # Ele cria um serviço (API + app web no mesmo endereço) e o banco PostgreSQL.
-# Ao criar, o Render pede ADMIN_TELEFONES: coloque o seu celular no formato +5527999999999.
+# Ao criar, o Render pede ADMIN_TELEFONES: coloque o seu celular com DDD (ex.: 27999999999). Vários: separe por vírgula.
 
 databases:
   - name: pedeai-db
