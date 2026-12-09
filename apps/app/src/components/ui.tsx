@@ -18,7 +18,7 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 /** Tela com rolagem, largura máxima na web e teclado que não cobre os campos. */
-export function Tela({ children }: { children: ReactNode }) {
+export function Tela({ children, rodape }: { children: ReactNode; rodape?: ReactNode }) {
   const tema = useTheme();
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: tema.background }} edges={['bottom']}>
@@ -26,6 +26,11 @@ export function Tela({ children }: { children: ReactNode }) {
         <ScrollView contentContainerStyle={estilos.rolagem} keyboardShouldPersistTaps="handled">
           <View style={estilos.conteudo}>{children}</View>
         </ScrollView>
+        {rodape ? (
+          <View style={[estilos.rodape, { borderTopColor: tema.border, backgroundColor: tema.background }]}>
+            <View style={estilos.conteudo}>{rodape}</View>
+          </View>
+        ) : null}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -192,6 +197,7 @@ const estilos = StyleSheet.create({
   pilula: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
   rolagem: { flexGrow: 1, alignItems: 'center', padding: Spacing.four },
   conteudo: { width: '100%', maxWidth: Math.min(MaxContentWidth, 480), gap: Spacing.three },
+  rodape: { alignItems: 'center', paddingHorizontal: Spacing.four, paddingVertical: Spacing.three, borderTopWidth: 1 },
   campo: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 16 },
   campoSenha: { flexDirection: 'row', alignItems: 'center', paddingVertical: 0, paddingRight: Spacing.two },
   entradaSenha: { flex: 1, fontSize: 16, paddingVertical: 12, outlineStyle: 'none' } as object,

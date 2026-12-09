@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { CardapioCliente } from '@/components/cardapio-cliente';
-import type { Escolha } from '@/components/escolher-item';
+import { type Escolha, resumoDaSelecao, type Selecao } from '@/components/escolher-item';
 import { CabecalhoLoja } from '@/components/cabecalho-loja';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
@@ -27,6 +27,7 @@ export default function MesaTela() {
   const [pagina, setPagina] = useState<PaginaMesa | null>(null);
   const [cardapio, setCardapio] = useState<CardapioPublico | null>(null);
   const [linhas, setLinhas] = useState<(Escolha & { chave: number })[]>([]);
+  const [selecao, setSelecao] = useState<Selecao>({});
   const [nome, setNome] = useState('');
   const [observacao, setObservacao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -88,8 +89,30 @@ export default function MesaTela() {
     return <Tela>{erro ? <Erro mensagem={erro} /> : <ActivityIndicator />}</Tela>;
   }
 
+  const resumo = cardapio ? resumoDaSelecao(cardapio, selecao) : null;
+  const rodape =
+    resumo && (resumo.quantidade > 0 || resumo.pendentes.length > 0) ? (
+      <>
+        {resumo.pendentes.length ? (
+          <ThemedText type="small" style={{ textAlign: 'center' }}>
+            Escolha as opções de {resumo.pendentes.join(', ')}.
+          </ThemedText>
+        ) : null}
+        <Botao
+          titulo={`Adicionar ao pedido · ${formatarPreco(resumo.totalCentavos)}`}
+          desativado={resumo.quantidade === 0 || resumo.pendentes.length > 0}
+          onPress={() => {
+            setAviso(null);
+            const agora = Date.now();
+            setLinhas((ls) => [...ls, ...resumo.escolhas.map((e, i) => ({ ...e, chave: agora + i }))]);
+            setSelecao({});
+          }}
+        />
+      </>
+    ) : null;
+
   return (
-    <Tela>
+    <Tela rodape={rodape}>
       <CabecalhoLoja restaurante={pagina.restaurante}>
         <ThemedText themeColor="textSecondary">
           Mesa {pagina.mesa.numero} · peça por aqui e pague no caixa ou na maquininha.
@@ -118,13 +141,7 @@ export default function MesaTela() {
       ) : null}
 
       {cardapio ? (
-        <CardapioCliente
-          cardapio={cardapio}
-          aoAdicionar={(e) => {
-            setAviso(null);
-            setLinhas((ls) => [...ls, { ...e, chave: Date.now() }]);
-          }}
-        />
+        <CardapioCliente cardapio={cardapio} selecao={selecao} aoMudar={setSelecao} />
       ) : (
         <ActivityIndicator />
       )}

@@ -1,12 +1,10 @@
-import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Miniatura } from '@/components/campo-foto';
 import { ThemedText } from '@/components/themed-text';
-import { Botao } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { ItemCardapio } from '@/lib/api';
+import type { Cardapio, ItemCardapio } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 
 export interface Escolha {
@@ -18,52 +16,89 @@ export interface Escolha {
   precoUnitarioCentavos: number;
 }
 
-/** Item do cardápio que abre para escolher adicionais e quantidade. */
-export function ItemParaEscolher({ item, aoAdicionar }: { item: ItemCardapio; aoAdicionar: (e: Escolha) => void }) {
-  const tema = useTheme();
-  const [aberto, setAberto] = useState(false);
-  const [escolhidos, setEscolhidos] = useState<string[]>([]);
-  const [quantidade, setQuantidade] = useState(1);
+/** O que o cliente marcou em cada produto e ainda não salvou no carrinho. */
+export type Selecao = Record<string, { quantidade: number; adicionais: string[] }>;
 
-  const todos = item.grupos.flatMap((g) => g.adicionais);
-  const extras = todos.filter((a) => escolhidos.includes(a.id)).reduce((t, a) => t + a.precoCentavos, 0);
-  const faltando = item.grupos.find((g) => g.adicionais.filter((a) => escolhidos.includes(a.id)).length < g.minimo);
+const extrasDe = (item: ItemCardapio, adicionais: string[]) =>
+  item.grupos
+    .flatMap((g) => g.adicionais)
+    .filter((a) => adicionais.includes(a.id))
+    .reduce((t, a) => t + a.precoCentavos, 0);
+
+/** Grupo obrigatório que ainda não foi escolhido, se houver. */
+export const grupoFaltando = (item: ItemCardapio, adicionais: string[]) =>
+  item.grupos.find((g) => g.adicionais.filter((a) => adicionais.includes(a.id)).length < g.minimo);
+
+const todosOsItens = (c: Cardapio) => [...c.categorias.flatMap((s) => s.itens), ...c.semCategoria];
+
+/** Resumo da seleção: o que vai para o carrinho, total e o que ainda falta escolher. */
+export function resumoDaSelecao(cardapio: Cardapio, selecao: Selecao) {
+  const escolhas: Escolha[] = [];
+  const pendentes: string[] = [];
+  for (const item of todosOsItens(cardapio)) {
+    const s = selecao[item.id];
+    if (!s || s.quantidade <= 0) continue;
+    if (grupoFaltando(item, s.adicionais)) {
+      pendentes.push(item.nome);
+      continue;
+    }
+    const todos = item.grupos.flatMap((g) => g.adicionais);
+    escolhas.push({
+      itemId: item.id,
+      nome: item.nome,
+      quantidade: s.quantidade,
+      adicionais: s.adicionais,
+      adicionaisTexto: todos
+        .filter((a) => s.adicionais.includes(a.id))
+        .map((a) => a.nome)
+        .join(', '),
+      precoUnitarioCentavos: item.precoCentavos + extrasDe(item, s.adicionais),
+    });
+  }
+  return {
+    escolhas,
+    pendentes,
+    quantidade: escolhas.reduce((t, e) => t + e.quantidade, 0),
+    totalCentavos: escolhas.reduce((t, e) => t + e.precoUnitarioCentavos * e.quantidade, 0),
+  };
+}
+
+/** Produto do cardápio com foto, descrição, preço e quantidade. As opções abrem ao escolher. */
+export function ItemParaEscolher({
+  item,
+  escolha,
+  aoMudar,
+}: {
+  item: ItemCardapio;
+  escolha?: { quantidade: number; adicionais: string[] };
+  aoMudar: (e: { quantidade: number; adicionais: string[] }) => void;
+}) {
+  const tema = useTheme();
+  const quantidade = escolha?.quantidade ?? 0;
+  const adicionais = escolha?.adicionais ?? [];
+  const faltando = quantidade > 0 ? grupoFaltando(item, adicionais) : undefined;
+  const mudarQuantidade = (q: number) => aoMudar({ quantidade: Math.max(0, Math.min(50, q)), adicionais });
 
   function alternar(grupoId: string, adicionalId: string) {
     const grupo = item.grupos.find((g) => g.id === grupoId)!;
-    const doGrupo = escolhidos.filter((id) => grupo.adicionais.some((a) => a.id === id));
-    if (escolhidos.includes(adicionalId)) {
-      setEscolhidos(escolhidos.filter((id) => id !== adicionalId));
-    } else if (grupo.maximo === 1) {
-      setEscolhidos([...escolhidos.filter((id) => !doGrupo.includes(id)), adicionalId]);
-    } else if (doGrupo.length < grupo.maximo) {
-      setEscolhidos([...escolhidos, adicionalId]);
-    }
-  }
-
-  function adicionar() {
-    aoAdicionar({
-      itemId: item.id,
-      nome: item.nome,
-      quantidade,
-      adicionais: escolhidos,
-      adicionaisTexto: todos
-        .filter((a) => escolhidos.includes(a.id))
-        .map((a) => a.nome)
-        .join(', '),
-      precoUnitarioCentavos: item.precoCentavos + extras,
-    });
-    setAberto(false);
-    setEscolhidos([]);
-    setQuantidade(1);
+    const doGrupo = adicionais.filter((id) => grupo.adicionais.some((a) => a.id === id));
+    let novos = adicionais;
+    if (adicionais.includes(adicionalId)) novos = adicionais.filter((id) => id !== adicionalId);
+    else if (grupo.maximo === 1) novos = [...adicionais.filter((id) => !doGrupo.includes(id)), adicionalId];
+    else if (doGrupo.length < grupo.maximo) novos = [...adicionais, adicionalId];
+    aoMudar({ quantidade, adicionais: novos });
   }
 
   return (
-    <View style={[estilos.item, { borderTopColor: tema.border }]}>
-      <Pressable accessibilityRole="button" onPress={() => setAberto(!aberto)} style={estilos.cabecalho}>
-        {item.fotoUrl ? <Miniatura url={item.fotoUrl} tamanho={64} /> : null}
-        <View style={{ flex: 1 }}>
-          <ThemedText>{item.nome}</ThemedText>
+    <View
+      style={[
+        estilos.item,
+        { borderColor: quantidade > 0 ? tema.primary : tema.border, backgroundColor: tema.background },
+      ]}>
+      <View style={estilos.linha}>
+        <Miniatura url={item.fotoUrl} rotulo={item.nome} tamanho={96} />
+        <View style={{ flex: 1, gap: Spacing.half }}>
+          <ThemedText type="smallBold">{item.nome}</ThemedText>
           {item.descricao ? (
             <ThemedText type="small" themeColor="textSecondary">
               {item.descricao}
@@ -75,23 +110,49 @@ export function ItemParaEscolher({ item, aoAdicionar }: { item: ItemCardapio; ao
             </ThemedText>
           ) : null}
         </View>
-        <ThemedText type="smallBold">{formatarPreco(item.precoCentavos)}</ThemedText>
-      </Pressable>
+      </View>
+      <View style={estilos.rodape}>
+        <ThemedText type="smallBold" style={{ flex: 1 }}>
+          {formatarPreco(item.precoCentavos + extrasDe(item, adicionais))}
+        </ThemedText>
+        {quantidade === 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Escolher ${item.nome}`}
+            onPress={() => mudarQuantidade(1)}
+            style={[estilos.escolher, { backgroundColor: tema.primary }]}>
+            <ThemedText type="smallBold" style={{ color: tema.onPrimary }}>
+              Escolher
+            </ThemedText>
+          </Pressable>
+        ) : (
+          <View style={estilos.quantidade}>
+            <BotaoRedondo texto="−" rotulo={`Tirar um ${item.nome}`} onPress={() => mudarQuantidade(quantidade - 1)} />
+            <ThemedText type="smallBold" style={{ minWidth: 24, textAlign: 'center' }}>
+              {quantidade}
+            </ThemedText>
+            <BotaoRedondo texto="+" rotulo={`Mais um ${item.nome}`} onPress={() => mudarQuantidade(quantidade + 1)} />
+          </View>
+        )}
+      </View>
 
-      {aberto ? (
+      {quantidade > 0 && item.grupos.length > 0 ? (
         <View style={{ gap: Spacing.two }}>
           {item.grupos.map((g) => (
             <View key={g.id} style={{ gap: Spacing.one }}>
               <ThemedText type="smallBold">
                 {g.nome}{' '}
-                <ThemedText type="small" themeColor="textSecondary">
+                <ThemedText
+                  type="small"
+                  themeColor={faltando?.id === g.id ? undefined : 'textSecondary'}
+                  style={faltando?.id === g.id ? { color: tema.danger } : undefined}>
                   {g.minimo > 0
                     ? `(obrigatório, escolha ${g.minimo === g.maximo ? g.minimo : `${g.minimo} a ${g.maximo}`})`
                     : `(opcional, até ${g.maximo})`}
                 </ThemedText>
               </ThemedText>
               {g.adicionais.map((a) => {
-                const marcado = escolhidos.includes(a.id);
+                const marcado = adicionais.includes(a.id);
                 return (
                   <Pressable
                     key={a.id}
@@ -114,29 +175,41 @@ export function ItemParaEscolher({ item, aoAdicionar }: { item: ItemCardapio; ao
               })}
             </View>
           ))}
-          <View style={estilos.quantidade}>
-            <Botao titulo="−" variante="secundario" onPress={() => setQuantidade(Math.max(1, quantidade - 1))} />
-            <ThemedText type="smallBold">{quantidade}</ThemedText>
-            <Botao titulo="+" variante="secundario" onPress={() => setQuantidade(Math.min(50, quantidade + 1))} />
-          </View>
-          <Botao
-            titulo={
-              faltando
-                ? `Escolha: ${faltando.nome}`
-                : `Adicionar ${formatarPreco((item.precoCentavos + extras) * quantidade)}`
-            }
-            onPress={adicionar}
-            desativado={!!faltando}
-          />
         </View>
       ) : null}
     </View>
   );
 }
 
+function BotaoRedondo({ texto, rotulo, onPress }: { texto: string; rotulo: string; onPress: () => void }) {
+  const tema = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={rotulo}
+      onPress={onPress}
+      hitSlop={6}
+      style={[estilos.redondo, { borderColor: tema.primary }]}>
+      <ThemedText type="smallBold" style={{ color: tema.primary, fontSize: 20, lineHeight: 22 }}>
+        {texto}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
 const estilos = StyleSheet.create({
-  item: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.two, gap: Spacing.two },
-  cabecalho: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  item: { borderWidth: 1, borderRadius: 16, padding: Spacing.three, gap: Spacing.two },
+  linha: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three },
+  rodape: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  escolher: { borderRadius: 999, paddingHorizontal: Spacing.four, paddingVertical: Spacing.two },
+  quantidade: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  redondo: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   opcao: { flexDirection: 'row', borderWidth: 1, borderRadius: 10, padding: Spacing.two },
-  quantidade: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, justifyContent: 'center' },
 });
