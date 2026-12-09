@@ -383,6 +383,7 @@ export class PedidosService {
               nome: entregadores.nome,
               telefone: entregadores.telefone,
               marcaMoto: entregadores.marcaMoto,
+              fotoUrl: entregadores.fotoUrl,
               modeloMoto: entregadores.modeloMoto,
               latitude: entregadores.latitude,
               longitude: entregadores.longitude,
@@ -586,6 +587,7 @@ function publicarEntregador(
         nome: string;
         telefone: string;
         marcaMoto: string | null;
+        fotoUrl: string | null;
         modeloMoto: string | null;
         latitude: number | null;
         longitude: number | null;

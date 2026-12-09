@@ -244,6 +244,8 @@ export class CardapioService {
       id: loja.id,
       nome: loja.nome,
       endereco: loja.enderecoTexto,
+      logoUrl: loja.logoUrl,
+      fotoUrl: loja.fotoUrl,
       aberto: loja.aberto,
       aceitaDelivery: loja.aceitaDelivery,
       taxaEntregaCentavos: loja.taxaEntregaCentavos,

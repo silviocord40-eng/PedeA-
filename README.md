@@ -61,6 +61,8 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `POST /entregador/entregas/:id/entregue` | Entregador | Confirma a entrega com o código que o cliente vê no app |
 | `POST /entregador/localizacao` | Entregador | Posição do celular durante a entrega (o cliente vê no mapa com o pedido em rota) |
 | `POST /dispositivos`, `DELETE /dispositivos/:token` | Logado | Registra o celular para notificações push |
+| `POST /imagens` | Logado | Envia uma foto (JPG, PNG ou WebP até 1 MB, em base64); devolve `/imagens/<id>` |
+| `GET /imagens/:id` | Público | Mostra a foto (logomarca, foto da loja, produto, entregador) |
 | `GET/POST/DELETE /restaurantes/meu/mesas` | Dono | Mesas com link do QR Code e conta aberta |
 | `POST /restaurantes/meu/mesas/:id/fechar-conta` | Dono | Fecha a conta depois do pagamento no caixa ou na maquininha |
 | `GET /mesas/:codigo` | Público | Página do QR Code: restaurante, mesa e conta |

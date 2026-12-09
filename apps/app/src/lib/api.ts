@@ -7,6 +7,11 @@ export const API_URL = URL_CONFIGURADA.startsWith('/')
     ? URL_CONFIGURADA
     : `https://${URL_CONFIGURADA}`;
 
+/** Fotos enviadas pelo app ficam na API (/imagens/<id>); links https ficam como estão. */
+export function urlDaImagem(url: string): string {
+  return url.startsWith('/imagens/') ? `${API_URL}${url}` : url;
+}
+
 export class ErroApi extends Error {
   constructor(
     readonly status: number,
@@ -67,6 +72,8 @@ export interface MeuRestaurante {
   aberto: boolean;
   aceitaDelivery: boolean;
   taxaEntregaCentavos: number;
+  logoUrl: string | null;
+  fotoUrl: string | null;
   assinatura: {
     status: StatusAssinatura;
     precoMensal: string;
@@ -117,6 +124,8 @@ export interface Loja {
   id: string;
   nome: string;
   endereco: string;
+  logoUrl: string | null;
+  fotoUrl: string | null;
   aberto: boolean;
   aceitaDelivery: boolean;
   taxaEntregaCentavos: number;
@@ -171,6 +180,7 @@ export interface Entregador {
   telefone: string;
   marcaMoto: string | null;
   modeloMoto: string | null;
+  fotoUrl: string | null;
   /** Só vem para o cliente com o pedido em rota. */
   localizacao?: { latitude: number; longitude: number; em: string } | null;
 }

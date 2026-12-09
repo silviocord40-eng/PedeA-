@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
+import { CampoFoto } from '@/components/campo-foto';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -87,6 +88,10 @@ export default function MeuRestauranteTela() {
         <ThemedText type="small">Celular: {mascaraCelular(restaurante.telefone.replace('+55', ''))}</ThemedText>
         <ThemedText type="small">Endereço: {restaurante.enderecoTexto}</ThemedText>
       </Cartao>
+      <FotosLoja
+        restaurante={restaurante}
+        aoMudar={(r) => setEstado({ tipo: 'ok', restaurante: { ...restaurante, ...r } })}
+      />
     </Tela>
   );
 }
@@ -158,6 +163,42 @@ function AjustesLoja({
           onPress={() => salvar({ taxaEntregaCentavos: taxaCentavos })}
         />
       ) : null}
+      <Erro mensagem={erro} />
+    </Cartao>
+  );
+}
+
+/** Logomarca e foto do restaurante: salvam assim que a foto termina de enviar. */
+function FotosLoja({
+  restaurante,
+  aoMudar,
+}: {
+  restaurante: MeuRestaurante;
+  aoMudar: (r: Partial<MeuRestaurante>) => void;
+}) {
+  const { token } = useSessao();
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function salvar(dados: { logoUrl?: string | null; fotoUrl?: string | null }) {
+    setErro(null);
+    try {
+      const r = await api<MeuRestaurante>('/restaurantes/meu', { metodo: 'PATCH', token, corpo: dados });
+      aoMudar({ logoUrl: r.logoUrl, fotoUrl: r.fotoUrl });
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    }
+  }
+
+  return (
+    <Cartao>
+      <CampoFoto rotulo="Logomarca" valor={restaurante.logoUrl} aoMudar={(logoUrl) => salvar({ logoUrl })} />
+      <CampoFoto
+        rotulo="Foto do restaurante"
+        valor={restaurante.fotoUrl}
+        aoMudar={(fotoUrl) => salvar({ fotoUrl })}
+        formato="largo"
+        dica="Aparece no topo do seu cardápio."
+      />
       <Erro mensagem={erro} />
     </Cartao>
   );

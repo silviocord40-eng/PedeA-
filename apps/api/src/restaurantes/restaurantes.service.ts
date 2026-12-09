@@ -23,6 +23,8 @@ export interface DadosCadastro {
   endereco: string;
   cidade?: string;
   uf?: string;
+  logoUrl?: string | null;
+  fotoUrl?: string | null;
 }
 
 const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
@@ -56,6 +58,8 @@ export class RestaurantesService {
         enderecoTexto: dados.endereco,
         ...(dados.cidade ? { cidade: dados.cidade } : {}),
         ...(uf ? { uf } : {}),
+        logoUrl: dados.logoUrl ?? null,
+        fotoUrl: dados.fotoUrl ?? null,
       })
       .returning();
     if (dono.papel === 'cliente') {
@@ -90,8 +94,17 @@ export class RestaurantesService {
     };
   }
 
-  /** Abrir/fechar a loja, aceitar delivery e taxa de entrega. */
-  async ajustar(donoId: string, dados: { aberto?: boolean; aceitaDelivery?: boolean; taxaEntregaCentavos?: number }) {
+  /** Abrir/fechar a loja, aceitar delivery, taxa de entrega, logomarca e foto. */
+  async ajustar(
+    donoId: string,
+    dados: {
+      aberto?: boolean;
+      aceitaDelivery?: boolean;
+      taxaEntregaCentavos?: number;
+      logoUrl?: string | null;
+      fotoUrl?: string | null;
+    },
+  ) {
     const atual = await this.doDono(donoId);
     if (Object.keys(dados).length === 0) throw new BadRequestException('Nada para alterar.');
     if (dados.aberto && atual.situacao !== 'aprovado') {

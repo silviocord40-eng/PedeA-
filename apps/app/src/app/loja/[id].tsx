@@ -2,6 +2,7 @@ import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator } from 'react-native';
 
+import { CabecalhoLoja } from '@/components/cabecalho-loja';
 import { CardapioCliente } from '@/components/cardapio-cliente';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Erro, Tela } from '@/components/ui';
@@ -35,11 +36,12 @@ export default function LojaTela() {
 
   return (
     <Tela>
-      <ThemedText type="subtitle">{restaurante.nome}</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        {restaurante.endereco}
-        {podePedir ? ` · entrega ${restaurante.taxaEntregaCentavos ? formatarPreco(restaurante.taxaEntregaCentavos) : 'grátis'}` : ''}
-      </ThemedText>
+      <CabecalhoLoja restaurante={restaurante}>
+        <ThemedText type="small" themeColor="textSecondary">
+          {restaurante.endereco}
+          {podePedir ? ` · entrega ${restaurante.taxaEntregaCentavos ? formatarPreco(restaurante.taxaEntregaCentavos) : 'grátis'}` : ''}
+        </ThemedText>
+      </CabecalhoLoja>
       {!podePedir ? (
         <Erro mensagem={restaurante.aberto ? 'Este restaurante não está fazendo entregas.' : 'Fechado agora. Você pode ver o cardápio.'} />
       ) : null}

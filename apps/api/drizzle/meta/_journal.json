@@ -43,6 +43,13 @@
       "when": 1796805011958,
       "tag": "0005_localizacao_e_push",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796826522454,
+      "tag": "0006_fotos",
+      "breakpoints": true
     }
   ]
 }

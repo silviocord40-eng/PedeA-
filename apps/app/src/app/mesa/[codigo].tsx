@@ -4,6 +4,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { CardapioCliente } from '@/components/cardapio-cliente';
 import type { Escolha } from '@/components/escolher-item';
+import { CabecalhoLoja } from '@/components/cabecalho-loja';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -89,10 +90,11 @@ export default function MesaTela() {
 
   return (
     <Tela>
-      <ThemedText type="subtitle">{pagina.restaurante.nome}</ThemedText>
-      <ThemedText themeColor="textSecondary">
-        Mesa {pagina.mesa.numero} · peça por aqui e pague no caixa ou na maquininha.
-      </ThemedText>
+      <CabecalhoLoja restaurante={pagina.restaurante}>
+        <ThemedText themeColor="textSecondary">
+          Mesa {pagina.mesa.numero} · peça por aqui e pague no caixa ou na maquininha.
+        </ThemedText>
+      </CabecalhoLoja>
       {!pagina.restaurante.aberto ? <Erro mensagem="O restaurante não está recebendo pedidos agora." /> : null}
 
       {pagina.conta ? (

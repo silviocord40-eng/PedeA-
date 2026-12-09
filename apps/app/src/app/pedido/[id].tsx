@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 
 import { AcompanharPedido } from '@/components/acompanhar-pedido';
+import { Miniatura } from '@/components/campo-foto';
 import { MapaEntregador } from '@/components/mapa-entregador';
 import { linkDaPosicao } from '@/components/mapa-url';
 import { ThemedText } from '@/components/themed-text';
@@ -163,12 +164,17 @@ export default function PedidoTela() {
       {pedido.entregador && !encerrado ? (
         <Cartao>
           <ThemedText type="smallBold">Seu entregador</ThemedText>
-          <ThemedText>{pedido.entregador.nome}</ThemedText>
-          {pedido.entregador.marcaMoto || pedido.entregador.modeloMoto ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              Moto {[pedido.entregador.marcaMoto, pedido.entregador.modeloMoto].filter(Boolean).join(' ')}
-            </ThemedText>
-          ) : null}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+            <Miniatura url={pedido.entregador.fotoUrl} rotulo={pedido.entregador.nome} tamanho={64} redonda />
+            <View style={{ flex: 1, gap: Spacing.half }}>
+              <ThemedText>{pedido.entregador.nome}</ThemedText>
+              {pedido.entregador.marcaMoto || pedido.entregador.modeloMoto ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Moto {[pedido.entregador.marcaMoto, pedido.entregador.modeloMoto].filter(Boolean).join(' ')}
+                </ThemedText>
+              ) : null}
+            </View>
+          </View>
         </Cartao>
       ) : null}
 

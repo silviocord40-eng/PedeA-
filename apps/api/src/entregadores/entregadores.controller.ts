@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, UseGuards 
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
-import { textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import { textoObrigatorio, textoOpcional, fotoAnulavel } from '../comum/validar.js';
 import { type DadosEntregador, EntregadoresService } from './entregadores.service.js';
 
 /** Cadastro dos entregadores da equipe do restaurante. */
@@ -27,6 +27,7 @@ export class EntregadoresController {
       telefone: textoObrigatorio(corpo, 'telefone', 'o telefone do entregador'),
       marcaMoto: textoObrigatorio(corpo, 'marcaMoto', 'a marca da moto'),
       modeloMoto: textoObrigatorio(corpo, 'modeloMoto', 'o modelo da moto'),
+      fotoUrl: fotoAnulavel(corpo, 'fotoUrl') ?? null,
     };
     return this.entregadores.criar(await this.cardapio.restauranteDoDono(u.id), dados);
   }
@@ -38,6 +39,8 @@ export class EntregadoresController {
       const valor = textoOpcional(corpo, campo);
       if (valor !== undefined) dados[campo] = valor;
     }
+    const foto = fotoAnulavel(corpo, 'fotoUrl');
+    if (foto !== undefined) dados.fotoUrl = foto;
     return this.entregadores.atualizar(await this.cardapio.restauranteDoDono(u.id), id, dados);
   }
 

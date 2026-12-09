@@ -58,6 +58,14 @@
           "color": "#EA580C",
           "defaultChannel": "pedidos"
         }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O PedeAí usa suas fotos para a logomarca, o cardápio e o cadastro dos entregadores.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
       ]
     ],
     "experiments": {

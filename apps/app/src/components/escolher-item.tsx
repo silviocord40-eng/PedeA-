@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { Miniatura } from '@/components/campo-foto';
 import { ThemedText } from '@/components/themed-text';
 import { Botao } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -60,6 +61,7 @@ export function ItemParaEscolher({ item, aoAdicionar }: { item: ItemCardapio; ao
   return (
     <View style={[estilos.item, { borderTopColor: tema.border }]}>
       <Pressable accessibilityRole="button" onPress={() => setAberto(!aberto)} style={estilos.cabecalho}>
+        {item.fotoUrl ? <Miniatura url={item.fotoUrl} tamanho={64} /> : null}
         <View style={{ flex: 1 }}>
           <ThemedText>{item.nome}</ThemedText>
           {item.descricao ? (

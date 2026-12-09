@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
+import { CampoFoto } from '@/components/campo-foto';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -17,6 +18,8 @@ export default function CadastroRestaurante() {
   const [endereco, setEndereco] = useState('');
   const [cidade, setCidade] = useState('Vila Velha');
   const [uf, setUf] = useState('ES');
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -35,7 +38,7 @@ export default function CadastroRestaurante() {
       await api('/restaurantes', {
         metodo: 'POST',
         token,
-        corpo: { nome, cnpj, telefone, endereco, cidade, uf: uf.toUpperCase() },
+        corpo: { nome, cnpj, telefone, endereco, cidade, uf: uf.toUpperCase(), logoUrl, fotoUrl },
       });
       await atualizarUsuario();
       router.replace('/restaurante');
@@ -83,6 +86,19 @@ export default function CadastroRestaurante() {
           />
         </View>
       </View>
+      <CampoFoto
+        rotulo="Logomarca (opcional)"
+        valor={logoUrl}
+        aoMudar={setLogoUrl}
+        dica="Aparece na lista de restaurantes e no seu cardápio."
+      />
+      <CampoFoto
+        rotulo="Foto do restaurante (opcional)"
+        valor={fotoUrl}
+        aoMudar={setFotoUrl}
+        formato="largo"
+        dica="Uma foto do salão, da fachada ou do seu prato mais famoso. Aparece no topo do cardápio."
+      />
       <Erro mensagem={erro} />
       <Botao titulo="Enviar cadastro" onPress={cadastrar} carregando={enviando} desativado={!completo} />
     </Tela>

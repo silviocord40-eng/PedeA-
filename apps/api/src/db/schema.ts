@@ -1,5 +1,6 @@
 import {
   boolean,
+  customType,
   doublePrecision,
   index,
   integer,
@@ -15,6 +16,12 @@ import {
  * Esquema do banco do PedeAí (PostgreSQL).
  * Valores em dinheiro ficam em centavos (inteiro), nunca em ponto flutuante.
  */
+
+/** Bytes de arquivo (PostgreSQL bytea). */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType: () => 'bytea',
+  fromDriver: (v) => (Buffer.isBuffer(v) ? v : Buffer.from(v as Uint8Array)),
+});
 
 const criadoEm = () => timestamp('criado_em', { withTimezone: true }).notNull().defaultNow();
 
@@ -73,6 +80,9 @@ export const restaurantes = pgTable('restaurantes', {
   cnpj: text('cnpj').notNull().unique(),
   telefone: text('telefone').notNull(),
   enderecoTexto: text('endereco_texto').notNull(),
+  /** Imagens enviadas pelo app (caminho /imagens/<id>). */
+  logoUrl: text('logo_url'),
+  fotoUrl: text('foto_url'),
   cidade: text('cidade').notNull().default('Vila Velha'),
   uf: text('uf').notNull().default('ES'),
   situacao: situacaoCadastro('situacao').notNull().default('pendente'),
@@ -127,6 +137,7 @@ export const entregadores = pgTable(
     longitude: doublePrecision('longitude'),
     localizacaoEm: timestamp('localizacao_em', { withTimezone: true }),
     modeloMoto: text('modelo_moto'),
+    fotoUrl: text('foto_url'),
     disponivel: boolean('disponivel').notNull().default(false),
     ativo: boolean('ativo').notNull().default(true),
     criadoEm: criadoEm(),
@@ -312,5 +323,19 @@ export const dispositivos = pgTable('dispositivos', {
     .references(() => usuarios.id, { onDelete: 'cascade' }),
   token: text('token').notNull().unique(),
   plataforma: text('plataforma').notNull(),
+  criadoEm: criadoEm(),
+});
+
+/**
+ * Fotos enviadas pelo app (logomarca, foto do restaurante, produtos, entregadores).
+ * Ficam no próprio banco, já reduzidas pelo app (até ~1 MB), para funcionar em qualquer hospedagem.
+ */
+export const imagens = pgTable('imagens', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  usuarioId: uuid('usuario_id')
+    .notNull()
+    .references(() => usuarios.id, { onDelete: 'cascade' }),
+  tipo: text('tipo').notNull(),
+  dados: bytea('dados').notNull(),
   criadoEm: criadoEm(),
 });
