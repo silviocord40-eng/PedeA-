@@ -137,7 +137,7 @@ export class AuthService {
   }
 
   /** Quem está na lista de administradores vira admin ao entrar. */
-  private async ajustarPapel(usuario: Usuario): Promise<Usuario> {
+  async ajustarPapel(usuario: Usuario): Promise<Usuario> {
     if (this.config.adminTelefones.includes(usuario.telefone) && usuario.papel !== 'admin') {
       [usuario] = await this.db.update(usuarios).set({ papel: 'admin' }).where(eq(usuarios.id, usuario.id)).returning();
     }
