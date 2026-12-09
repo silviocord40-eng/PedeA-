@@ -1,9 +1,17 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { lojaPodeVender } from '@pedeai/shared';
+import { AREAS, type Area, areasDoCargo, type Cargo, lojaPodeVender } from '@pedeai/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
 import { DB, type Db } from '../db/db.js';
-import { adicionais, assinaturas, categorias, gruposAdicionais, itensCardapio, restaurantes } from '../db/schema.js';
+import {
+  adicionais,
+  assinaturas,
+  categorias,
+  funcionarios,
+  gruposAdicionais,
+  itensCardapio,
+  restaurantes,
+} from '../db/schema.js';
 
 export type Categoria = typeof categorias.$inferSelect;
 export type Item = typeof itensCardapio.$inferSelect;
@@ -32,14 +40,51 @@ export class CardapioService {
   constructor(@Inject(DB) private readonly db: Db) {}
 
   /** Id do restaurante do dono, ou 404 se ele ainda não cadastrou. */
-  async restauranteDoDono(donoId: string): Promise<string> {
-    const [r] = await this.db
+  /**
+   * Restaurante de quem está logado: o dono, ou um profissional com acesso ao painel.
+   * Sem áreas, só o dono passa; com áreas, o profissional precisa ter acesso a pelo menos uma delas.
+   */
+  async restauranteDoDono(usuarioId: string, ...areas: Area[]): Promise<string> {
+    const acesso = await this.acesso(usuarioId);
+    if (!acesso) throw new NotFoundException('Cadastre seu restaurante antes de montar o cardápio.');
+    if (acesso.dono) return acesso.restauranteId;
+    if (areas.length === 0) throw new ForbiddenException('Só o dono do restaurante pode fazer isso.');
+    if (!areas.some((a) => acesso.areas.includes(a))) {
+      throw new ForbiddenException('Sua função não tem acesso a esta parte do painel. Fale com o dono do restaurante.');
+    }
+    return acesso.restauranteId;
+  }
+
+  /** De qual restaurante é o usuário, se é o dono e, sendo profissional, o que a função dele pode acessar. */
+  async acesso(
+    usuarioId: string,
+  ): Promise<{ restauranteId: string; dono: boolean; cargo: Cargo | null; nome: string | null; areas: Area[] } | null> {
+    const [dono] = await this.db
       .select({ id: restaurantes.id })
       .from(restaurantes)
-      .where(eq(restaurantes.donoId, donoId))
+      .where(eq(restaurantes.donoId, usuarioId))
       .limit(1);
-    if (!r) throw new NotFoundException('Cadastre seu restaurante antes de montar o cardápio.');
-    return r.id;
+    if (dono) return { restauranteId: dono.id, dono: true, cargo: null, nome: null, areas: [...AREAS] };
+    const [f] = await this.db
+      .select({
+        restauranteId: funcionarios.restauranteId,
+        cargo: funcionarios.cargo,
+        nome: funcionarios.nome,
+        permissoes: restaurantes.permissoesCargos,
+      })
+      .from(funcionarios)
+      .innerJoin(restaurantes, eq(restaurantes.id, funcionarios.restauranteId))
+      .where(and(eq(funcionarios.usuarioId, usuarioId), eq(funcionarios.ativo, true)))
+      .limit(1);
+    if (!f) return null;
+    const cargo = f.cargo as Cargo;
+    return {
+      restauranteId: f.restauranteId,
+      dono: false,
+      cargo,
+      nome: f.nome,
+      areas: areasDoCargo(cargo, f.permissoes),
+    };
   }
 
   // ---------- Categorias ----------

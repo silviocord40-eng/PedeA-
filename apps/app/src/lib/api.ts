@@ -51,7 +51,7 @@ export async function api<T>(caminho: string, { metodo = 'GET', corpo, token }: 
   return dados as T;
 }
 
-export type Papel = 'cliente' | 'restaurante' | 'entregador' | 'admin';
+export type Papel = 'cliente' | 'restaurante' | 'entregador' | 'admin' | 'funcionario';
 
 export interface Usuario {
   id: string;
@@ -149,6 +149,10 @@ export interface MeuRestaurante {
   tempoRetiradaMax: number;
   descricao: string | null;
   horarios: Horario[];
+  /** O que cada função pode acessar no painel. */
+  permissoesCargos: Record<Cargo, Area[]>;
+  /** Quem está usando o painel: o dono ou um profissional, e o que pode acessar. */
+  acesso: { dono: boolean; cargo: Cargo | null; nome: string | null; areas: Area[] };
   assinatura: {
     status: StatusAssinatura;
     precoMensal: string;
@@ -364,6 +368,18 @@ export interface Metricas {
   } | null;
 }
 
+/** Partes do painel que o dono libera para cada função (mesma lista de @pedeai/shared). */
+export type Area = 'pedidos' | 'mesas' | 'cardapio' | 'entregadores' | 'relatorios' | 'loja';
+export const ROTULO_AREA: Record<Area, string> = {
+  pedidos: 'Pedidos',
+  mesas: 'Mesas e QR Code',
+  cardapio: 'Cardápio',
+  entregadores: 'Entregadores',
+  relatorios: 'Relatórios gerenciais',
+  loja: 'Minha loja (dados, horários, abrir e fechar)',
+};
+export const AREAS = Object.keys(ROTULO_AREA) as Area[];
+
 export type Cargo = 'garcom' | 'atendente' | 'caixa' | 'cozinheiro' | 'auxiliar_cozinha' | 'gerente' | 'outro';
 
 export const ROTULO_CARGO: Record<Cargo, string> = {
@@ -387,6 +403,8 @@ export interface Funcionario {
   /** Em %, só para garçom. */
   comissaoPercentual: number | null;
   fotoUrl: string | null;
+  /** Tem celular e senha para entrar no painel. */
+  temAcesso?: boolean;
 }
 
 export function nomeDoCargo(f: Pick<Funcionario, 'cargo' | 'cargoDescricao'>) {

@@ -36,7 +36,9 @@ export default function Inicio() {
             variante={usuario.papel === 'admin' ? 'secundario' : 'primario'}
             onPress={() => router.push('/restaurante')}
           />
-          <Botao titulo="Minhas entregas" variante="secundario" onPress={() => router.push('/entregador')} />
+          {usuario.papel === 'funcionario' ? null : (
+            <Botao titulo="Minhas entregas" variante="secundario" onPress={() => router.push('/entregador')} />
+          )}
           <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} />
           <Botao titulo="Sair" variante="secundario" onPress={sair} />
         </>

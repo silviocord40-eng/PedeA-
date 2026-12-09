@@ -106,7 +106,7 @@ export class RestaurantePedidosController {
 
   @Get('pedidos')
   async listar(@UsuarioAtual() u: Usuario, @Query('todos') todos?: string) {
-    return this.pedidos.listarDoRestaurante(await this.cardapio.restauranteDoDono(u.id), todos !== 'sim');
+    return this.pedidos.listarDoRestaurante(await this.cardapio.restauranteDoDono(u.id, 'pedidos'), todos !== 'sim');
   }
 
   /**
@@ -119,7 +119,7 @@ export class RestaurantePedidosController {
   async mudarStatus(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
     const status = textoObrigatorio(corpo, 'status', 'o novo status') as StatusPedido;
     if (!STATUS_DO_RESTAURANTE.includes(status)) throw new BadRequestException('Status inválido.');
-    return this.pedidos.mudarStatusComoRestaurante(await this.cardapio.restauranteDoDono(u.id), id, status, u.id, {
+    return this.pedidos.mudarStatusComoRestaurante(await this.cardapio.restauranteDoDono(u.id, 'pedidos'), id, status, u.id, {
       entregadorId: textoOpcional(corpo, 'entregadorId'),
       codigoEntrega: textoOpcional(corpo, 'codigoEntrega'),
     });
@@ -129,24 +129,24 @@ export class RestaurantePedidosController {
   @Post('pedidos/:id/garcom')
   @HttpCode(200)
   async garcomDoPedido(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
-    return this.pedidos.definirGarcomDoPedido(await this.cardapio.restauranteDoDono(u.id), id, lerGarcomId(corpo));
+    return this.pedidos.definirGarcomDoPedido(await this.cardapio.restauranteDoDono(u.id, 'pedidos'), id, lerGarcomId(corpo));
   }
 
   /** Garçom padrão da mesa. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */
   @Patch('mesas/:id')
   async garcomDaMesa(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
-    return this.pedidos.definirGarcomDaMesa(await this.cardapio.restauranteDoDono(u.id), id, lerGarcomId(corpo));
+    return this.pedidos.definirGarcomDaMesa(await this.cardapio.restauranteDoDono(u.id, 'mesas'), id, lerGarcomId(corpo));
   }
 
   @Get('mesas')
   async mesas(@UsuarioAtual() u: Usuario) {
-    return this.pedidos.listarMesas(await this.cardapio.restauranteDoDono(u.id));
+    return this.pedidos.listarMesas(await this.cardapio.restauranteDoDono(u.id, 'mesas'));
   }
 
   @Post('mesas')
   async criarMesa(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
     return this.pedidos.criarMesa(
-      await this.cardapio.restauranteDoDono(u.id),
+      await this.cardapio.restauranteDoDono(u.id, 'mesas'),
       textoObrigatorio(corpo, 'numero', 'o número ou nome da mesa'),
     );
   }
@@ -154,13 +154,13 @@ export class RestaurantePedidosController {
   @Delete('mesas/:id')
   @HttpCode(204)
   async removerMesa(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    await this.pedidos.desativarMesa(await this.cardapio.restauranteDoDono(u.id), id);
+    await this.pedidos.desativarMesa(await this.cardapio.restauranteDoDono(u.id, 'mesas'), id);
   }
 
   @Post('mesas/:id/fechar-conta')
   @HttpCode(200)
   async fecharConta(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    return this.pedidos.fecharConta(await this.cardapio.restauranteDoDono(u.id), id);
+    return this.pedidos.fecharConta(await this.cardapio.restauranteDoDono(u.id, 'mesas'), id);
   }
 }
 

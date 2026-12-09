@@ -26,7 +26,7 @@ const TEXTO_PERFIL: Record<Perfil, string> = {
   // O cliente final chega aqui pela página do restaurante, ao fazer um pedido.
   cliente: 'Entre para fazer e acompanhar seu pedido.',
   entregador: 'Entregador da equipe de um restaurante: veja e conclua suas entregas.',
-  restaurante: 'Para o restaurante que assina o PedeAí: pedidos, cardápio, mesas, equipe e métricas.',
+  restaurante: 'Dono ou profissional do restaurante: pedidos, cardápio, mesas, equipe e relatórios.',
   admin: 'Área da equipe do PedeAí: assinantes, restaurantes e números da plataforma.',
 };
 const SENHA_MINIMA = 6;

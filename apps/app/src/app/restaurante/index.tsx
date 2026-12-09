@@ -1,4 +1,4 @@
-import { router, useFocusEffect } from 'expo-router';
+import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
@@ -7,7 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ErroApi, type MeuRestaurante } from '@/lib/api';
+import { api, type Area, ErroApi, type MeuRestaurante, ROTULO_CARGO } from '@/lib/api';
 import { formatarData } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
@@ -68,6 +68,8 @@ export default function MeuRestauranteTela() {
 
   const { restaurante } = estado;
   const aprovado = restaurante.situacao === 'aprovado';
+  const { acesso } = restaurante;
+  const atalhos = ATALHOS.filter((a) => (a.area ? acesso.areas.includes(a.area) : acesso.dono));
   return (
     <Tela>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
@@ -78,32 +80,68 @@ export default function MeuRestauranteTela() {
           {restaurante.nome}
         </ThemedText>
       </View>
+      {acesso.dono ? null : (
+        <ThemedText themeColor="textSecondary">
+          Olá, {acesso.nome?.split(' ')[0]}! Você entrou como{' '}
+          {acesso.cargo ? ROTULO_CARGO[acesso.cargo] : 'profissional'}.
+        </ThemedText>
+      )}
       {aprovado ? null : <SituacaoCadastro situacao={restaurante.situacao} />}
-      <SituacaoAssinatura assinatura={restaurante.assinatura} />
-      {aprovado ? (
+      {acesso.dono ? <SituacaoAssinatura assinatura={restaurante.assinatura} /> : null}
+      {aprovado && acesso.areas.includes('loja') ? (
         <AbrirLoja
           restaurante={restaurante}
           aoMudar={(r) => setEstado({ tipo: 'ok', restaurante: { ...restaurante, ...r } })}
         />
       ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
-        {ATALHOS.map((a) => (
+        {atalhos.map((a) => (
           <Atalho key={a.titulo} {...a} />
         ))}
       </View>
+      {atalhos.length === 0 ? (
+        <ThemedText themeColor="textSecondary">
+          Sua função ainda não tem acesso a nenhuma parte do painel. Fale com o dono do restaurante.
+        </ThemedText>
+      ) : null}
     </Tela>
   );
 }
 
-const ATALHOS = [
-  { icone: '🧾', titulo: 'Pedidos', dica: 'Delivery, retirada e mesa', rota: '/restaurante/pedidos' },
-  { icone: '🍽️', titulo: 'Cardápio', dica: 'Produtos, fotos e preços', rota: '/restaurante/cardapio' },
-  { icone: '👥', titulo: 'Profissionais', dica: 'Equipe, funções e comissão', rota: '/restaurante/funcionarios' },
-  { icone: '🏪', titulo: 'Minha loja', dica: 'Dados, horários e link', rota: '/restaurante/loja' },
-  { icone: '📊', titulo: 'Relatórios gerenciais', dica: 'Vendas, lucro e comissões', rota: '/restaurante/metricas' },
-  { icone: '🪑', titulo: 'Mesas e QR Code', dica: 'Pedidos na mesa', rota: '/restaurante/mesas' },
-  { icone: '🛵', titulo: 'Entregadores', dica: 'Quem leva os pedidos', rota: '/restaurante/entregadores' },
-] as const;
+/** Ícones do painel. "area" diz qual permissão o profissional precisa; sem área, é só do dono. */
+const ATALHOS: { icone: string; titulo: string; dica: string; rota: Href; area: Area | null }[] = [
+  { icone: '🧾', titulo: 'Pedidos', dica: 'Delivery, retirada e mesa', rota: '/restaurante/pedidos', area: 'pedidos' },
+  {
+    icone: '🍽️',
+    titulo: 'Cardápio',
+    dica: 'Produtos, fotos e preços',
+    rota: '/restaurante/cardapio',
+    area: 'cardapio',
+  },
+  {
+    icone: '👥',
+    titulo: 'Profissionais',
+    dica: 'Equipe, senhas e acessos',
+    rota: '/restaurante/funcionarios',
+    area: null,
+  },
+  { icone: '🏪', titulo: 'Minha loja', dica: 'Dados, horários e link', rota: '/restaurante/loja', area: 'loja' },
+  {
+    icone: '📊',
+    titulo: 'Relatórios gerenciais',
+    dica: 'Vendas, lucro e comissões',
+    rota: '/restaurante/metricas',
+    area: 'relatorios',
+  },
+  { icone: '🪑', titulo: 'Mesas e QR Code', dica: 'Pedidos na mesa', rota: '/restaurante/mesas', area: 'mesas' },
+  {
+    icone: '🛵',
+    titulo: 'Entregadores',
+    dica: 'Quem leva os pedidos',
+    rota: '/restaurante/entregadores',
+    area: 'entregadores',
+  },
+];
 
 function Atalho({ icone, titulo, dica, rota }: (typeof ATALHOS)[number]) {
   const tema = useTheme();

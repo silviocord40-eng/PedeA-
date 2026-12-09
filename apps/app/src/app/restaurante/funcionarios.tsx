@@ -3,10 +3,21 @@ import { ActivityIndicator, Switch, View } from 'react-native';
 
 import { CampoFoto, Miniatura } from '@/components/campo-foto';
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
+import { Botao, Campo, CampoSenha, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type Cargo, ErroApi, type Funcionario, type MeuRestaurante, nomeDoCargo, ROTULO_CARGO } from '@/lib/api';
+import {
+  api,
+  type Area,
+  AREAS,
+  type Cargo,
+  ErroApi,
+  type Funcionario,
+  type MeuRestaurante,
+  nomeDoCargo,
+  ROTULO_AREA,
+  ROTULO_CARGO,
+} from '@/lib/api';
 import { mascaraCelular } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
@@ -19,6 +30,8 @@ const VAZIO = {
   endereco: '',
   comissao: '',
   fotoUrl: null as string | null,
+  senha: '',
+  temAcesso: false,
 };
 
 const CARGOS = Object.entries(ROTULO_CARGO).map(([valor, rotulo]) => ({ valor: valor as Cargo, rotulo }));
@@ -40,6 +53,7 @@ export default function FuncionariosTela() {
   const tema = useTheme();
   const [lista, setLista] = useState<Funcionario[] | null>(null);
   const [comComissao, setComComissao] = useState<boolean | null>(null);
+  const [permissoes, setPermissoes] = useState<Record<Cargo, Area[]> | null>(null);
   const [form, setForm] = useState(VAZIO);
   const [editando, setEditando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -54,6 +68,7 @@ export default function FuncionariosTela() {
       ]);
       setLista(equipe);
       setComComissao(loja.comissaoGarcons);
+      setPermissoes(loja.permissoesCargos);
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
@@ -81,7 +96,8 @@ export default function FuncionariosTela() {
     form.cargo &&
     (form.cargo !== 'outro' || form.cargoDescricao.trim()) &&
     (!form.telefone || form.telefone.replace(/\D/g, '').length === 11) &&
-    (!garcom || !comComissao || comissao !== undefined);
+    (!garcom || !comComissao || comissao !== undefined) &&
+    (!form.senha || (form.senha.length >= 6 && form.telefone.replace(/\D/g, '').length === 11));
 
   async function salvar() {
     setErro(null);
@@ -100,6 +116,7 @@ export default function FuncionariosTela() {
           // Com a comissão desligada, o valor guardado não muda.
           ...(garcom && comComissao ? { comissaoPercentual: comissao ?? null } : {}),
           fotoUrl: form.fotoUrl,
+          ...(form.senha ? { senha: form.senha } : {}),
         },
       });
       setForm(VAZIO);
@@ -109,6 +126,29 @@ export default function FuncionariosTela() {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     } finally {
       setOcupado(false);
+    }
+  }
+
+  async function tirarAcesso(id: string) {
+    setErro(null);
+    try {
+      await api(`/restaurantes/meu/funcionarios/${id}`, { metodo: 'PATCH', token, corpo: { senha: null } });
+      setForm((f) => ({ ...f, temAcesso: false, senha: '' }));
+      await carregar();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    }
+  }
+
+  async function salvarPermissoes(cargo: Cargo, areas: Area[]) {
+    if (!permissoes) return;
+    const antes = permissoes;
+    setPermissoes({ ...permissoes, [cargo]: areas });
+    try {
+      await api('/restaurantes/meu', { metodo: 'PATCH', token, corpo: { permissoesCargos: { [cargo]: areas } } });
+    } catch (e) {
+      setPermissoes(antes);
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
   }
 
@@ -210,6 +250,22 @@ export default function FuncionariosTela() {
             }
           />
         ) : null}
+        <CampoSenha
+          rotulo={form.temAcesso ? 'Nova senha (deixe vazio para manter)' : 'Senha para entrar no painel (opcional)'}
+          placeholder="Pelo menos 6 letras ou números"
+          value={form.senha}
+          onChangeText={(senha) => setForm((f) => ({ ...f, senha }))}
+          dica={
+            form.senha && !form.telefone
+              ? 'Para entrar no painel, informe o celular do profissional.'
+              : form.senha && form.senha.length < 6
+                ? 'A senha precisa ter pelo menos 6 caracteres.'
+                : 'Com celular e senha, o profissional entra no PedeAí como "Restaurante" e vê só o que a função dele permite.'
+          }
+        />
+        {editando && form.temAcesso ? (
+          <Botao titulo="Tirar o acesso ao painel" variante="secundario" onPress={() => tirarAcesso(editando)} />
+        ) : null}
         <CampoFoto
           rotulo="Foto (opcional)"
           valor={form.fotoUrl}
@@ -234,6 +290,8 @@ export default function FuncionariosTela() {
         ) : null}
       </Cartao>
 
+      {permissoes ? <AcessosPorFuncao permissoes={permissoes} aoMudar={salvarPermissoes} /> : null}
+
       {!lista ? <ActivityIndicator /> : null}
       {lista?.length === 0 ? (
         <ThemedText themeColor="textSecondary">Nenhum profissional cadastrado ainda.</ThemedText>
@@ -250,6 +308,11 @@ export default function FuncionariosTela() {
                   ? ` · comissão ${formatarComissao(f.comissaoPercentual)}`
                   : ''}
               </ThemedText>
+              {f.temAcesso ? (
+                <ThemedText type="small" style={{ color: tema.success }}>
+                  Entra no painel com o celular e a senha
+                </ThemedText>
+              ) : null}
               {f.funcaoDescricao ? (
                 <ThemedText type="small" themeColor="textSecondary">
                   {f.funcaoDescricao}
@@ -280,6 +343,8 @@ export default function FuncionariosTela() {
                     endereco: f.endereco ?? '',
                     comissao: f.comissaoPercentual ? String(f.comissaoPercentual).replace('.', ',') : '',
                     fotoUrl: f.fotoUrl,
+                    senha: '',
+                    temAcesso: !!f.temAcesso,
                   });
                 }}
               />
@@ -291,5 +356,45 @@ export default function FuncionariosTela() {
         </Cartao>
       ))}
     </Tela>
+  );
+}
+
+/** O dono escolhe o que cada função pode acessar no painel. */
+function AcessosPorFuncao({
+  permissoes,
+  aoMudar,
+}: {
+  permissoes: Record<Cargo, Area[]>;
+  aoMudar: (cargo: Cargo, areas: Area[]) => void;
+}) {
+  const tema = useTheme();
+  const [cargo, setCargo] = useState<Cargo>('garcom');
+  const areas = permissoes[cargo] ?? [];
+  return (
+    <Cartao>
+      <ThemedText type="smallBold">Funções e acessos</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        Escolha a função e marque o que ela pode acessar no painel. Cadastrar profissionais e mudar os acessos é só com
+        você.
+      </ThemedText>
+      <Pilulas opcoes={CARGOS} valor={cargo} aoEscolher={setCargo} />
+      {AREAS.map((area) => {
+        const ligado = areas.includes(area);
+        return (
+          <View key={area} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+            <ThemedText type="small" style={{ flex: 1 }}>
+              {ROTULO_AREA[area]}
+            </ThemedText>
+            <Switch
+              accessibilityLabel={`${ROTULO_CARGO[cargo]}: ${ROTULO_AREA[area]}`}
+              value={ligado}
+              onValueChange={(v) => aoMudar(cargo, v ? [...areas, area] : areas.filter((a) => a !== area))}
+              trackColor={{ true: tema.primary, false: tema.border }}
+              thumbColor="#ffffff"
+            />
+          </View>
+        );
+      })}
+    </Cartao>
   );
 }
