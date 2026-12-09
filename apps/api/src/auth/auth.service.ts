@@ -27,7 +27,7 @@ export const SENHA_MINIMA = 6;
 
 const scryptAsync = promisify(scrypt) as (senha: string, sal: Buffer, tamanho: number) => Promise<Buffer>;
 
-async function gerarHashSenha(senha: string): Promise<string> {
+export async function gerarHashSenha(senha: string): Promise<string> {
   const sal = randomBytes(16);
   const hash = await scryptAsync(senha, sal, 64);
   return `${sal.toString('hex')}:${hash.toString('hex')}`;
@@ -40,7 +40,7 @@ async function senhaConfere(senha: string, guardado: string): Promise<boolean> {
   return timingSafeEqual(calculado, Buffer.from(hash, 'hex'));
 }
 
-function senhaValida(senha: string): string {
+export function senhaValida(senha: string): string {
   if (senha.length < SENHA_MINIMA)
     throw new BadRequestException(`A senha precisa ter pelo menos ${SENHA_MINIMA} caracteres.`);
   if (senha.length > 128) throw new BadRequestException('A senha é longa demais.');

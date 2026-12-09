@@ -27,7 +27,8 @@ export class FuncionariosController {
 
   @Get()
   async listar(@UsuarioAtual() u: Usuario) {
-    return this.funcionarios.listar(await this.cardapio.restauranteDoDono(u.id));
+    // Pedidos e mesas usam a lista para escolher o garçom.
+    return this.funcionarios.listar(await this.cardapio.restauranteDoDono(u.id, 'pedidos', 'mesas'));
   }
 
   /** Ex.: { "nome": "Ana", "cargo": "garcom", "comissaoPercentual": 10, "telefone": "27999990000" }. */
@@ -43,7 +44,7 @@ export class FuncionariosController {
       comissaoPercentual: lerComissao(corpo) ?? null,
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl') ?? null,
     };
-    return this.funcionarios.criar(await this.cardapio.restauranteDoDono(u.id), dados);
+    return this.funcionarios.criar(await this.cardapio.restauranteDoDono(u.id), dados, textoOpcional(corpo, 'senha'));
   }
 
   @Patch(':id')
@@ -63,7 +64,9 @@ export class FuncionariosController {
     if (mudancas.cargo && mudancas.cargo !== 'garcom' && mudancas.comissaoPercentual === undefined) {
       mudancas.comissaoPercentual = null;
     }
-    return this.funcionarios.atualizar(await this.cardapio.restauranteDoDono(u.id), id, mudancas);
+    // "senha": texto cria ou troca a senha; null tira o acesso ao painel; ausente não muda.
+    const senha = (corpo as Record<string, unknown> | null)?.senha === null ? null : textoOpcional(corpo, 'senha');
+    return this.funcionarios.atualizar(await this.cardapio.restauranteDoDono(u.id), id, mudancas, senha);
   }
 
   @Delete(':id')

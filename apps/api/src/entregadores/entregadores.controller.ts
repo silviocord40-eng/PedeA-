@@ -16,7 +16,7 @@ export class EntregadoresController {
 
   @Get()
   async listar(@UsuarioAtual() u: Usuario) {
-    return this.entregadores.listar(await this.cardapio.restauranteDoDono(u.id));
+    return this.entregadores.listar(await this.cardapio.restauranteDoDono(u.id, 'entregadores', 'pedidos'));
   }
 
   /** Ex.: { "nome": "João", "telefone": "27999990000", "marcaMoto": "Honda", "modeloMoto": "CG 160" }. */
@@ -29,7 +29,7 @@ export class EntregadoresController {
       modeloMoto: textoObrigatorio(corpo, 'modeloMoto', 'o modelo da moto'),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl') ?? null,
     };
-    return this.entregadores.criar(await this.cardapio.restauranteDoDono(u.id), dados);
+    return this.entregadores.criar(await this.cardapio.restauranteDoDono(u.id, 'entregadores'), dados);
   }
 
   @Patch(':id')
@@ -41,12 +41,12 @@ export class EntregadoresController {
     }
     const foto = fotoAnulavel(corpo, 'fotoUrl');
     if (foto !== undefined) dados.fotoUrl = foto;
-    return this.entregadores.atualizar(await this.cardapio.restauranteDoDono(u.id), id, dados);
+    return this.entregadores.atualizar(await this.cardapio.restauranteDoDono(u.id, 'entregadores'), id, dados);
   }
 
   @Delete(':id')
   @HttpCode(204)
   async remover(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    await this.entregadores.remover(await this.cardapio.restauranteDoDono(u.id), id);
+    await this.entregadores.remover(await this.cardapio.restauranteDoDono(u.id, 'entregadores'), id);
   }
 }

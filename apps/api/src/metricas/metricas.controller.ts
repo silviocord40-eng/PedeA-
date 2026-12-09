@@ -20,7 +20,7 @@ export class MetricasController {
     @Query('ate') ate?: string,
     @Query('modo') modo?: string,
   ) {
-    return this.metricas.calcular(await this.cardapio.restauranteDoDono(u.id), {
+    return this.metricas.calcular(await this.cardapio.restauranteDoDono(u.id, 'relatorios'), {
       de,
       ate,
       modo: (modo || undefined) as ModoFiltro | undefined,

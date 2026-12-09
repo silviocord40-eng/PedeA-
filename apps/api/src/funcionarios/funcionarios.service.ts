@@ -1,12 +1,12 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { normalizarTelefone } from '@pedeai/shared';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { CARGOS, type Cargo, normalizarTelefone } from '@pedeai/shared';
+import { gerarHashSenha, senhaValida } from '../auth/auth.service.js';
 import { and, asc, eq } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
 import { DB, type Db } from '../db/db.js';
-import { funcionarios } from '../db/schema.js';
+import { funcionarios, usuarios } from '../db/schema.js';
 
-export const CARGOS = ['garcom', 'atendente', 'caixa', 'cozinheiro', 'auxiliar_cozinha', 'gerente', 'outro'] as const;
-export type Cargo = (typeof CARGOS)[number];
+export { CARGOS, type Cargo };
 
 /** Comissão máxima aceita para garçom (a taxa de serviço costuma ser 10%). */
 const COMISSAO_MAXIMA = 30;
@@ -40,25 +40,91 @@ export class FuncionariosService {
     return lista.map(publicarFuncionario);
   }
 
-  async criar(restauranteId: string, dados: DadosFuncionario) {
+  async criar(restauranteId: string, dados: DadosFuncionario, senha?: string) {
+    const valores = paraBanco(dados);
+    const usuarioId = senha ? await this.contaDeAcesso(valores.nome, valores.telefone, senha, null) : null;
     const [f] = await this.db
       .insert(funcionarios)
-      .values({ restauranteId, ...paraBanco(dados) })
+      .values({ restauranteId, ...valores, usuarioId })
       .returning();
     return publicarFuncionario(f!);
   }
 
-  async atualizar(restauranteId: string, id: string, mudancas: Partial<DadosFuncionario>) {
-    const atual = publicarFuncionario(await this.doRestaurante(restauranteId, id));
-    const dados = { ...atual, ...mudancas } as DadosFuncionario;
-    const [f] = await this.db.update(funcionarios).set(paraBanco(dados)).where(eq(funcionarios.id, id)).returning();
+  async atualizar(restauranteId: string, id: string, mudancas: Partial<DadosFuncionario>, senha?: string | null) {
+    const registro = await this.doRestaurante(restauranteId, id);
+    const dados = { ...publicarFuncionario(registro), ...mudancas } as DadosFuncionario;
+    const valores = paraBanco(dados);
+    let usuarioId = registro.usuarioId;
+    if (senha === null) {
+      // Tirar o acesso: a conta continua existindo, mas sem senha e sem ligação com o restaurante.
+      if (usuarioId)
+        await this.db.update(usuarios).set({ senhaHash: null, papel: 'cliente' }).where(eq(usuarios.id, usuarioId));
+      usuarioId = null;
+    } else if (senha || (usuarioId && valores.telefone)) {
+      usuarioId = await this.contaDeAcesso(valores.nome, valores.telefone, senha, usuarioId);
+    }
+    const [f] = await this.db
+      .update(funcionarios)
+      .set({ ...valores, usuarioId })
+      .where(eq(funcionarios.id, id))
+      .returning();
     return publicarFuncionario(f!);
   }
 
   async remover(restauranteId: string, id: string) {
-    await this.doRestaurante(restauranteId, id);
-    // Mantém o registro para o histórico de comissões.
-    await this.db.update(funcionarios).set({ ativo: false }).where(eq(funcionarios.id, id));
+    const f = await this.doRestaurante(restauranteId, id);
+    // Mantém o registro para o histórico de comissões, mas tira o acesso ao painel.
+    if (f.usuarioId)
+      await this.db.update(usuarios).set({ senhaHash: null, papel: 'cliente' }).where(eq(usuarios.id, f.usuarioId));
+    await this.db.update(funcionarios).set({ ativo: false, usuarioId: null }).where(eq(funcionarios.id, id));
+  }
+
+  /**
+   * Conta para o profissional entrar com o celular e a senha. Usa a conta que já existe no celular
+   * (de cliente, por exemplo); não mexe em conta de dono, admin, entregador ou de outro restaurante.
+   */
+  private async contaDeAcesso(nome: string, telefone: string | null, senha: string | undefined, atual: string | null) {
+    if (!telefone) throw new BadRequestException('Para entrar no painel, o profissional precisa de um celular.');
+    const [dono] = await this.db.select().from(usuarios).where(eq(usuarios.telefone, telefone)).limit(1);
+    if (dono && dono.id !== atual) {
+      const [ligado] = await this.db
+        .select({ id: funcionarios.id })
+        .from(funcionarios)
+        .where(and(eq(funcionarios.usuarioId, dono.id), eq(funcionarios.ativo, true)))
+        .limit(1);
+      if (ligado || !['cliente', 'funcionario'].includes(dono.papel)) {
+        throw new ConflictException(
+          'Este celular já tem outra conta no PedeAí (de restaurante, entregador ou outra equipe).',
+        );
+      }
+    }
+    const senhaHash = senha ? await gerarHashSenha(senhaValida(senha)) : undefined;
+    const conta =
+      dono ?? (atual ? (await this.db.select().from(usuarios).where(eq(usuarios.id, atual)))[0] : undefined);
+    if (conta) {
+      if (atual && conta.id !== atual) {
+        // Trocou o celular para o de outra conta de cliente: a conta antiga perde o acesso.
+        await this.db.update(usuarios).set({ senhaHash: null, papel: 'cliente' }).where(eq(usuarios.id, atual));
+      }
+      if (!senhaHash && !conta.senhaHash)
+        throw new BadRequestException('Crie uma senha para o profissional entrar no painel.');
+      await this.db
+        .update(usuarios)
+        .set({
+          nome,
+          telefone,
+          papel: 'funcionario',
+          ...(senhaHash ? { senhaHash, tentativasSenha: 0, senhaTravadaAte: null } : {}),
+        })
+        .where(eq(usuarios.id, conta.id));
+      return conta.id;
+    }
+    if (!senhaHash) throw new BadRequestException('Crie uma senha para o profissional entrar no painel.');
+    const [nova] = await this.db
+      .insert(usuarios)
+      .values({ nome, telefone, papel: 'funcionario', senhaHash })
+      .returning();
+    return nova!.id;
   }
 
   async doRestaurante(restauranteId: string, id: string): Promise<Funcionario> {
@@ -118,5 +184,7 @@ export function publicarFuncionario(f: Funcionario) {
     endereco: f.endereco,
     comissaoPercentual: f.comissaoPontosBase === null ? null : f.comissaoPontosBase / 100,
     fotoUrl: f.fotoUrl,
+    /** Tem celular e senha para entrar no painel. */
+    temAcesso: !!f.usuarioId,
   };
 }

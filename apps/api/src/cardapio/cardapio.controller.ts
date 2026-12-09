@@ -50,13 +50,13 @@ export class MeuCardapioController {
 
   @Get('cardapio')
   async ver(@UsuarioAtual() u: Usuario) {
-    return this.cardapio.montar(await this.cardapio.restauranteDoDono(u.id));
+    return this.cardapio.montar(await this.cardapio.restauranteDoDono(u.id, 'cardapio'));
   }
 
   @Post('categorias')
   async criarCategoria(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
     return this.cardapio.criarCategoria(
-      await this.cardapio.restauranteDoDono(u.id),
+      await this.cardapio.restauranteDoDono(u.id, 'cardapio'),
       textoObrigatorio(corpo, 'nome', 'o nome da categoria'),
       inteiroOpcional(corpo, 'ordem', 'A ordem'),
     );
@@ -66,7 +66,7 @@ export class MeuCardapioController {
   async editarCategoria(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
     const dados = { nome: textoOpcional(corpo, 'nome'), ordem: inteiroOpcional(corpo, 'ordem', 'A ordem') };
     return this.cardapio.editarCategoria(
-      await this.cardapio.restauranteDoDono(u.id),
+      await this.cardapio.restauranteDoDono(u.id, 'cardapio'),
       id,
       Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined)),
     );
@@ -75,12 +75,12 @@ export class MeuCardapioController {
   @Delete('categorias/:id')
   @HttpCode(204)
   async apagarCategoria(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    await this.cardapio.apagarCategoria(await this.cardapio.restauranteDoDono(u.id), id);
+    await this.cardapio.apagarCategoria(await this.cardapio.restauranteDoDono(u.id, 'cardapio'), id);
   }
 
   @Post('itens')
   async criarItem(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
-    return this.cardapio.criarItem(await this.cardapio.restauranteDoDono(u.id), {
+    return this.cardapio.criarItem(await this.cardapio.restauranteDoDono(u.id, 'cardapio'), {
       ...lerItem(corpo),
       nome: textoObrigatorio(corpo, 'nome', 'o nome do item'),
       precoCentavos: inteiroObrigatorio(corpo, 'precoCentavos', 'O preço'),
@@ -90,29 +90,29 @@ export class MeuCardapioController {
   /** Edita o item. Para pausar um item esgotado: { "disponivel": false }. */
   @Patch('itens/:id')
   async editarItem(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
-    return this.cardapio.editarItem(await this.cardapio.restauranteDoDono(u.id), id, lerItem(corpo));
+    return this.cardapio.editarItem(await this.cardapio.restauranteDoDono(u.id, 'cardapio'), id, lerItem(corpo));
   }
 
   @Delete('itens/:id')
   @HttpCode(204)
   async apagarItem(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    await this.cardapio.apagarItem(await this.cardapio.restauranteDoDono(u.id), id);
+    await this.cardapio.apagarItem(await this.cardapio.restauranteDoDono(u.id, 'cardapio'), id);
   }
 
   @Post('itens/:id/grupos')
   async criarGrupo(@UsuarioAtual() u: Usuario, @Param('id') itemId: string, @Body() corpo: unknown) {
-    return this.cardapio.criarGrupo(await this.cardapio.restauranteDoDono(u.id), itemId, lerGrupo(corpo));
+    return this.cardapio.criarGrupo(await this.cardapio.restauranteDoDono(u.id, 'cardapio'), itemId, lerGrupo(corpo));
   }
 
   @Put('grupos/:id')
   async substituirGrupo(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
-    return this.cardapio.substituirGrupo(await this.cardapio.restauranteDoDono(u.id), id, lerGrupo(corpo));
+    return this.cardapio.substituirGrupo(await this.cardapio.restauranteDoDono(u.id, 'cardapio'), id, lerGrupo(corpo));
   }
 
   @Delete('grupos/:id')
   @HttpCode(204)
   async apagarGrupo(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    await this.cardapio.apagarGrupo(await this.cardapio.restauranteDoDono(u.id), id);
+    await this.cardapio.apagarGrupo(await this.cardapio.restauranteDoDono(u.id, 'cardapio'), id);
   }
 }
 

@@ -5,6 +5,8 @@ import {
   formatarPreco,
   normalizarCnpj,
   normalizarTelefone,
+  type PermissoesCargos,
+  permissoesCompletas,
   PRECO_PLANO_CENTAVOS,
   statusAssinatura,
 } from '@pedeai/shared';
@@ -13,6 +15,7 @@ import QRCode from 'qrcode';
 import type { Usuario } from '../auth/auth.service.js';
 import type { Horario } from '../comum/horarios.js';
 import { gerarSlug, slugValido } from '../comum/slug.js';
+import { CardapioService } from '../cardapio/cardapio.service.js';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
 import { assinaturas, restaurantes, usuarios } from '../db/schema.js';
@@ -35,13 +38,42 @@ export interface DadosCadastro {
   horarios?: Horario[];
 }
 
-const UFS = ['AC','AL','AP','AM','BA','CE','DF','ES','GO','MA','MT','MS','MG','PA','PB','PR','PE','PI','RJ','RN','RS','RO','RR','SC','SP','SE','TO'];
+const UFS = [
+  'AC',
+  'AL',
+  'AP',
+  'AM',
+  'BA',
+  'CE',
+  'DF',
+  'ES',
+  'GO',
+  'MA',
+  'MT',
+  'MS',
+  'MG',
+  'PA',
+  'PB',
+  'PR',
+  'PE',
+  'PI',
+  'RJ',
+  'RN',
+  'RS',
+  'RO',
+  'RR',
+  'SC',
+  'SP',
+  'SE',
+  'TO',
+];
 
 @Injectable()
 export class RestaurantesService {
   constructor(
     @Inject(DB) private readonly db: Db,
     @Inject(CONFIG) private readonly config: Config,
+    private readonly cardapio: CardapioService,
   ) {}
 
   /** Link curto e único a partir do nome: moqueca-da-praia, moqueca-da-praia-2... */
@@ -126,6 +158,22 @@ export class RestaurantesService {
     return restaurante;
   }
 
+  /**
+   * O restaurante de quem está logado (dono ou profissional), com o que essa pessoa pode acessar.
+   * Devolve também o id do dono, para os ajustes passarem pelas mesmas regras.
+   */
+  async doUsuario(usuarioId: string) {
+    const acesso = await this.cardapio.acesso(usuarioId);
+    if (!acesso) throw new NotFoundException('Você ainda não cadastrou um restaurante.');
+    const [r] = await this.db.select().from(restaurantes).where(eq(restaurantes.id, acesso.restauranteId)).limit(1);
+    const completo = await this.doDono(r!.donoId);
+    return {
+      ...completo,
+      permissoesCargos: permissoesCompletas(r!.permissoesCargos),
+      acesso: { dono: acesso.dono, cargo: acesso.cargo, nome: acesso.nome, areas: acesso.areas },
+    };
+  }
+
   async doDono(donoId: string) {
     const [restaurante] = await this.db.select().from(restaurantes).where(eq(restaurantes.donoId, donoId)).limit(1);
     if (!restaurante) throw new NotFoundException('Você ainda não cadastrou um restaurante.');
@@ -172,9 +220,12 @@ export class RestaurantesService {
       enderecoTexto?: string;
       descricao?: string | null;
       horarios?: Horario[];
+      permissoesCargos?: PermissoesCargos;
     },
   ) {
     const atual = await this.doDono(donoId);
+    if (dados.permissoesCargos)
+      dados.permissoesCargos = { ...(atual.permissoesCargos ?? {}), ...dados.permissoesCargos };
     if (dados.slug !== undefined) dados.slug = await this.slugEscolhido(dados.slug, atual.id);
     if (Object.keys(dados).length === 0) throw new BadRequestException('Nada para alterar.');
     const tempos = {

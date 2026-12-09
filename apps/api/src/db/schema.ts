@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { PermissoesCargos } from '@pedeai/shared';
 import type { Horario } from '../comum/horarios.js';
 
 /*
@@ -27,7 +28,8 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 
 const criadoEm = () => timestamp('criado_em', { withTimezone: true }).notNull().defaultNow();
 
-export const papelUsuario = pgEnum('papel_usuario', ['cliente', 'restaurante', 'entregador', 'admin']);
+/** funcionario: profissional do restaurante com acesso ao painel, conforme a função. */
+export const papelUsuario = pgEnum('papel_usuario', ['cliente', 'restaurante', 'entregador', 'admin', 'funcionario']);
 export const situacaoCadastro = pgEnum('situacao_cadastro', ['pendente', 'aprovado', 'recusado']);
 export const modoPedido = pgEnum('modo_pedido', ['delivery', 'mesa', 'retirada']);
 export const statusPedido = pgEnum('status_pedido', [
@@ -98,6 +100,8 @@ export const restaurantes = pgTable('restaurantes', {
   tempoEntregaMax: integer('tempo_entrega_max').notNull().default(60),
   tempoRetiradaMin: integer('tempo_retirada_min').notNull().default(15),
   tempoRetiradaMax: integer('tempo_retirada_max').notNull().default(25),
+  /** O que cada função pode acessar no painel; null = acessos padrão. */
+  permissoesCargos: jsonb('permissoes_cargos').$type<PermissoesCargos>(),
   /** O restaurante paga comissão aos garçons sobre os pedidos de mesa. */
   comissaoGarcons: boolean('comissao_garcons').notNull().default(false),
   fotoUrl: text('foto_url'),
@@ -187,6 +191,10 @@ export const funcionarios = pgTable(
     /** Só para garçom: comissão em pontos-base (1000 = 10%). */
     comissaoPontosBase: integer('comissao_pontos_base'),
     fotoUrl: text('foto_url'),
+    /** Conta para o profissional entrar no painel com o celular e a senha dele. */
+    usuarioId: uuid('usuario_id')
+      .unique()
+      .references(() => usuarios.id),
     ativo: boolean('ativo').notNull().default(true),
     criadoEm: criadoEm(),
   },

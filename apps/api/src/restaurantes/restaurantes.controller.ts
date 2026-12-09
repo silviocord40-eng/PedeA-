@@ -1,4 +1,16 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  ForbiddenException,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
 import { AutenticadoGuard, Papeis, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import {
@@ -9,6 +21,7 @@ import {
   textoObrigatorio,
   textoOpcional,
 } from '../comum/validar.js';
+import { AREAS, type Area, CARGOS, type PermissoesCargos } from '@pedeai/shared';
 import { lerHorarios } from '../comum/horarios.js';
 import { RestaurantesService } from './restaurantes.service.js';
 
@@ -36,25 +49,36 @@ export class RestaurantesController {
 
   @Get('meu')
   meu(@UsuarioAtual() usuario: Usuario) {
-    return this.restaurantes.doDono(usuario.id);
+    return this.restaurantes.doUsuario(usuario.id);
+  }
+
+  /** Dono do restaurante, ou o dono do restaurante onde o profissional trabalha (se a função dele pode). */
+  private async donoPara(usuario: Usuario, area: Area, soDono: boolean) {
+    const r = await this.restaurantes.doUsuario(usuario.id);
+    if (r.acesso.dono) return usuario.id;
+    if (soDono) throw new ForbiddenException('Só o dono do restaurante pode mudar isso.');
+    if (!r.acesso.areas.includes(area)) {
+      throw new ForbiddenException('Sua função não tem acesso a esta parte do painel. Fale com o dono do restaurante.');
+    }
+    return r.donoId;
   }
 
   /** Confere se um link está livre (ex.: /restaurantes/link-disponivel?link=moqueca-da-praia). */
   @Get('link-disponivel')
   async linkDisponivel(@UsuarioAtual() usuario: Usuario, @Query('link') link?: string) {
-    const meu = await this.restaurantes.doDono(usuario.id).catch(() => null);
+    const meu = await this.restaurantes.doUsuario(usuario.id).catch(() => null);
     return this.restaurantes.linkDisponivel(link ?? '', meu?.id);
   }
 
   /** Link de pedidos para divulgar no WhatsApp e no Instagram, com o QR Code. */
   @Get('meu/link')
-  link(@UsuarioAtual() usuario: Usuario) {
-    return this.restaurantes.linkDePedidos(usuario.id);
+  async link(@UsuarioAtual() usuario: Usuario) {
+    return this.restaurantes.linkDePedidos(await this.donoPara(usuario, 'loja', false));
   }
 
   /** Ex.: { "aberto": true } abre a loja para pedidos. */
   @Patch('meu')
-  ajustar(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
+  async ajustar(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
     const dados = {
       aberto: booleanoOpcional(corpo, 'aberto'),
       aceitaDelivery: booleanoOpcional(corpo, 'aceitaDelivery'),
@@ -68,15 +92,16 @@ export class RestaurantesController {
       enderecoTexto: textoOpcional(corpo, 'endereco'),
       descricao: textoAnulavel(corpo, 'descricao'),
       horarios: lerHorarios(corpo),
+      permissoesCargos: lerPermissoes(corpo),
       tempoEntregaMin: inteiroOpcional(corpo, 'tempoEntregaMin', 'O tempo mínimo de entrega', 1),
       tempoEntregaMax: inteiroOpcional(corpo, 'tempoEntregaMax', 'O tempo máximo de entrega', 1),
       tempoRetiradaMin: inteiroOpcional(corpo, 'tempoRetiradaMin', 'O tempo mínimo de retirada', 1),
       tempoRetiradaMax: inteiroOpcional(corpo, 'tempoRetiradaMax', 'O tempo máximo de retirada', 1),
     };
-    return this.restaurantes.ajustar(
-      usuario.id,
-      Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined)),
-    );
+    const mudancas = Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined));
+    // Comissão e acessos da equipe ficam com o dono; o resto, com quem tem acesso a "Minha loja".
+    const soDono = 'permissoesCargos' in mudancas || 'comissaoGarcons' in mudancas;
+    return this.restaurantes.ajustar(await this.donoPara(usuario, 'loja', soDono), mudancas);
   }
 }
 
@@ -97,4 +122,21 @@ export class AdminRestaurantesController {
   recusar(@Param('id') id: string) {
     return this.restaurantes.recusar(id);
   }
+}
+
+/** Ex.: { "permissoesCargos": { "garcom": ["pedidos", "mesas"], "caixa": ["pedidos", "relatorios"] } }. */
+function lerPermissoes(corpo: unknown): PermissoesCargos | undefined {
+  const valor = (corpo as Record<string, unknown> | null | undefined)?.permissoesCargos;
+  if (valor === undefined) return undefined;
+  if (!valor || typeof valor !== 'object' || Array.isArray(valor))
+    throw new BadRequestException('Permissões inválidas.');
+  const saida: PermissoesCargos = {};
+  for (const [cargo, areas] of Object.entries(valor)) {
+    if (!(CARGOS as readonly string[]).includes(cargo)) throw new BadRequestException(`Função inválida: ${cargo}.`);
+    if (!Array.isArray(areas) || areas.some((a) => !(AREAS as readonly string[]).includes(a))) {
+      throw new BadRequestException('Área de acesso inválida.');
+    }
+    saida[cargo as keyof PermissoesCargos] = [...new Set(areas as Area[])];
+  }
+  return saida;
 }
