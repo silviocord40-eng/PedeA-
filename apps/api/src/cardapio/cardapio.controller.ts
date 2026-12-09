@@ -120,6 +120,11 @@ export class MeuCardapioController {
 export class CardapioPublicoController {
   constructor(private readonly cardapio: CardapioService) {}
 
+  @Get()
+  listar() {
+    return this.cardapio.lojasVisiveis();
+  }
+
   @Get(':id/cardapio')
   ver(@Param('id') id: string) {
     return this.cardapio.publico(id);

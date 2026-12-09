@@ -34,6 +34,7 @@ export const statusPedido = pgEnum('status_pedido', [
   'cancelado',
 ]);
 export const statusCobranca = pgEnum('status_cobranca', ['pendente', 'paga', 'falhou', 'estornada']);
+export const formaPagamento = pgEnum('forma_pagamento', ['pix', 'cartao']);
 
 /** Qualquer pessoa que entra no app: cliente, equipe do restaurante, entregador ou admin. */
 export const usuarios = pgTable('usuarios', {
@@ -210,12 +211,17 @@ export const pedidos = pgTable(
     status: statusPedido('status').notNull(),
     // delivery
     enderecoId: uuid('endereco_id').references(() => enderecos.id),
+    /** Endereço de entrega copiado no momento do pedido. */
+    enderecoEntrega: text('endereco_entrega'),
+    formaPagamento: formaPagamento('forma_pagamento'),
     entregadorId: uuid('entregador_id').references(() => entregadores.id),
     codigoEntrega: text('codigo_entrega'),
     taxaEntregaCentavos: integer('taxa_entrega_centavos').notNull().default(0),
     pagamentoGatewayId: text('pagamento_gateway_id'),
     // mesa
     contaMesaId: uuid('conta_mesa_id').references(() => contasMesa.id),
+    /** Nome que o cliente da mesa informa (não precisa de conta para pedir na mesa). */
+    nomeCliente: text('nome_cliente'),
     subtotalCentavos: integer('subtotal_centavos').notNull(),
     totalCentavos: integer('total_centavos').notNull(),
     observacao: text('observacao'),
@@ -264,4 +270,25 @@ export const codigosLogin = pgTable(
     criadoEm: criadoEm(),
   },
   (t) => [index('codigo_login_telefone').on(t.telefone, t.criadoEm)],
+);
+
+/** Cobrança de um pedido de delivery no gateway (Pix ou cartão). */
+export const pagamentos = pgTable(
+  'pagamentos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    pedidoId: uuid('pedido_id')
+      .notNull()
+      .references(() => pedidos.id, { onDelete: 'cascade' }),
+    forma: formaPagamento('forma').notNull(),
+    valorCentavos: integer('valor_centavos').notNull(),
+    status: statusCobranca('status').notNull().default('pendente'),
+    gateway: text('gateway').notNull(),
+    gatewayId: text('gateway_id').notNull(),
+    pixCopiaECola: text('pix_copia_e_cola'),
+    urlPagamento: text('url_pagamento'),
+    pagoEm: timestamp('pago_em', { withTimezone: true }),
+    criadoEm: criadoEm(),
+  },
+  (t) => [uniqueIndex('pagamento_gateway').on(t.gateway, t.gatewayId)],
 );

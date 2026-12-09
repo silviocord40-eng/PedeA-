@@ -8,6 +8,10 @@ export interface Config {
   jwtSecret: string;
   /** Telefones (E.164) que entram como admin. */
   adminTelefones: string[];
+  /** Endereço do app web, usado nos links dos QR Codes das mesas. */
+  appUrl: string;
+  /** Gateway de pagamento. Só "simulado" por enquanto, até a conta real ser aberta. */
+  gatewayPagamento: 'simulado';
 }
 
 export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -25,6 +29,8 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .split(',')
       .map((t) => t.trim())
       .filter(Boolean),
+    appUrl: (env.APP_URL ?? 'http://localhost:8081').replace(/\/$/, ''),
+    gatewayPagamento: 'simulado',
   };
 }
 

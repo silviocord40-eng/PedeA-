@@ -15,6 +15,13 @@
       "when": 1796784761149,
       "tag": "0001_icy_pestilence",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796789633305,
+      "tag": "0002_talented_venus",
+      "breakpoints": true
     }
   ]
 }

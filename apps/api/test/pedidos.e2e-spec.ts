@@ -1,0 +1,261 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { App } from 'supertest/types.js';
+import { AppModule } from '../src/app.module.js';
+import { EnviadorSms } from '../src/auth/enviador-sms.js';
+import { GatewayPagamento, GatewaySimulado } from '../src/pagamentos/gateway.js';
+
+class SmsDeTeste extends EnviadorSms {
+  ultimo = new Map<string, string>();
+  async enviar(telefone: string, mensagem: string) {
+    this.ultimo.set(telefone, mensagem.match(/\d{6}/)?.[0] ?? '');
+  }
+}
+
+class GatewayEspiao extends GatewaySimulado {
+  estornos: { gatewayId: string; valorCentavos: number }[] = [];
+  async estornar(gatewayId: string, valorCentavos: number) {
+    this.estornos.push({ gatewayId, valorCentavos });
+  }
+}
+
+describe('pedidos', () => {
+  let app: INestApplication<App>;
+  let sms: SmsDeTeste;
+  let gateway: GatewayEspiao;
+  const http = () => request(app.getHttpServer());
+
+  beforeEach(async () => {
+    sms = new SmsDeTeste();
+    gateway = new GatewayEspiao();
+    const modulo = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(EnviadorSms)
+      .useValue(sms)
+      .overrideProvider(GatewayPagamento)
+      .useValue(gateway)
+      .compile();
+    app = modulo.createNestApplication();
+    await app.init();
+  });
+
+  afterEach(async () => {
+    await app.close();
+  });
+
+  async function entrar(celular: string, nome: string): Promise<string> {
+    await http().post('/auth/codigo').send({ telefone: celular }).expect(202);
+    const res = await http()
+      .post('/auth/entrar')
+      .send({ telefone: celular, codigo: sms.ultimo.get(`+55${celular}`), nome })
+      .expect(200);
+    return `Bearer ${res.body.token}`;
+  }
+
+  /** Loja aprovada, aberta, com taxa de entrega de R$ 6 e cardápio com Moqueca (com adicionais) e Água. */
+  async function montarLoja() {
+    const dono = await entrar('27998887766', 'Dono');
+    const loja = await http()
+      .post('/restaurantes')
+      .set('Authorization', dono)
+      .send({ nome: 'Moqueca da Praia', cnpj: '11.222.333/0001-81', telefone: '27998887766', endereco: 'Praia da Costa' })
+      .expect(201);
+    const admin = await entrar('27999990000', 'Admin');
+    await http().post(`/admin/restaurantes/${loja.body.id}/aprovar`).set('Authorization', admin).expect(200);
+    await http()
+      .patch('/restaurantes/meu')
+      .set('Authorization', dono)
+      .send({ aberto: true, taxaEntregaCentavos: 600 })
+      .expect(200);
+
+    const moqueca = await http()
+      .post('/restaurantes/meu/itens')
+      .set('Authorization', dono)
+      .send({ nome: 'Moqueca', precoCentavos: 8990 })
+      .expect(201);
+    const grupo = await http()
+      .post(`/restaurantes/meu/itens/${moqueca.body.id}/grupos`)
+      .set('Authorization', dono)
+      .send({ nome: 'Acompanhamento', minimo: 1, maximo: 1, opcoes: [{ nome: 'Arroz' }, { nome: 'Pirão', precoCentavos: 500 }] })
+      .expect(201);
+    const agua = await http()
+      .post('/restaurantes/meu/itens')
+      .set('Authorization', dono)
+      .send({ nome: 'Água', precoCentavos: 400 })
+      .expect(201);
+    const pirao = grupo.body.adicionais.find((a: { nome: string }) => a.nome === 'Pirão').id as string;
+    return { dono, lojaId: loja.body.id as string, moquecaId: moqueca.body.id as string, aguaId: agua.body.id as string, pirao };
+  }
+
+  it('delivery: paga, o restaurante aceita e prepara, e o cliente vê o código de entrega', async () => {
+    const loja = await montarLoja();
+    const cliente = await entrar('27911112222', 'Cliente');
+
+    const lojas = await http().get('/lojas').expect(200);
+    expect(lojas.body).toEqual([expect.objectContaining({ nome: 'Moqueca da Praia', aberto: true })]);
+
+    const criado = await http()
+      .post('/pedidos')
+      .set('Authorization', cliente)
+      .send({
+        restauranteId: loja.lojaId,
+        endereco: 'Rua Sete, 10, Centro, Vila Velha',
+        formaPagamento: 'pix',
+        // O app manda um preço errado de propósito: o servidor ignora e calcula pelo cardápio.
+        itens: [
+          { itemId: loja.moquecaId, quantidade: 1, adicionais: [loja.pirao], precoCentavos: 1 },
+          { itemId: loja.aguaId, quantidade: 2 },
+        ],
+      })
+      .expect(201);
+    expect(criado.body).toMatchObject({
+      status: 'aguardando_pagamento',
+      subtotalCentavos: 8990 + 500 + 800,
+      totalCentavos: 8990 + 500 + 800 + 600,
+    });
+    expect(criado.body.pagamento.pixCopiaECola).toContain('PEDEAI-SIMULADO');
+    expect(criado.body.codigoEntrega).toBeUndefined();
+
+    // Antes de pagar, o restaurante não vê o pedido.
+    const antes = await http().get('/restaurantes/meu/pedidos').set('Authorization', loja.dono).expect(200);
+    expect(antes.body).toHaveLength(0);
+
+    await http().post(`/pagamentos/simulado/${criado.body.pagamento.id}/confirmar`).expect(200);
+    const painel = await http().get('/restaurantes/meu/pedidos').set('Authorization', loja.dono).expect(200);
+    expect(painel.body).toHaveLength(1);
+    expect(painel.body[0]).toMatchObject({ status: 'pago', enderecoEntrega: 'Rua Sete, 10, Centro, Vila Velha' });
+    expect(painel.body[0].itens[0]).toMatchObject({ nome: 'Moqueca', adicionais: 'Pirão', precoUnitarioCentavos: 9490 });
+    expect(painel.body[0].codigoEntrega).toBeUndefined();
+
+    const pedidoId = criado.body.id as string;
+    for (const status of ['aceito', 'em_preparo', 'pronto']) {
+      await http()
+        .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
+        .set('Authorization', loja.dono)
+        .send({ status })
+        .expect(200);
+    }
+    // "Entregue" é com o entregador, não com o restaurante.
+    await http()
+      .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
+      .set('Authorization', loja.dono)
+      .send({ status: 'entregue' })
+      .expect(400);
+
+    const visto = await http().get(`/pedidos/${pedidoId}`).set('Authorization', cliente).expect(200);
+    expect(visto.body.status).toBe('pronto');
+    expect(visto.body.codigoEntrega).toMatch(/^\d{4}$/);
+    expect(visto.body.historico.map((h: { para: string }) => h.para)).toEqual([
+      'aguardando_pagamento',
+      'pago',
+      'aceito',
+      'em_preparo',
+      'pronto',
+    ]);
+  });
+
+  it('delivery recusado depois de pago gera estorno automático', async () => {
+    const loja = await montarLoja();
+    const cliente = await entrar('27911112222', 'Cliente');
+    const criado = await http()
+      .post('/pedidos')
+      .set('Authorization', cliente)
+      .send({ restauranteId: loja.lojaId, endereco: 'Rua A', formaPagamento: 'cartao', itens: [{ itemId: loja.aguaId }] })
+      .expect(201);
+    await http().post(`/pagamentos/simulado/${criado.body.pagamento.id}/confirmar`).expect(200);
+    await http()
+      .post(`/restaurantes/meu/pedidos/${criado.body.id}/status`)
+      .set('Authorization', loja.dono)
+      .send({ status: 'recusado' })
+      .expect(200);
+    expect(gateway.estornos).toEqual([{ gatewayId: expect.stringMatching(/^sim_/), valorCentavos: 400 + 600 }]);
+    const pagamento = await http().get(`/pedidos/${criado.body.id}/pagamento`).set('Authorization', cliente).expect(200);
+    expect(pagamento.body.status).toBe('estornada');
+  });
+
+  it('cliente cancela antes de pagar, sem estorno; não pode cancelar depois de pago', async () => {
+    const loja = await montarLoja();
+    const cliente = await entrar('27911112222', 'Cliente');
+    const corpo = { restauranteId: loja.lojaId, endereco: 'Rua A', formaPagamento: 'pix', itens: [{ itemId: loja.aguaId }] };
+
+    const a = await http().post('/pedidos').set('Authorization', cliente).send(corpo).expect(201);
+    await http().post(`/pedidos/${a.body.id}/cancelar`).set('Authorization', cliente).expect(200);
+    expect(gateway.estornos).toHaveLength(0);
+
+    const b = await http().post('/pedidos').set('Authorization', cliente).send(corpo).expect(201);
+    await http().post(`/pagamentos/simulado/${b.body.pagamento.id}/confirmar`).expect(200);
+    await http().post(`/pedidos/${b.body.id}/cancelar`).set('Authorization', cliente).expect(409);
+  });
+
+  it('valida loja fechada, adicional obrigatório e pedido de outro cliente', async () => {
+    const loja = await montarLoja();
+    const cliente = await entrar('27911112222', 'Cliente');
+    const outro = await entrar('27933334444', 'Outro');
+
+    await http()
+      .post('/pedidos')
+      .set('Authorization', cliente)
+      .send({ restauranteId: loja.lojaId, endereco: 'Rua A', formaPagamento: 'pix', itens: [{ itemId: loja.moquecaId }] })
+      .expect(400);
+
+    const ok = await http()
+      .post('/pedidos')
+      .set('Authorization', cliente)
+      .send({ restauranteId: loja.lojaId, endereco: 'Rua A', formaPagamento: 'pix', itens: [{ itemId: loja.aguaId }] })
+      .expect(201);
+    await http().get(`/pedidos/${ok.body.id}`).set('Authorization', outro).expect(404);
+
+    await http().patch('/restaurantes/meu').set('Authorization', loja.dono).send({ aberto: false }).expect(200);
+    await http()
+      .post('/pedidos')
+      .set('Authorization', cliente)
+      .send({ restauranteId: loja.lojaId, endereco: 'Rua A', formaPagamento: 'pix', itens: [{ itemId: loja.aguaId }] })
+      .expect(409);
+  });
+
+  it('mesa: QR Code, pedido sem login, cozinha, conta e fechamento', async () => {
+    const loja = await montarLoja();
+    const mesa = await http().post('/restaurantes/meu/mesas').set('Authorization', loja.dono).send({ numero: '5' }).expect(201);
+    expect(mesa.body.link).toMatch(/\/mesa\/[\w-]+$/);
+    const codigo = mesa.body.link.split('/').at(-1);
+    await http().post('/restaurantes/meu/mesas').set('Authorization', loja.dono).send({ numero: '5' }).expect(409);
+
+    const pagina = await http().get(`/mesas/${codigo}`).expect(200);
+    expect(pagina.body).toMatchObject({ restaurante: { nome: 'Moqueca da Praia' }, mesa: { numero: '5' }, conta: null });
+
+    const p1 = await http()
+      .post(`/mesas/${codigo}/pedidos`)
+      .send({ nome: 'Ana', itens: [{ itemId: loja.moquecaId, adicionais: [loja.pirao] }] })
+      .expect(201);
+    expect(p1.body).toMatchObject({ modo: 'mesa', status: 'recebido', totalCentavos: 9490, nomeCliente: 'Ana' });
+    await http().post(`/mesas/${codigo}/pedidos`).send({ itens: [{ itemId: loja.aguaId, quantidade: 2 }] }).expect(201);
+
+    // Mesa recebe o pedido na hora, sem esperar pagamento.
+    const painel = await http().get('/restaurantes/meu/pedidos').set('Authorization', loja.dono).expect(200);
+    expect(painel.body).toHaveLength(2);
+
+    const conta = await http().get(`/mesas/${codigo}`).expect(200);
+    expect(conta.body.conta.totalCentavos).toBe(9490 + 800);
+
+    await http()
+      .post(`/restaurantes/meu/mesas/${mesa.body.id}/fechar-conta`)
+      .set('Authorization', loja.dono)
+      .expect(409);
+
+    for (const p of painel.body) {
+      for (const status of ['aceito', 'em_preparo', 'pronto', 'servido']) {
+        await http()
+          .post(`/restaurantes/meu/pedidos/${p.id}/status`)
+          .set('Authorization', loja.dono)
+          .send({ status })
+          .expect(200);
+      }
+    }
+    await http().post(`/restaurantes/meu/mesas/${mesa.body.id}/fechar-conta`).set('Authorization', loja.dono).expect(200);
+    const depois = await http().get(`/mesas/${codigo}`).expect(200);
+    expect(depois.body.conta).toBeNull();
+    expect(gateway.estornos).toHaveLength(0);
+
+    await http().get('/mesas/codigo-que-nao-existe').expect(404);
+  });
+});
