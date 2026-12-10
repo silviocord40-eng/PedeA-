@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import {
   boolean,
   customType,
@@ -388,6 +389,35 @@ export const itensPedido = pgTable('itens_pedido', {
   brinde: boolean('brinde').notNull().default(false),
 });
 
+/** Valores por forma de pagamento recebida no caixa. */
+export type ValoresPorForma = Record<string, number | null>;
+
+/**
+ * Caixa (turno): aberto com o fundo de troco e fechado com a contagem. Só um aberto por restaurante.
+ * No fechamento, guarda o esperado (pelas comandas recebidas no turno) e o contado, por forma.
+ */
+export const caixas = pgTable(
+  'caixas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    valorInicialCentavos: integer('valor_inicial_centavos').notNull().default(0),
+    abertoPor: uuid('aberto_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    abertoEm: timestamp('aberto_em', { withTimezone: true }).notNull().defaultNow(),
+    fechadoPor: uuid('fechado_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    fechadoEm: timestamp('fechado_em', { withTimezone: true }),
+    esperado: jsonb('esperado').$type<ValoresPorForma>(),
+    contado: jsonb('contado').$type<ValoresPorForma>(),
+    observacao: text('observacao'),
+  },
+  (t) => [
+    uniqueIndex('caixa_aberto_por_restaurante').on(t.restauranteId).where(sql`${t.fechadoEm} is null`),
+    index('caixa_restaurante_aberto_em').on(t.restauranteId, t.abertoEm),
+  ],
+);
+
 /**
  * Comanda de um pedido, para o caixa fechar. Nasce quando o pedido chega ao restaurante
  * (mesa, pagamento na entrega ou depois de pago pelo app) e é cancelada junto com o pedido.
@@ -414,6 +444,8 @@ export const comandas = pgTable(
     recebidoCentavos: integer('recebido_centavos'),
     trocoCentavos: integer('troco_centavos'),
     fechadaPor: uuid('fechada_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    /** Caixa (turno) em que a comanda foi recebida. */
+    caixaId: uuid('caixa_id').references(() => caixas.id, { onDelete: 'set null' }),
     abertaEm: timestamp('aberta_em', { withTimezone: true }).notNull().defaultNow(),
     fechadaEm: timestamp('fechada_em', { withTimezone: true }),
   },

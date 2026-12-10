@@ -10,7 +10,7 @@ import {
 import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
 import { DB, type Db } from '../db/db.js';
-import { comandas, contasMesa, funcionarios, itensPedido, mesas, pedidos, restaurantes, usuarios } from '../db/schema.js';
+import { caixas, comandas, contasMesa, funcionarios, itensPedido, mesas, pedidos, restaurantes, usuarios } from '../db/schema.js';
 
 type Pedido = typeof pedidos.$inferSelect;
 type Comanda = typeof comandas.$inferSelect;
@@ -215,7 +215,14 @@ export class ComandasService {
     }
     const [fechada] = await this.db
       .update(comandas)
-      .set({ situacao: 'fechada', forma, ...valores, fechadaPor: usuarioId, fechadaEm: new Date() })
+      .set({
+        situacao: 'fechada',
+        forma,
+        ...valores,
+        fechadaPor: usuarioId,
+        fechadaEm: new Date(),
+        caixaId: await this.caixaAberto(restauranteId),
+      })
       .where(and(eq(comandas.id, comanda.id), eq(comandas.situacao, 'aberta')))
       .returning();
     if (!fechada) throw new ConflictException('A comanda mudou enquanto você mexia nela. Atualize a tela.');
@@ -230,13 +237,25 @@ export class ComandasService {
     if (pedido.status === 'cancelado' || pedido.status === 'recusado') {
       throw new ConflictException('O pedido desta comanda foi cancelado.');
     }
+    if (comanda.caixaId) {
+      const [caixa] = await this.db.select().from(caixas).where(eq(caixas.id, comanda.caixaId));
+      if (caixa?.fechadoEm) throw new ConflictException('O caixa em que esta comanda entrou já foi fechado.');
+    }
     if (pedido.contaMesaId) {
       const [conta] = await this.db.select().from(contasMesa).where(eq(contasMesa.id, pedido.contaMesaId));
       if (conta?.pagaEm) throw new ConflictException('A conta desta mesa já foi fechada.');
     }
     const [aberta] = await this.db
       .update(comandas)
-      .set({ situacao: 'aberta', forma: null, recebidoCentavos: null, trocoCentavos: null, fechadaPor: null, fechadaEm: null })
+      .set({
+        situacao: 'aberta',
+        forma: null,
+        recebidoCentavos: null,
+        trocoCentavos: null,
+        fechadaPor: null,
+        fechadaEm: null,
+        caixaId: null,
+      })
       .where(and(eq(comandas.id, comanda.id), eq(comandas.situacao, 'fechada')))
       .returning();
     if (!aberta) throw new ConflictException('A comanda mudou enquanto você mexia nela. Atualize a tela.');
@@ -244,7 +263,7 @@ export class ComandasService {
   }
 
   /** Conta da mesa fechada de uma vez: fecha as comandas abertas dos pedidos dela. */
-  async fecharDaConta(contaMesaId: string, usuarioId: string, forma: FormaRecebimento | null) {
+  async fecharDaConta(restauranteId: string, contaMesaId: string, usuarioId: string, forma: FormaRecebimento | null) {
     if (forma === 'app') throw new BadRequestException('Pedido da mesa não é pago pelo app.');
     const daConta = this.db
       .select({ id: pedidos.id })
@@ -259,6 +278,7 @@ export class ComandasService {
         trocoCentavos: 0,
         fechadaPor: usuarioId,
         fechadaEm: new Date(),
+        caixaId: await this.caixaAberto(restauranteId),
       })
       .where(and(inArray(comandas.pedidoId, daConta), eq(comandas.situacao, 'aberta')));
   }
@@ -279,6 +299,16 @@ export class ComandasService {
       .update(contasMesa)
       .set({ pagaEm: new Date() })
       .where(and(eq(contasMesa.id, contaMesaId), isNull(contasMesa.pagaEm)));
+  }
+
+  /** Caixa aberto agora, onde entram as comandas recebidas (null: o caixa ainda não foi aberto). */
+  private async caixaAberto(restauranteId: string): Promise<string | null> {
+    const [caixa] = await this.db
+      .select({ id: caixas.id })
+      .from(caixas)
+      .where(and(eq(caixas.restauranteId, restauranteId), isNull(caixas.fechadoEm)))
+      .limit(1);
+    return caixa?.id ?? null;
   }
 
   private async buscar(restauranteId: string, comandaId: string) {

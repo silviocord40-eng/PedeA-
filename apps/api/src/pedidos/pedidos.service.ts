@@ -798,7 +798,7 @@ export class PedidosService {
     if (pendentes.length) {
       throw new ConflictException('Ainda há pedidos desta mesa em andamento. Marque-os como servidos ou cancele.');
     }
-    await this.comandas.fecharDaConta(conta.id, usuarioId, forma);
+    await this.comandas.fecharDaConta(restauranteId, conta.id, usuarioId, forma);
     await this.db.update(contasMesa).set({ pagaEm: new Date() }).where(eq(contasMesa.id, conta.id));
     return { ...conta, pagaEm: new Date() };
   }

@@ -1,9 +1,10 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { FORMAS_RECEBIMENTO, type FormaRecebimento } from '@pedeai/shared';
+import { FORMAS_CONFERIDAS, FORMAS_RECEBIMENTO, type FormaRecebimento } from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
-import { inteiroAnulavel, textoOpcional } from '../comum/validar.js';
+import { inteiroAnulavel, inteiroOpcional, textoOpcional } from '../comum/validar.js';
+import { CaixaService } from './caixa.service.js';
 import { ComandasService } from './comandas.service.js';
 
 /** Caixa: comandas de cada pedido para receber e fechar. Quem tem o acesso "Caixa" usa. */
@@ -54,4 +55,46 @@ export function lerForma(corpo: unknown): FormaRecebimento | undefined {
     throw new BadRequestException(`Forma deve ser uma destas: ${FORMAS_RECEBIMENTO.join(', ')}.`);
   }
   return forma as FormaRecebimento;
+}
+
+/** Abertura e fechamento do caixa (turno), com o histórico dos fechamentos. */
+@Controller('restaurantes/meu/caixa')
+@UseGuards(AutenticadoGuard)
+export class CaixaController {
+  constructor(
+    private readonly caixa: CaixaService,
+    private readonly cardapio: CardapioService,
+  ) {}
+
+  private loja(u: Usuario) {
+    return this.cardapio.restauranteDoDono(u.id, 'caixa');
+  }
+
+  /** Caixa aberto (com o esperado até agora) e os últimos 30 fechamentos. */
+  @Get()
+  async situacao(@UsuarioAtual() u: Usuario) {
+    return this.caixa.situacao(await this.loja(u));
+  }
+
+  /** Ex.: { "valorInicialCentavos": 10000 } (fundo de troco; padrão 0). */
+  @Post('abrir')
+  async abrir(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+    return this.caixa.abrir(await this.loja(u), u.id, inteiroOpcional(corpo, 'valorInicialCentavos', 'O fundo de troco') ?? 0);
+  }
+
+  /**
+   * Ex.: { "contado": { "dinheiro": 25300, "debito": 18000, "credito": 9000, "pix": 4500 }, "observacao": "..." }.
+   * Dinheiro é obrigatório; as outras formas, opcionais.
+   */
+  @Post('fechar')
+  @HttpCode(200)
+  async fechar(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+    const bruto = (corpo as Record<string, unknown> | null | undefined)?.contado;
+    if (!bruto || typeof bruto !== 'object') throw new BadRequestException('Informe o valor contado (contado.dinheiro).');
+    const contado = Object.fromEntries(
+      FORMAS_CONFERIDAS.map((f) => [f, inteiroOpcional(bruto, f, `O valor contado em ${f}`) ?? null]),
+    );
+    const observacao = textoOpcional(corpo, 'observacao')?.slice(0, 500) ?? null;
+    return this.caixa.fechar(await this.loja(u), u.id, contado, observacao);
+  }
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { FechamentoCaixa } from '@/components/fechamento-caixa';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -54,11 +55,14 @@ export default function CaixaTela() {
   const [filtro, setFiltro] = useState<Filtro>('aberta');
   const [busca, setBusca] = useState('');
   const [erro, setErro] = useState<string | null>(null);
+  const [aba, setAba] = useState<'comandas' | 'fechamento'>('comandas');
+  const [versao, setVersao] = useState(0);
 
   const carregar = useCallback(async () => {
     if (!token) return;
     try {
       setDados(await api<Caixa>(`/restaurantes/meu/comandas?dia=${dia}`, { token }));
+      setVersao((v) => v + 1);
       setErro(null);
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
@@ -95,6 +99,17 @@ export default function CaixaTela() {
       <ThemedText themeColor="textSecondary">
         Cada pedido que chega abre uma comanda. Ao receber o pagamento, escolha a forma e feche a comanda.
       </ThemedText>
+      <Pilulas
+        opcoes={[
+          { valor: 'comandas', rotulo: 'Comandas' },
+          { valor: 'fechamento', rotulo: 'Abrir e fechar o caixa' },
+        ]}
+        valor={aba}
+        aoEscolher={setAba}
+      />
+      {aba === 'fechamento' ? <FechamentoCaixa token={token} atualizar={versao} /> : null}
+      {aba === 'comandas' ? (
+        <>
 
       <View style={estilos.linha}>
         <View style={{ flex: 1 }}>
@@ -140,6 +155,8 @@ export default function CaixaTela() {
       {lista.map((c) => (
         <CartaoComanda key={c.id} comanda={c} token={token} aoMudar={carregar} />
       ))}
+        </>
+      ) : null}
     </Tela>
   );
 }
