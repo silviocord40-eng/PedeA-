@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Cartao, Erro, Tela } from '@/components/ui';
+import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Pedido, ROTULO_STATUS } from '@/lib/api';
 import { formatarData, formatarPreco } from '@/lib/formatar';
@@ -27,6 +27,7 @@ export default function MeusPedidos() {
   return (
     <Tela>
       <ThemedText type="subtitle">Meus pedidos</ThemedText>
+      <Botao titulo="Minha fidelidade" variante="secundario" onPress={() => router.push('/fidelidade')} />
       <Erro mensagem={erro} />
       {!lista && !erro ? <ActivityIndicator /> : null}
       {lista?.length === 0 ? <ThemedText themeColor="textSecondary">Você ainda não fez pedidos.</ThemedText> : null}

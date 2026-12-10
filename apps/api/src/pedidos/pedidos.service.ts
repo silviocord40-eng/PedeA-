@@ -90,6 +90,8 @@ export class PedidosService {
       observacao?: string;
       /** Entregar no endereço do cadastro (o app só o vê mascarado quando o cliente entrou só com o celular). */
       usarEnderecoSalvo?: boolean;
+      /** Produtos em que o cliente escolheu usar o brinde de fidelidade; sem a lista, usa todos. */
+      usarBrindes?: string[];
     },
     acesso: Acesso = ACESSO_COMPLETO,
   ) {
@@ -128,11 +130,15 @@ export class PedidosService {
       : this.cardapio.taxaEntrega(loja, pontoEntrega);
 
     const doCardapio = await this.itensDoCardapio(loja.id);
-    // Programa de fidelidade: os brindes que o cliente já ganhou entram sozinhos, de graça.
+    // Programa de fidelidade: o cliente escolhe no carrinho em quais produtos usa o brinde agora.
+    const ganhos = await this.fidelidade.disponiveis(loja.id, cliente.id);
+    const escolhidos = dados.usarBrindes
+      ? new Map([...ganhos].filter(([itemId]) => dados.usarBrindes!.includes(itemId)))
+      : ganhos;
     const { linhas, subtotalCentavos } = aplicarBrindes(
       precificar(dados.itens, doCardapio).linhas,
       doCardapio,
-      await this.fidelidade.disponiveis(loja.id, cliente.id),
+      escolhidos,
     );
     const totalCentavos = subtotalCentavos + taxaEntregaCentavos;
     // Pedido que ficou de graça com os brindes (retirada, sem adicionais): não há o que cobrar pelo app.

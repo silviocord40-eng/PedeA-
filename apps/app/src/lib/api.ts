@@ -255,6 +255,15 @@ export interface SaldoFidelidade {
   disponiveis: number;
 }
 
+/** "Minha fidelidade" do cliente: os programas de cada loja em que ele participa (GET /fidelidade). */
+export interface FidelidadeDaLoja {
+  restauranteId: string;
+  restaurante: string;
+  slug: string | null;
+  logoUrl: string | null;
+  produtos: SaldoFidelidade[];
+}
+
 /** Painel: cada produto do programa (GET /restaurantes/meu/fidelidade). */
 export interface ResumoFidelidade {
   itemId: string;

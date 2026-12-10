@@ -122,6 +122,9 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
       </ThemedText>
       <CardapioCliente cardapio={dados} selecao={selecao} aoMudar={setSelecao} fidelidade={fidelidade} />
       {usuario ? <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} /> : null}
+      {usuario ? (
+        <Botao titulo="Minha fidelidade" variante="secundario" onPress={() => router.push('/fidelidade')} />
+      ) : null}
     </Tela>
   );
 }

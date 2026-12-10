@@ -145,11 +145,49 @@ describe('programa de fidelidade', () => {
     await concluir(p2.body.id);
     expect((await saldo())[0]).toMatchObject({ progresso: 0, disponiveis: 1 });
 
-    // O brinde entra sozinho: 1 açaí grátis (paga só a granola) + 1 pago.
-    const p3 = await pedir([{ itemId: acai.body.id, quantidade: 2, adicionais: [granolaId] }]);
+    // "Minha fidelidade": o cliente vê o programa de todas as lojas.
+    const minha = await http().get('/fidelidade').set('Authorization', cliente).expect(200);
+    expect(minha.body).toEqual([
+      expect.objectContaining({
+        restauranteId: id,
+        restaurante: 'Açaí da Praia',
+        produtos: [expect.objectContaining({ itemId: acai.body.id, meta: 3, progresso: 0, disponiveis: 1 })],
+      }),
+    ]);
+
+    // O cliente escolhe guardar o brinde para depois: paga normal e o brinde continua.
+    const guardado = await http()
+      .post('/pedidos')
+      .set('Authorization', cliente)
+      .send({
+        restauranteId: id,
+        formaPagamento: 'dinheiro',
+        tipo: 'retirada',
+        itens: [{ itemId: acai.body.id, quantidade: 1 }],
+        usarBrindes: [],
+      })
+      .expect(201);
+    expect(guardado.body.totalCentavos).toBe(2000);
+    expect((await saldo())[0]).toMatchObject({ disponiveis: 1 });
+    await http().post(`/pedidos/${guardado.body.id}/cancelar`).set('Authorization', cliente).expect(200);
+
+    // Escolhe usar o brinde (usarBrindes com o produto): 1 açaí grátis (paga só a granola) + 1 pago.
+    const p3 = (
+      await http()
+        .post('/pedidos')
+        .set('Authorization', cliente)
+        .send({
+          restauranteId: id,
+          formaPagamento: 'dinheiro',
+          tipo: 'retirada',
+          itens: [{ itemId: acai.body.id, quantidade: 2, adicionais: [granolaId] }],
+          usarBrindes: [acai.body.id],
+        })
+        .expect(201)
+    ).body;
     const extra = 300;
-    expect(p3.body.totalCentavos).toBe(2000 + extra + extra);
-    expect(p3.body.itens).toEqual(
+    expect(p3.totalCentavos).toBe(2000 + extra + extra);
+    expect(p3.itens).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           quantidade: 1,

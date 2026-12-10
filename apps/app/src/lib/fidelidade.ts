@@ -23,14 +23,14 @@ export function useFidelidade(restauranteId: string | null | undefined): Record<
 }
 
 /**
- * Desconto dos brindes no carrinho, como o servidor calcula: cada brinde disponível deixa 1 unidade
+ * Brindes que cabem no carrinho e o desconto deles, como o servidor calcula: cada brinde deixa 1 unidade
  * do produto de graça (os adicionais continuam cobrados).
  */
 export function descontoDosBrindes(
   linhas: { itemId: string; quantidade: number }[],
   saldos: Record<string, SaldoFidelidade>,
   precoBase: Record<string, number>,
-): { centavos: number; itens: { nome: string; quantidade: number }[] } {
+): { centavos: number; itens: { itemId: string; nome: string; quantidade: number }[] } {
   const restantes = Object.fromEntries(Object.values(saldos).map((s) => [s.itemId, s.disponiveis]));
   const porItem: Record<string, number> = {};
   let centavos = 0;
@@ -43,6 +43,6 @@ export function descontoDosBrindes(
   }
   return {
     centavos,
-    itens: Object.entries(porItem).map(([id, quantidade]) => ({ nome: saldos[id]?.nome ?? '', quantidade })),
+    itens: Object.entries(porItem).map(([id, quantidade]) => ({ itemId: id, nome: saldos[id]?.nome ?? '', quantidade })),
   };
 }

@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { type SaldoFidelidade, saldoFidelidade } from '@pedeai/shared';
 import { and, asc, eq, isNotNull, notInArray, sql } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.js';
-import { itensCardapio, itensPedido, pedidos } from '../db/schema.js';
+import { itensCardapio, itensPedido, pedidos, restaurantes } from '../db/schema.js';
 
 /**
  * Programa de fidelidade: o dono escolhe, em cada produto, quantas unidades o cliente compra para
@@ -64,6 +64,67 @@ export class FidelidadeService {
         ...saldoFidelidade(p.meta, c?.compradas ?? 0, c?.usados ?? 0),
       };
     });
+  }
+
+  /**
+   * "Minha fidelidade": os programas de todas as lojas em que o cliente já comprou algum produto
+   * do programa ou tem brinde a usar, agrupados por loja.
+   */
+  async todosDoCliente(clienteId: string) {
+    const contagem = await this.db
+      .select({
+        restauranteId: pedidos.restauranteId,
+        restaurante: restaurantes.nome,
+        slug: restaurantes.slug,
+        logoUrl: restaurantes.logoUrl,
+        itemId: itensCardapio.id,
+        nome: itensCardapio.nome,
+        fotoUrl: itensCardapio.fotoUrl,
+        meta: itensCardapio.fidelidadeMeta,
+        compradas: sql<number>`coalesce(sum(case when not ${itensPedido.brinde} and ${pedidos.status} = 'entregue' then ${itensPedido.quantidade} else 0 end), 0)::int`,
+        usados: sql<number>`coalesce(sum(case when ${itensPedido.brinde} then ${itensPedido.quantidade} else 0 end), 0)::int`,
+      })
+      .from(itensPedido)
+      .innerJoin(pedidos, eq(pedidos.id, itensPedido.pedidoId))
+      .innerJoin(itensCardapio, eq(itensCardapio.id, itensPedido.itemId))
+      .innerJoin(restaurantes, eq(restaurantes.id, pedidos.restauranteId))
+      .where(
+        and(
+          eq(pedidos.clienteId, clienteId),
+          isNotNull(itensCardapio.fidelidadeMeta),
+          notInArray(pedidos.status, ['cancelado', 'recusado']),
+        ),
+      )
+      .groupBy(
+        pedidos.restauranteId,
+        restaurantes.nome,
+        restaurantes.slug,
+        restaurantes.logoUrl,
+        itensCardapio.id,
+        itensCardapio.nome,
+        itensCardapio.fotoUrl,
+        itensCardapio.fidelidadeMeta,
+      )
+      .orderBy(asc(restaurantes.nome), asc(itensCardapio.nome));
+
+    const lojas = new Map<
+      string,
+      { restauranteId: string; restaurante: string; slug: string | null; logoUrl: string | null; produtos: unknown[] }
+    >();
+    for (const c of contagem) {
+      const saldo = saldoFidelidade(c.meta!, c.compradas, c.usados);
+      if (c.compradas === 0 && saldo.disponiveis === 0) continue;
+      const loja = lojas.get(c.restauranteId) ?? {
+        restauranteId: c.restauranteId,
+        restaurante: c.restaurante,
+        slug: c.slug,
+        logoUrl: c.logoUrl,
+        produtos: [],
+      };
+      loja.produtos.push({ itemId: c.itemId, nome: c.nome, fotoUrl: c.fotoUrl, ...saldo });
+      lojas.set(c.restauranteId, loja);
+    }
+    return [...lojas.values()];
   }
 
   /** Brindes que o cliente pode usar agora, por item. */
