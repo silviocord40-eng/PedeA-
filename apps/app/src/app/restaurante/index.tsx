@@ -203,6 +203,14 @@ const ATALHOS: Atalho[] = [
     area: 'relatorios',
   },
   {
+    icone: 'folder-open-outline',
+    cor: '#5F3DC4',
+    titulo: 'Documentação',
+    dica: 'Alvará, contratos e outros arquivos',
+    rota: '/restaurante/documentos',
+    area: null,
+  },
+  {
     icone: 'storefront-outline',
     cor: '#0C8599',
     titulo: 'Minha loja',
@@ -217,6 +225,14 @@ const ATALHOS: Atalho[] = [
     dica: 'Fixa, por distância e grátis',
     rota: '/restaurante/taxa-entrega',
     area: 'loja',
+  },
+  {
+    icone: 'card-outline',
+    cor: '#1971C2',
+    titulo: 'Receber pelo app',
+    dica: 'Pix e cartão direto na sua conta',
+    rota: '/restaurante/recebimento',
+    area: null,
   },
   {
     icone: 'bar-chart-outline',

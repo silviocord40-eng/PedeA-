@@ -77,6 +77,10 @@ export const usuarios = pgTable('usuarios', {
   complemento: text('complemento'),
   latitude: doublePrecision('latitude'),
   longitude: doublePrecision('longitude'),
+  /** CPF (só dígitos), pedido no primeiro pagamento pelo app: o gateway exige CPF de quem paga. */
+  cpf: text('cpf'),
+  /** Cadastro do cliente no gateway de pagamento, criado no primeiro pagamento pelo app. */
+  gatewayClienteId: text('gateway_cliente_id'),
   criadoEm: criadoEm(),
 });
 
@@ -146,8 +150,14 @@ export const restaurantes = pgTable('restaurantes', {
   /** Ponto da loja no mapa, de onde a distância da entrega é medida. */
   latitude: doublePrecision('latitude'),
   longitude: doublePrecision('longitude'),
-  /** Conta do restaurante no gateway, para receber o dinheiro dos pedidos de delivery. */
+  /**
+   * Conta do restaurante no gateway (no Asaas, o walletId), para onde vai o dinheiro dos pedidos pagos pelo app.
+   * null = a loja ainda não recebe pelo app; o cliente só paga na entrega ou na retirada.
+   */
   contaGatewayId: text('conta_gateway_id'),
+  /** E-mail da conta de recebimento: é para ele que o gateway manda o convite para ativar a conta. */
+  contaGatewayEmail: text('conta_gateway_email'),
+  contaGatewayCriadaEm: timestamp('conta_gateway_criada_em', { withTimezone: true }),
   /** Numeração das comandas: recomeça em 1 a cada dia (dia local, AAAA-MM-DD). */
   ultimaComanda: integer('ultima_comanda').notNull().default(0),
   diaUltimaComanda: text('dia_ultima_comanda'),
@@ -575,4 +585,27 @@ export const fornecedores = pgTable(
     criadoEm: criadoEm(),
   },
   (t) => [index('fornecedor_restaurante').on(t.restauranteId)],
+);
+
+/**
+ * Documentação do restaurante: arquivos que o dono guarda no painel (alvará, contrato, notas...),
+ * cada um com o nome que ele escolheu. Ficam no próprio banco, como as fotos.
+ */
+export const documentos = pgTable(
+  'documentos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    /** Nome dado pelo dono, ex.: "Alvará de funcionamento 2026". */
+    nome: text('nome').notNull(),
+    /** Nome original do arquivo, ex.: "alvara.pdf" (usado no download). */
+    nomeArquivo: text('nome_arquivo').notNull(),
+    tipo: text('tipo').notNull(),
+    tamanho: integer('tamanho').notNull(),
+    dados: bytea('dados').notNull(),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('documento_restaurante').on(t.restauranteId)],
 );

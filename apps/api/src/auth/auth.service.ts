@@ -50,8 +50,15 @@ export function senhaValida(senha: string): string {
 
 /** Usuário sem os campos de senha, para devolver ao app. */
 export function publicarUsuario(u: Usuario) {
-  const { senhaHash: _hash, tentativasSenha: _tentativas, senhaTravadaAte: _trava, ...resto } = u;
-  return { ...resto, temSenha: !!u.senhaHash };
+  const {
+    senhaHash: _hash,
+    tentativasSenha: _tentativas,
+    senhaTravadaAte: _trava,
+    cpf: _cpf,
+    gatewayClienteId: _gateway,
+    ...resto
+  } = u;
+  return { ...resto, temSenha: !!u.senhaHash, temCpf: !!u.cpf };
 }
 
 export type Usuario = typeof usuarios.$inferSelect;

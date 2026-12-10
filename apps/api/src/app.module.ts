@@ -9,6 +9,7 @@ import { ClientesModule } from './clientes/clientes.module.js';
 import { ComandasModule } from './comandas/comandas.module.js';
 import { ConfigModule } from './config.module.js';
 import { DespesasModule } from './despesas/despesas.module.js';
+import { DocumentosModule } from './documentos/documentos.module.js';
 import { DbModule } from './db/db.module.js';
 import { EnderecosModule } from './enderecos/enderecos.module.js';
 import { EntregadoresModule } from './entregadores/entregadores.module.js';
@@ -40,6 +41,7 @@ import { RestaurantesModule } from './restaurantes/restaurantes.module.js';
     ClientesModule,
     ComandasModule,
     DespesasModule,
+    DocumentosModule,
   ],
   controllers: [AppController],
   providers: [AppService],

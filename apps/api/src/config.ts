@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { normalizarTelefone } from '@pedeai/shared';
+import type { ConfigAsaas } from './pagamentos/gateway-asaas.js';
 
 const logger = new Logger('Config');
 
@@ -11,8 +12,10 @@ export interface Config {
   adminTelefones: string[];
   /** Endereço do app web, usado nos links dos QR Codes das mesas. */
   appUrl: string;
-  /** Gateway de pagamento. Só "simulado" por enquanto, até a conta real ser aberta. */
-  gatewayPagamento: 'simulado';
+  /** Gateway de pagamento: "asaas" cobra de verdade; "simulado" (padrão) não cobra nada. */
+  gatewayPagamento: 'simulado' | 'asaas';
+  /** Chaves do Asaas, quando gatewayPagamento = "asaas". */
+  asaas?: ConfigAsaas;
   /** "expo" envia notificações de verdade; "console" só mostra no terminal. */
   push: 'expo' | 'console';
   /** Demonstração: o código de login volta na resposta, sem SMS. Nunca ligue com clientes reais. */
@@ -47,12 +50,30 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
       })
       .filter((t): t is string => !!t),
     appUrl: comEsquema(env.APP_URL ?? env.RENDER_EXTERNAL_URL ?? 'http://localhost:8081').replace(/\/$/, ''),
-    gatewayPagamento: 'simulado',
+    ...lerGateway(env),
     push: env.PUSH === 'expo' ? 'expo' : 'console',
     modoDemo: env.MODO_DEMO === 'sim',
     expoAccessToken: env.EXPO_ACCESS_TOKEN || undefined,
     googleMapsApiKey: env.GOOGLE_MAPS_API_KEY || undefined,
   };
+}
+
+/** GATEWAY_PAGAMENTO=asaas exige ASAAS_API_KEY e ASAAS_WEBHOOK_TOKEN; sem ele, os pagamentos são simulados. */
+function lerGateway(env: NodeJS.ProcessEnv): Pick<Config, 'gatewayPagamento' | 'asaas'> {
+  const gateway = (env.GATEWAY_PAGAMENTO ?? '').trim().toLowerCase();
+  if (!gateway || gateway === 'simulado') {
+    if (env.NODE_ENV === 'production') logger.warn('Pagamentos simulados: nenhum pedido pago pelo app é cobrado.');
+    return { gatewayPagamento: 'simulado' };
+  }
+  if (gateway !== 'asaas') throw new Error(`GATEWAY_PAGAMENTO="${gateway}" não existe. Use "asaas" ou "simulado".`);
+  const apiKey = env.ASAAS_API_KEY?.trim();
+  const webhookToken = env.ASAAS_WEBHOOK_TOKEN?.trim();
+  if (!apiKey) throw new Error('GATEWAY_PAGAMENTO=asaas exige ASAAS_API_KEY.');
+  if (!webhookToken || webhookToken.length < 16)
+    throw new Error('GATEWAY_PAGAMENTO=asaas exige ASAAS_WEBHOOK_TOKEN com pelo menos 16 caracteres.');
+  const ambiente = env.ASAAS_AMBIENTE === 'producao' ? 'producao' : 'sandbox';
+  if (ambiente === 'sandbox') logger.warn('Asaas em sandbox: as cobranças são de teste.');
+  return { gatewayPagamento: 'asaas', asaas: { apiKey, ambiente, webhookToken } };
 }
 
 export const CONFIG = Symbol('CONFIG');

@@ -1,12 +1,15 @@
 import { ACESSO_COMPLETO, type Acesso, dadosEscondidos, mascararEndereco, primeiroNome } from '../auth/acesso.js';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
+  UnauthorizedException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   type Ator,
@@ -16,6 +19,7 @@ import {
   formatarPreco,
   pagaNaEntrega,
   gerarCodigoEntrega,
+  normalizarCpf,
   podeTransicionar,
   type StatusPedido,
   statusFinal,
@@ -47,7 +51,7 @@ import {
   restaurantes,
   usuarios,
 } from '../db/schema.js';
-import { type FormaPagamento, GatewayPagamento } from '../pagamentos/gateway.js';
+import { ErroGateway, type FormaPagamento, GatewayPagamento } from '../pagamentos/gateway.js';
 import { aplicarBrindes, type ItemSolicitado, precificar } from './precificar.js';
 
 type Pedido = typeof pedidos.$inferSelect;
@@ -89,6 +93,8 @@ export class PedidosService {
       /** Nome completo do cliente; fica salvo no cadastro dele. */
       nome?: string;
       formaPagamento: FormaPagamento;
+      /** CPF de quem paga pelo app (o gateway exige); fica salvo para os próximos pedidos. */
+      cpf?: string;
       /** Só para dinheiro: o valor da nota com que o cliente vai pagar. */
       trocoParaCentavos?: number | null;
       observacao?: string;
@@ -149,6 +155,18 @@ export class PedidosService {
     const totalCentavos = subtotalCentavos + taxaEntregaCentavos;
     // Pedido que ficou de graça com os brindes (retirada, sem adicionais): não há o que cobrar pelo app.
     const naEntrega = pagaNaEntrega(dados.formaPagamento) || totalCentavos === 0;
+    // Pago pelo app: o dinheiro vai para a conta do restaurante, então a loja precisa ter uma.
+    let cpf: string | null = null;
+    if (!naEntrega) {
+      if (this.gateway.exigeContaRecebedor && !loja.contaGatewayId) {
+        throw new ConflictException('Este restaurante ainda não recebe pagamento pelo app. Escolha pagar na entrega.');
+      }
+      if (dados.cpf !== undefined) {
+        cpf = normalizarCpf(dados.cpf);
+        if (!cpf) throw new BadRequestException('CPF inválido. Confira os números.');
+      } else cpf = cliente.cpf;
+      if (this.gateway.exigeCpf && !cpf) throw new BadRequestException('Informe seu CPF para pagar pelo app.');
+    }
     const troco = dados.formaPagamento === 'dinheiro' ? (dados.trocoParaCentavos ?? null) : null;
     if (troco !== null && troco < totalCentavos) {
       throw new BadRequestException(
@@ -221,12 +239,36 @@ export class PedidosService {
     }
 
     const forma = dados.formaPagamento as 'pix' | 'cartao';
-    const cobranca = await this.gateway.criarCobranca({
-      pedidoId: pedido.id,
-      valorCentavos: totalCentavos,
-      forma,
-      descricao: `Pedido PedeAí em ${loja.nome}`,
-    });
+    // CPF novo (ou trocado) muda o cadastro do pagador no gateway.
+    const cpfMudou = cpf !== cliente.cpf;
+    let cobranca;
+    try {
+      cobranca = await this.gateway.criarCobranca({
+        pedidoId: pedido.id,
+        valorCentavos: totalCentavos,
+        forma,
+        descricao: `Pedido PedeAí em ${loja.nome}`,
+        contaRecebedorId: loja.contaGatewayId,
+        pagador: {
+          usuarioId: cliente.id,
+          nome: dados.nome && !escondido ? dados.nome : cliente.nome,
+          telefone: cliente.telefone,
+          cpf,
+          gatewayClienteId: cpfMudou ? null : cliente.gatewayClienteId,
+        },
+      });
+    } catch (e) {
+      // Sem cobrança, o pedido não tem como ser pago: cancela para não ficar preso esperando.
+      await this.mudarStatus(pedido, 'cancelado', 'sistema');
+      if (e instanceof ErroGateway) throw new ServiceUnavailableException(e.message);
+      throw e;
+    }
+    if (cpfMudou || (cobranca.gatewayClienteId && cobranca.gatewayClienteId !== cliente.gatewayClienteId)) {
+      await this.db
+        .update(usuarios)
+        .set({ cpf, gatewayClienteId: cobranca.gatewayClienteId ?? null })
+        .where(eq(usuarios.id, cliente.id));
+    }
     const [pagamento] = await this.db
       .insert(pagamentos)
       .values({
@@ -865,6 +907,32 @@ export class PedidosService {
     return m;
   }
 
+  /**
+   * Webhook do Asaas (configurado no painel do Asaas, em Integrações > Webhooks). Confere o token do cabeçalho
+   * "asaas-access-token" e libera o pedido quando o Pix cai ou o cartão é aprovado. Responde 200 para tudo
+   * que não é com o PedeAí: se responder erro, o Asaas para de mandar os próximos avisos.
+   */
+  async webhookAsaas(token: string | undefined, corpo: unknown): Promise<{ recebido: true }> {
+    const esperado = this.config.asaas?.webhookToken;
+    if (this.gateway.nome !== 'asaas' || !esperado) throw new NotFoundException();
+    if (!token || !mesmoSegredo(token, esperado)) throw new UnauthorizedException('Token do webhook inválido.');
+
+    const c = corpo as { event?: unknown; payment?: { id?: unknown } } | null;
+    const evento = typeof c?.event === 'string' ? c.event : '';
+    const gatewayId = typeof c?.payment?.id === 'string' ? c.payment.id : '';
+    if (gatewayId && (evento === 'PAYMENT_CONFIRMED' || evento === 'PAYMENT_RECEIVED')) {
+      try {
+        await this.confirmarPagamento('asaas', gatewayId);
+      } catch (e) {
+        if (!(e instanceof NotFoundException)) throw e;
+        this.logger.warn(`Webhook ${evento} de uma cobrança que não é de pedido: ${gatewayId}.`);
+      }
+    }
+    return { recebido: true };
+  }
+
+  private readonly logger = new Logger('Pedidos');
+
   ehSimulado(): boolean {
     return this.gateway.nome === 'simulado';
   }
@@ -914,4 +982,11 @@ function publicarEntregador(
         ? { latitude, longitude, em: localizacaoEm }
         : null,
   };
+}
+
+/** Compara segredos sem vazar, pelo tempo da comparação, quantos caracteres batem. */
+function mesmoSegredo(a: string, b: string): boolean {
+  const ha = createHash('sha256').update(a).digest();
+  const hb = createHash('sha256').update(b).digest();
+  return timingSafeEqual(ha, hb);
 }

@@ -33,6 +33,29 @@ export function formatarCnpj(cnpj: string): string {
   return cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5');
 }
 
+/** Devolve só os 11 dígitos do CPF, ou null se os dígitos verificadores não conferirem. */
+export function normalizarCpf(entrada: string): string | null {
+  const cpf = entrada.replace(/\D/g, '');
+  if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return null;
+  const digito = (base: string): number => {
+    const soma = base.split('').reduce((acc, d, i) => acc + Number(d) * (base.length + 1 - i), 0);
+    const resto = (soma * 10) % 11;
+    return resto === 10 ? 0 : resto;
+  };
+  const d1 = digito(cpf.slice(0, 9));
+  const d2 = digito(cpf.slice(0, 9) + d1);
+  return cpf.endsWith(`${d1}${d2}`) ? cpf : null;
+}
+
+export function formatarCpf(cpf: string): string {
+  return cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4');
+}
+
+/** CPF (11 dígitos) ou CNPJ (14 dígitos) válido, só com os dígitos; null se não for nenhum dos dois. */
+export function normalizarCpfCnpj(entrada: string): string | null {
+  return normalizarCpf(entrada) ?? normalizarCnpj(entrada);
+}
+
 /** Converte "25,90", "25.90", "R$ 25" etc. em centavos. Devolve null se não for um preço válido. */
 export function lerPreco(texto: string): number | null {
   const limpo = texto.replace(/R\$|\s/g, '');
