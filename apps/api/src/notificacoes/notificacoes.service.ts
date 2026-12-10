@@ -3,6 +3,7 @@ import type { StatusPedido } from '@pedeai/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.js';
 import { dispositivos, entregadores, pedidos, restaurantes, usuarios } from '../db/schema.js';
+import { AvisosPedidos } from './avisos-pedidos.js';
 import { EnviadorPush, type MensagemPush } from './enviador-push.js';
 
 type Pedido = typeof pedidos.$inferSelect;
@@ -31,6 +32,7 @@ export class NotificacoesService {
   constructor(
     @Inject(DB) private readonly db: Db,
     private readonly push: EnviadorPush,
+    private readonly avisos: AvisosPedidos,
   ) {}
 
   async registrar(usuarioId: string, token: string, plataforma: string) {
@@ -44,8 +46,14 @@ export class NotificacoesService {
     await this.db.delete(dispositivos).where(and(eq(dispositivos.token, token), eq(dispositivos.usuarioId, usuarioId)));
   }
 
+  /** Mudança no pedido que não é de status (ex.: troca de garçom): só atualiza os painéis abertos. */
+  aoMudarPedido(pedido: Pick<Pedido, 'id' | 'restauranteId'>) {
+    this.avisos.emitir(pedido.restauranteId, pedido.id);
+  }
+
   /** Chamado depois de cada mudança de status (e quando nasce um pedido de mesa). */
   aoMudarStatus(pedido: Pedido, para: StatusPedido) {
+    this.avisos.emitir(pedido.restauranteId, pedido.id);
     this.avisar(pedido, para).catch((e) => this.logger.warn(`Falha ao notificar: ${e}`));
   }
 

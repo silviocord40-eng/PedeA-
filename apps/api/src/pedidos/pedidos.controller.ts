@@ -10,14 +10,17 @@ import {
   Patch,
   Post,
   Query,
+  Sse,
   UseGuards,
 } from '@nestjs/common';
+import { defer, from, interval, map, merge, type Observable, switchMap } from 'rxjs';
 import { FORMAS_PAGAMENTO, type StatusPedido } from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
 import { inteiroAnulavel, pontoOpcional, textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import type { FormaPagamento } from '../pagamentos/gateway.js';
+import { AvisosPedidos } from '../notificacoes/avisos-pedidos.js';
 import { PedidosService } from './pedidos.service.js';
 import type { ItemSolicitado } from './precificar.js';
 
@@ -126,7 +129,24 @@ export class RestaurantePedidosController {
   constructor(
     private readonly pedidos: PedidosService,
     private readonly cardapio: CardapioService,
+    private readonly avisos: AvisosPedidos,
   ) {}
+
+  /**
+   * Painel em tempo real (Server-Sent Events): um evento "pedido" com { pedidoId } a cada pedido novo
+   * ou mudança, e um "ping" a cada 25 segundos para a conexão não cair.
+   */
+  @Sse('pedidos/ao-vivo')
+  aoVivo(@UsuarioAtual() u: Usuario): Observable<{ type: string; data: unknown }> {
+    return defer(() => from(this.cardapio.restauranteDoDono(u.id, 'pedidos'))).pipe(
+      switchMap((restauranteId) =>
+        merge(
+          this.avisos.doRestaurante(restauranteId).pipe(map((pedidoId) => ({ type: 'pedido', data: { pedidoId } }))),
+          interval(25_000).pipe(map(() => ({ type: 'ping', data: {} }))),
+        ),
+      ),
+    );
+  }
 
   @Get('pedidos')
   async listar(@UsuarioAtual() u: Usuario, @Query('todos') todos?: string) {

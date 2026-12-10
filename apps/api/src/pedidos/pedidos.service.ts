@@ -734,6 +734,7 @@ export class PedidosService {
         comissaoPontosBase: loja?.comissaoGarcons ? (garcom?.comissaoPontosBase ?? null) : null,
       })
       .where(eq(pedidos.id, pedido.id));
+    this.notificacoes.aoMudarPedido(pedido);
     const [atualizado] = await this.comItens([await this.buscar(pedido.id)]);
     return atualizado;
   }

@@ -34,6 +34,7 @@ import {
 import { formatarData, formatarPreco, mascaraCelular } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
+import { usePedidosAoVivo } from '@/lib/use-pedidos-ao-vivo';
 
 /** Próximo passo de cada pedido no painel do restaurante. */
 function proximo(p: Pedido): { status: StatusPedido; titulo: string } | null {
@@ -65,6 +66,7 @@ const MODOS: { valor: FiltroModo; rotulo: string }[] = [
 
 export default function PainelPedidos() {
   const { token } = useExigirLogin();
+  const tema = useTheme();
   const [lista, setLista] = useState<Pedido[] | null>(null);
   const [entregadores, setEntregadores] = useState<Entregador[]>([]);
   const [garcons, setGarcons] = useState<Funcionario[]>([]);
@@ -102,8 +104,10 @@ export default function PainelPedidos() {
         .then((equipe) => setGarcons(equipe.filter((f) => f.cargo === 'garcom' && f.habilitado !== false)))
         .catch(() => {});
   }, [carregar, token]);
-  // Novos pedidos aparecem sozinhos: a tela confere a cada 10 segundos.
-  useIntervalo(carregar, 10000);
+  // Tempo real: o servidor avisa na hora de cada pedido novo ou mudança.
+  // A conferência periódica fica só de reserva: a cada 10 segundos sem conexão ao vivo, a cada minuto com ela.
+  const aoVivo = usePedidosAoVivo(token, carregar);
+  useIntervalo(carregar, aoVivo ? 60000 : 10000);
 
   const base = useMemo(() => filtrarModoEBusca(lista ?? [], { modo, busca }), [lista, modo, busca]);
   const contagem = useMemo(() => contarPorEtapa(base), [base]);
@@ -121,7 +125,14 @@ export default function PainelPedidos() {
 
   return (
     <Tela>
-      <ThemedText type="subtitle">Pedidos</ThemedText>
+      <View style={estilos.topo}>
+        <ThemedText type="subtitle" style={{ flex: 1 }}>
+          Pedidos
+        </ThemedText>
+        <ThemedText type="small" style={{ color: aoVivo ? tema.success : tema.textSecondary }}>
+          {aoVivo ? '● Ao vivo' : '○ Reconectando…'}
+        </ThemedText>
+      </View>
       <Erro mensagem={erro} />
       {!lista && !erro ? <ActivityIndicator /> : null}
 
@@ -153,8 +164,8 @@ export default function PainelPedidos() {
       {lista && visiveis.length === 0 ? (
         <ThemedText themeColor="textSecondary">
           {lista.length === 0
-            ? 'Nenhum pedido agora. Esta tela se atualiza sozinha.'
-            : 'Nenhum pedido com esses filtros. Esta tela se atualiza sozinha.'}
+            ? 'Nenhum pedido agora. Os novos aparecem aqui na hora.'
+            : 'Nenhum pedido com esses filtros.'}
         </ThemedText>
       ) : null}
       {visiveis.map((p, i) => {
