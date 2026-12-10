@@ -429,7 +429,11 @@ export class PedidosService {
       .orderBy(desc(pedidos.criadoEm))
       .limit(50);
     // Com os itens, para o cliente rever o que pediu (histórico no carrinho).
-    const completos = await this.comItens(lista.map(({ pedido }) => pedido));
+    // O código de entrega vai junto: o cliente o vê no link da loja (pedidos antigos de sessão só com o celular, não).
+    const completos = await this.comItens(
+      lista.map(({ pedido }) => pedido),
+      { comCodigoEntrega: true },
+    );
     return completos.map((p, i) => ({
       ...this.mascararSeAntigo(p, lista[i]!.pedido, cliente, acesso),
       restaurante: lista[i]!.restaurante,

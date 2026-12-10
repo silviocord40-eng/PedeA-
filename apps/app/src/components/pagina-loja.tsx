@@ -113,6 +113,9 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
         <Erro mensagem="Fechado agora. Você pode ver o cardápio." />
       )}
       {r.slug ? <BotaoAtalho slug={r.slug} nome={r.nome} /> : null}
+      <ThemedText type="subtitle" style={{ marginTop: 8 }}>
+        Cardápio
+      </ThemedText>
       <CardapioCliente cardapio={dados} selecao={selecao} aoMudar={setSelecao} />
       {usuario ? <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} /> : null}
     </Tela>
