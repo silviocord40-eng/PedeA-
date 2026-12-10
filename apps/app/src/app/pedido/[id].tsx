@@ -72,8 +72,6 @@ export default function PedidoTela() {
         {formatarData(pedido.criadoEm)}
       </ThemedText>
 
-      <AvaliarPedido pedido={pedido} token={token} aoAvaliar={setPedido} />
-
       {pedido.codigoEntrega && !aguardando && !encerrado && pedido.status !== 'entregue' ? (
         <View
           style={{
@@ -261,6 +259,8 @@ export default function PedidoTela() {
           </ThemedText>
         ) : null}
       </Cartao>
+      {/* A avaliação fica no fim da tela, depois dos itens e do pagamento. */}
+      <AvaliarPedido pedido={pedido} token={token} aoAvaliar={setPedido} />
       <Erro mensagem={erro} />
     </Tela>
   );

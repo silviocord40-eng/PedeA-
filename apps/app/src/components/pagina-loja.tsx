@@ -121,6 +121,8 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
         Cardápio
       </ThemedText>
       <CardapioCliente cardapio={dados} selecao={selecao} aoMudar={setSelecao} fidelidade={fidelidade} />
+      {/* Pedidos que chegaram e ainda não foram avaliados: abaixo do cardápio. */}
+      <PedidosEmAndamento restauranteId={r.id} parte="avaliar" />
       {usuario ? <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} /> : null}
       {usuario ? (
         <Botao titulo="Minha fidelidade" variante="secundario" onPress={() => router.push('/fidelidade')} />

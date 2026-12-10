@@ -16,7 +16,14 @@ import { useIntervalo } from '@/lib/use-intervalo';
  * No link da loja: quem já fez um pedido que ainda não terminou vê o status dele e o botão para acompanhar.
  * Se o pagamento ainda não caiu, o botão leva para pagar.
  */
-export function PedidosEmAndamento({ restauranteId }: { restauranteId: string }) {
+export function PedidosEmAndamento({
+  restauranteId,
+  parte = 'andamento',
+}: {
+  restauranteId: string;
+  /** "andamento": pedidos que ainda não terminaram; "avaliar": os que chegaram e falta avaliar. */
+  parte?: 'andamento' | 'avaliar';
+}) {
   const { token, usuario } = useSessao();
   const tema = useTheme();
   const [pedidos, setPedidos] = useState<Pedido[]>([]);
@@ -31,13 +38,14 @@ export function PedidosEmAndamento({ restauranteId }: { restauranteId: string })
       setPedidos(
         lista.filter(
           (p) =>
-            p.restauranteId === restauranteId && (!STATUS_FINAIS.includes(p.status) || faltaAvaliar(p)),
+            p.restauranteId === restauranteId &&
+            (parte === 'avaliar' ? faltaAvaliar(p) : !STATUS_FINAIS.includes(p.status)),
         ),
       );
     } catch {
       // Sem a lista, a página da loja continua normal.
     }
-  }, [token, usuario, restauranteId]);
+  }, [token, usuario, restauranteId, parte]);
 
   useEffect(() => {
     carregar();
