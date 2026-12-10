@@ -76,6 +76,8 @@ Para ligar:
 | `GET /restaurantes/meu/pedidos` | Dono | Painel: pedidos em andamento (`?todos=sim` para o histórico) |
 | `POST /restaurantes/meu/pedidos/:id/status` | Dono | Aceitar, recusar, em preparo, pronto, saiu para entrega (com `entregadorId`), entregue (com `codigoEntrega`), servido ou cancelar (com estorno automático) |
 | `GET/POST/PATCH/DELETE /restaurantes/meu/entregadores` | Dono | Entregadores da loja: nome, telefone, marca e modelo da moto |
+| `GET/POST/PATCH/DELETE /restaurantes/meu/documentos[/:id]` | Dono | Documentação: lista, envia (multipart, campo `arquivo` até 10 MB e `nome`), renomeia e exclui arquivos |
+| `POST /restaurantes/meu/documentos/:id/link`, `GET /documentos/:chave` | Dono | Link de download que vale 5 minutos, sem login (para abrir no navegador do celular) |
 | `GET /restaurantes/meu/metricas?de=AAAA-MM-DD&ate=AAAA-MM-DD&modo=todos\|delivery\|mesa` | Dono | Faturamento, pedidos, ticket médio, cancelados, vendas por dia e por horário, ranking de produtos (quantidade, faturamento, lucro e margem), por tipo de pedido e forma de pagamento |
 | `PATCH /restaurantes/meu/itens/:id` com `{"fidelidadeMeta": 10}` | Dono | Programa de fidelidade: a cada 10 unidades compradas do produto, 1 grátis (`null` tira do programa) |
 | `GET /restaurantes/meu/fidelidade` | Dono | Produtos no programa, clientes participando e brindes a usar e entregues |

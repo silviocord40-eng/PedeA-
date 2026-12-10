@@ -582,3 +582,26 @@ export const fornecedores = pgTable(
   },
   (t) => [index('fornecedor_restaurante').on(t.restauranteId)],
 );
+
+/**
+ * Documentação do restaurante: arquivos que o dono guarda no painel (alvará, contrato, notas...),
+ * cada um com o nome que ele escolheu. Ficam no próprio banco, como as fotos.
+ */
+export const documentos = pgTable(
+  'documentos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    /** Nome dado pelo dono, ex.: "Alvará de funcionamento 2026". */
+    nome: text('nome').notNull(),
+    /** Nome original do arquivo, ex.: "alvara.pdf" (usado no download). */
+    nomeArquivo: text('nome_arquivo').notNull(),
+    tipo: text('tipo').notNull(),
+    tamanho: integer('tamanho').notNull(),
+    dados: bytea('dados').notNull(),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('documento_restaurante').on(t.restauranteId)],
+);

@@ -729,3 +729,49 @@ export interface SituacaoCaixa {
   temComandasAbertas: boolean;
   fechamentos: CaixaTurno[];
 }
+
+/** Arquivo da documentação do restaurante (só o dono vê). */
+export interface Documento {
+  id: string;
+  /** Nome dado pelo dono. */
+  nome: string;
+  /** Nome original do arquivo, ex.: alvara.pdf. */
+  nomeArquivo: string;
+  tipo: string;
+  tamanho: number;
+  criadoEm: string;
+}
+
+/**
+ * Envia um arquivo em multipart/form-data. Na web, 'arquivo' é o File escolhido;
+ * no celular, o React Native lê o arquivo a partir de { uri, name, type }.
+ */
+export async function enviarArquivo<T>(
+  caminho: string,
+  arquivo: File | { uri: string; name: string; type: string },
+  campos: Record<string, string>,
+  token: string | null,
+): Promise<T> {
+  const form = new FormData();
+  for (const [k, v] of Object.entries(campos)) form.append(k, v);
+  form.append('arquivo', arquivo as unknown as Blob);
+  let resposta: Response;
+  try {
+    resposta = await fetch(`${API_URL}${caminho}`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+  } catch {
+    throw new ErroApi(0, 'Sem conexão com o servidor. Verifique sua internet.');
+  }
+  const dados = await resposta.json().catch(() => null);
+  if (!resposta.ok) {
+    const mensagem =
+      typeof dados?.message === 'string'
+        ? dados.message
+        : 'Algo deu errado. Tente de novo.';
+    throw new ErroApi(resposta.status, mensagem);
+  }
+  return dados as T;
+}
