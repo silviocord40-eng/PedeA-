@@ -1,12 +1,14 @@
+import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { type Barra, BarrasHorizontais, BarrasVerticais } from '@/components/graficos';
 import { Filtro, Numero } from '@/components/painel';
 import { ThemedText } from '@/components/themed-text';
 import { Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { api, ErroApi, type Metricas } from '@/lib/api';
+import { useTheme } from '@/hooks/use-theme';
+import { api, ErroApi, type Metricas, ROTULO_DESPESA } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
@@ -172,7 +174,7 @@ export default function MetricasTela() {
             <Numero rotulo="Ticket médio" valor={formatarPreco(r.ticketMedioCentavos)} />
             <Numero rotulo="Itens vendidos" valor={String(r.itensVendidos)} />
             <Numero
-              rotulo="Lucro estimado"
+              rotulo="Lucro sobre produtos"
               valor={r.faturamentoComCustoCentavos ? formatarPreco(r.lucroCentavos) : '—'}
               nota={
                 r.itensSemCusto
@@ -184,6 +186,8 @@ export default function MetricasTela() {
             />
             <Numero rotulo="Cancelados" valor={String(r.cancelados)} />
           </View>
+
+          <Resultado dados={dados} />
 
           <View style={estilos.grade}>
             <Numero
@@ -354,6 +358,84 @@ export default function MetricasTela() {
         </View>
       ) : null}
     </Tela>
+  );
+}
+
+/** Lucro líquido: faturamento − custo dos produtos − comissões − despesas do período. */
+function Resultado({ dados }: { dados: Metricas }) {
+  const tema = useTheme();
+  const r = dados.resultado;
+  if (!r) {
+    return (
+      <Cartao>
+        <ThemedText type="smallBold">Lucro líquido</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          Escolha &quot;Todos&quot; em tipo de pedido para ver o lucro líquido: as despesas são do restaurante todo.
+        </ThemedText>
+      </Cartao>
+    );
+  }
+  const linha = (
+    rotulo: string,
+    centavos: number,
+    opcoes: { negrito?: boolean; menos?: boolean; cor?: string } = {},
+  ) => (
+    <View key={rotulo} style={{ flexDirection: 'row', gap: Spacing.two }}>
+      <ThemedText type={opcoes.negrito ? 'smallBold' : 'small'} style={{ flex: 1 }}>
+        {rotulo}
+      </ThemedText>
+      <ThemedText type={opcoes.negrito ? 'smallBold' : 'small'} style={opcoes.cor ? { color: opcoes.cor } : undefined}>
+        {opcoes.menos && centavos > 0 ? '− ' : ''}
+        {formatarPreco(Math.abs(centavos))}
+        {!opcoes.menos && centavos < 0 ? ' (prejuízo)' : ''}
+      </ThemedText>
+    </View>
+  );
+  const positivo = r.lucroLiquidoCentavos >= 0;
+  return (
+    <Cartao>
+      <ThemedText type="smallBold">Lucro líquido do período</ThemedText>
+      <ThemedText type="title" style={{ color: positivo ? tema.success : tema.danger }}>
+        {positivo ? '' : '− '}
+        {formatarPreco(Math.abs(r.lucroLiquidoCentavos))}
+      </ThemedText>
+      {r.margemLiquidaPercentual !== null ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Margem líquida de {String(r.margemLiquidaPercentual).replace('.', ',')}% sobre o faturamento
+        </ThemedText>
+      ) : null}
+      <View style={{ gap: Spacing.one, marginTop: Spacing.two }}>
+        {linha('Faturamento', r.faturamentoCentavos)}
+        {linha('Custo dos produtos', r.custoProdutosCentavos, { menos: true })}
+        {r.comissoesCentavos ? linha('Comissões dos garçons', r.comissoesCentavos, { menos: true }) : null}
+        {linha('Lucro bruto', r.lucroBrutoCentavos, { negrito: true })}
+        {r.despesasPorCategoria.map((c) =>
+          linha(ROTULO_DESPESA[c.categoria] ?? c.categoria, c.valorCentavos, { menos: true }),
+        )}
+        {r.despesasPorCategoria.length === 0 ? linha('Despesas', 0, { menos: true }) : null}
+        {linha('Lucro líquido', r.lucroLiquidoCentavos, { negrito: true, cor: positivo ? tema.success : tema.danger })}
+      </View>
+      {r.itensSemCusto ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          {plural(r.itensSemCusto, 'item vendido', 'itens vendidos')} sem custo cadastrado no cardápio: o lucro real é
+          menor.
+        </ThemedText>
+      ) : null}
+      {r.despesasCadastradas === 0 ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Nenhuma despesa cadastrada ainda. Lance aluguel, folha e contas para ver o lucro de verdade.
+        </ThemedText>
+      ) : (
+        <ThemedText type="small" themeColor="textSecondary">
+          As despesas fixas entram proporcionais aos dias do período.
+        </ThemedText>
+      )}
+      <Pressable accessibilityRole="link" onPress={() => router.push('/restaurante/despesas')}>
+        <ThemedText type="small" style={{ color: tema.primary }}>
+          {r.despesasCadastradas === 0 ? 'Cadastrar despesas' : 'Ver e lançar despesas'}
+        </ThemedText>
+      </Pressable>
+    </Cartao>
   );
 }
 

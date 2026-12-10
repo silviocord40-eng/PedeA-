@@ -132,6 +132,13 @@ const ATALHOS: { icone: string; titulo: string; dica: string; rota: Href; area: 
     rota: '/restaurante/clientes',
     area: 'clientes',
   },
+  {
+    icone: '💸',
+    titulo: 'Despesas',
+    dica: 'Aluguel, folha, contas',
+    rota: '/restaurante/despesas',
+    area: 'relatorios',
+  },
   { icone: '🏪', titulo: 'Minha loja', dica: 'Dados, horários e link', rota: '/restaurante/loja', area: 'loja' },
   {
     icone: '📊',
