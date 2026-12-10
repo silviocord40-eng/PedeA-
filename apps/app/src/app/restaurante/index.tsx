@@ -8,10 +8,12 @@ import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type Area, ErroApi, type MeuRestaurante, ROTULO_CARGO } from '@/lib/api';
+import { avisar } from '@/lib/avisar';
+import { api, type Area, ErroApi, type MeuRestaurante, type Pedido, ROTULO_CARGO } from '@/lib/api';
 import { formatarData } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
+import { useIntervalo } from '@/lib/use-intervalo';
 
 type Estado =
   | { tipo: 'carregando' }
@@ -22,6 +24,8 @@ type Estado =
 export default function MeuRestauranteTela() {
   const { token } = useExigirLogin();
   const [estado, setEstado] = useState<Estado>({ tipo: 'carregando' });
+  const souEntregador = estado.tipo === 'ok' && estado.restaurante.acesso.cargo === 'entregador';
+  const entregasPendentes = useEntregasPendentes(souEntregador ? token : null);
 
   useFocusEffect(
     useCallback(() => {
@@ -70,7 +74,11 @@ export default function MeuRestauranteTela() {
   const { restaurante } = estado;
   const aprovado = restaurante.situacao === 'aprovado';
   const { acesso } = restaurante;
-  const atalhos = ATALHOS.filter((a) => (a.area ? acesso.areas.includes(a.area) : acesso.dono));
+  const atalhos = [
+    // Quem tem a função Entregador vê primeiro as entregas dele.
+    ...(acesso.cargo === 'entregador' ? [MINHAS_ENTREGAS] : []),
+    ...ATALHOS.filter((a) => (a.area ? acesso.areas.includes(a.area) : acesso.dono)),
+  ];
   return (
     <Tela>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
@@ -97,7 +105,7 @@ export default function MeuRestauranteTela() {
       ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
         {atalhos.map((a) => (
-          <Atalho key={a.titulo} {...a} />
+          <Atalho key={a.titulo} {...a} selo={a === MINHAS_ENTREGAS ? entregasPendentes : undefined} />
         ))}
       </View>
       {atalhos.length === 0 ? (
@@ -195,7 +203,16 @@ const ATALHOS: Atalho[] = [
   },
 ];
 
-function Atalho({ icone, cor, titulo, dica, rota }: Atalho) {
+const MINHAS_ENTREGAS: Atalho = {
+  icone: 'bicycle-outline',
+  cor: '#F08C00',
+  titulo: 'Minhas entregas',
+  dica: 'As entregas escolhidas para você',
+  rota: '/entregador',
+  area: null,
+};
+
+function Atalho({ icone, cor, titulo, dica, rota, selo }: Atalho & { selo?: number }) {
   const tema = useTheme();
   return (
     <Pressable
@@ -225,6 +242,26 @@ function Atalho({ icone, cor, titulo, dica, rota }: Atalho) {
           marginBottom: Spacing.one,
         }}>
         <Ionicons name={icone} size={26} color={cor} />
+        {selo ? (
+          <View
+            accessibilityLabel={`${selo} ${selo === 1 ? 'entrega' : 'entregas'} para fazer`}
+            style={{
+              position: 'absolute',
+              top: -6,
+              right: -6,
+              minWidth: 22,
+              height: 22,
+              borderRadius: 11,
+              paddingHorizontal: 5,
+              backgroundColor: '#E03131',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}>
+            <ThemedText type="smallBold" style={{ color: '#ffffff', fontSize: 12, lineHeight: 16 }}>
+              {selo}
+            </ThemedText>
+          </View>
+        ) : null}
       </View>
       <ThemedText type="smallBold">{titulo}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
@@ -232,6 +269,39 @@ function Atalho({ icone, cor, titulo, dica, rota }: Atalho) {
       </ThemedText>
     </Pressable>
   );
+}
+
+/**
+ * Para o profissional com a função Entregador: quantas entregas o restaurante mandou para ele e ainda não
+ * foram feitas. Avisa a cada entrega nova enquanto o painel está aberto.
+ */
+function useEntregasPendentes(token: string | null) {
+  const [ids, setIds] = useState<string[] | null>(null);
+  const carregar = useCallback(async () => {
+    if (!token) return;
+    try {
+      const lista = await api<Pedido[]>('/entregador/entregas', { token });
+      const agora = lista.filter((e) => e.status === 'em_rota');
+      setIds((antes) => {
+        if (antes) {
+          for (const e of agora) {
+            if (!antes.includes(e.id))
+              avisar(`Nova entrega #${e.numero}`, e.enderecoEntrega ?? 'Veja em Minhas entregas');
+          }
+        }
+        return agora.map((e) => e.id);
+      });
+    } catch {
+      // O contador só some; o painel continua normal.
+    }
+  }, [token]);
+  useFocusEffect(
+    useCallback(() => {
+      carregar();
+    }, [carregar]),
+  );
+  useIntervalo(carregar, 15000, !!token);
+  return ids?.length ?? 0;
 }
 
 /** Abrir e fechar a loja fica à mão, na tela inicial. */

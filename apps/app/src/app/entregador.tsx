@@ -5,7 +5,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ErroApi, type Pedido, resumoPagamento } from '@/lib/api';
+import { api, ErroApi, pagaNaEntrega, type Pedido, resumoPagamento } from '@/lib/api';
 import { avisar, pedirPermissao, podePedirPermissao } from '@/lib/avisar';
 import { formatarData } from '@/lib/formatar';
 import { useEnviarLocalizacao } from '@/lib/localizacao';
@@ -200,9 +200,11 @@ function CartaoEntrega({
         </ThemedText>
       ))}
       {entrega.observacao ? <ThemedText type="small">Obs.: {entrega.observacao}</ThemedText> : null}
-      <ThemedText type="small" themeColor="textSecondary">
-        Já pago pelo app. Não cobre nada do cliente.
-      </ThemedText>
+      {pagaNaEntrega(entrega.formaPagamento) ? null : (
+        <ThemedText type="small" themeColor="textSecondary">
+          Já pago pelo app. Não cobre nada do cliente.
+        </ThemedText>
+      )}
       <Campo
         rotulo="Código de entrega"
         dica="Peça ao cliente o código de 4 números que aparece no app dele."
