@@ -1,5 +1,23 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { AREAS, type Area, areasDoCargo, type Cargo, lojaPodeVender } from '@pedeai/shared';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  AREAS,
+  type Area,
+  areasDoCargo,
+  calcularTaxaEntrega,
+  type Cargo,
+  distanciaMetros,
+  formatarDistancia,
+  lojaPodeVender,
+  type Ponto,
+  type RegraTaxaEntrega,
+} from '@pedeai/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
 import { DB, type Db } from '../db/db.js';
@@ -309,7 +327,57 @@ export class CardapioService {
       aberto: loja.aberto,
       aceitaDelivery: loja.aceitaDelivery,
       taxaEntregaCentavos: loja.taxaEntregaCentavos,
+      /** Cobrança por distância: a taxa acima é a base, que cobre `inclusaMetros`. null = taxa fixa. */
+      taxaPorDistancia:
+        loja.taxaPorKmCentavos !== null
+          ? { porKmCentavos: loja.taxaPorKmCentavos, inclusaMetros: loja.distanciaInclusaMetros }
+          : null,
+      raioEntregaMetros: loja.latitude !== null ? loja.raioEntregaMetros : null,
     };
+  }
+
+  /**
+   * Taxa de entrega até um ponto. A distância é medida em linha reta da loja até o ponto, e só conta quando a loja
+   * marcou o seu endereço no mapa. Sem ponto, só a taxa fixa funciona.
+   */
+  taxaEntrega(
+    loja: typeof restaurantes.$inferSelect,
+    ponto: Ponto | null,
+  ): { taxaEntregaCentavos: number; distanciaMetros: number | null } {
+    const regra: RegraTaxaEntrega = {
+      taxaBaseCentavos: loja.taxaEntregaCentavos,
+      porKmCentavos: loja.taxaPorKmCentavos,
+      inclusoMetros: loja.distanciaInclusaMetros,
+      raioMetros: loja.raioEntregaMetros,
+    };
+    const daLoja =
+      loja.latitude !== null && loja.longitude !== null ? { latitude: loja.latitude, longitude: loja.longitude } : null;
+    if (!daLoja || !ponto) {
+      if (daLoja && regra.porKmCentavos !== null) {
+        throw new BadRequestException(
+          'Este restaurante cobra a entrega pela distância: escolha o endereço na lista ou use sua localização.',
+        );
+      }
+      return { taxaEntregaCentavos: regra.taxaBaseCentavos, distanciaMetros: null };
+    }
+    const distancia = distanciaMetros(daLoja, ponto);
+    const taxa = calcularTaxaEntrega(regra, distancia);
+    if (taxa.foraDoRaio) {
+      throw new ConflictException(
+        `Este endereço fica a ${formatarDistancia(distancia)} do restaurante, ` +
+          `que entrega até ${formatarDistancia(taxa.raioMetros)}.`,
+      );
+    }
+    return {
+      taxaEntregaCentavos: taxa.taxaCentavos,
+      distanciaMetros: regra.porKmCentavos !== null ? distancia : null,
+    };
+  }
+
+  /** Quanto o cliente vai pagar de entrega neste ponto, antes de fechar o pedido. */
+  async cotarEntrega(restauranteId: string, ponto: Ponto) {
+    const loja = await this.lojaVisivel(restauranteId);
+    return this.taxaEntrega(loja, ponto);
   }
 
   /** Cardápio aberto pelo link do restaurante (/r/<slug>). */

@@ -7,5 +7,6 @@ import { EnderecosService } from './enderecos.service.js';
   imports: [AuthModule],
   controllers: [EnderecosController],
   providers: [EnderecosService],
+  exports: [EnderecosService],
 })
 export class EnderecosModule {}

@@ -10,7 +10,7 @@ import { PedidosEmAndamento } from '@/components/pedidos-em-andamento';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { useSessao } from '@/lib/sessao';
-import { api, type CardapioPublico, ErroApi, faixaDeTempo, resumoHorarios } from '@/lib/api';
+import { api, type CardapioPublico, ErroApi, faixaDeTempo, resumoHorarios, textoTaxaEntrega } from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
 import { formatarPreco } from '@/lib/formatar';
 
@@ -101,7 +101,7 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
           {r.aceitaDelivery ? (
             <ThemedText type="small">
               Entrega: {faixaDeTempo(r.tempoEntrega)} ·{' '}
-              {r.taxaEntregaCentavos ? formatarPreco(r.taxaEntregaCentavos) : 'grátis'}
+              {textoTaxaEntrega(r)}
             </ThemedText>
           ) : null}
           {r.aceitaRetirada ? (

@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
@@ -22,6 +23,7 @@ import {
   textoObrigatorio,
   textoOpcional,
   fotoAnulavel,
+  pontoOpcional,
 } from '../comum/validar.js';
 import { CardapioService, type DadosGrupo, type DadosItem } from './cardapio.service.js';
 
@@ -146,5 +148,17 @@ export class CardapioPublicoController {
   @Get(':id/cardapio')
   ver(@Param('id') id: string) {
     return this.cardapio.publico(id);
+  }
+
+  /** Ex.: /lojas/<id>/taxa-entrega?latitude=-20.33&longitude=-40.29 → { taxaEntregaCentavos, distanciaMetros }. */
+  @Get(':id/taxa-entrega')
+  cotar(@Param('id') id: string, @Query('latitude') latitude?: string, @Query('longitude') longitude?: string) {
+    const ponto = pontoOpcional({
+      latitude: latitude ? Number(latitude) : undefined,
+      longitude: longitude ? Number(longitude) : undefined,
+    });
+    if (!ponto || !Number.isFinite(ponto.latitude) || !Number.isFinite(ponto.longitude))
+      throw new BadRequestException('Informe o ponto de entrega.');
+    return this.cardapio.cotarEntrega(id, ponto);
   }
 }

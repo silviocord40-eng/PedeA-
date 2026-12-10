@@ -35,12 +35,17 @@ export function CampoEndereco({
   token,
   cidade,
   uf,
+  rotulo = 'Endereço de entrega',
+  confirmado = '✓ Local confirmado no mapa: o entregador vai direto a este ponto.',
 }: {
   valor: EnderecoEscolhido;
   aoMudar: (v: EnderecoEscolhido) => void;
   token: string;
   cidade?: string | null;
   uf?: string | null;
+  rotulo?: string;
+  /** Texto quando o ponto está marcado no mapa. */
+  confirmado?: string;
 }) {
   const tema = useTheme();
   const [busca, setBusca] = useState<boolean | null>(null);
@@ -139,7 +144,7 @@ export function CampoEndereco({
   return (
     <View style={{ gap: Spacing.two }}>
       <Campo
-        rotulo="Endereço de entrega"
+        rotulo={rotulo}
         placeholder={busca ? 'Comece a digitar: rua e número' : 'Rua, número e bairro'}
         value={valor.endereco}
         onChangeText={(endereco) => aoMudar({ endereco, latitude: null, longitude: null })}
@@ -176,7 +181,7 @@ export function CampoEndereco({
       </Pressable>
       <ThemedText type="small" style={{ color: temPonto ? tema.success : tema.textSecondary }}>
         {temPonto
-          ? '✓ Local confirmado no mapa: o entregador vai direto a este ponto.'
+          ? confirmado
           : busca
             ? 'Escolha uma sugestão da lista ou use sua localização para o entregador achar o lugar exato.'
             : 'Confira no mapa se o endereço está certo.'}

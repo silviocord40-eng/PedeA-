@@ -119,8 +119,16 @@ export const restaurantes = pgTable('restaurantes', {
   situacao: situacaoCadastro('situacao').notNull().default('pendente'),
   aberto: boolean('aberto').notNull().default(false),
   aceitaDelivery: boolean('aceita_delivery').notNull().default(true),
+  /** Taxa fixa ou, cobrando por distância, a taxa base que cobre os primeiros `distanciaInclusaMetros`. */
   taxaEntregaCentavos: integer('taxa_entrega_centavos').notNull().default(0),
+  /** Cobrança por distância: valor de cada km a mais. null = taxa fixa (regras em @pedeai/shared). */
+  taxaPorKmCentavos: integer('taxa_por_km_centavos'),
+  distanciaInclusaMetros: integer('distancia_inclusa_metros').notNull().default(0),
+  /** Distância máxima de entrega; null = sem limite. */
   raioEntregaMetros: integer('raio_entrega_metros'),
+  /** Ponto da loja no mapa, de onde a distância da entrega é medida. */
+  latitude: doublePrecision('latitude'),
+  longitude: doublePrecision('longitude'),
   /** Conta do restaurante no gateway, para receber o dinheiro dos pedidos de delivery. */
   contaGatewayId: text('conta_gateway_id'),
   criadoEm: criadoEm(),
@@ -321,6 +329,8 @@ export const pedidos = pgTable(
     entregadorId: uuid('entregador_id').references(() => entregadores.id),
     codigoEntrega: text('codigo_entrega'),
     taxaEntregaCentavos: integer('taxa_entrega_centavos').notNull().default(0),
+    /** Distância da loja até o ponto de entrega (em linha reta), quando a loja cobra por distância. */
+    distanciaEntregaMetros: integer('distancia_entrega_metros'),
     pagamentoGatewayId: text('pagamento_gateway_id'),
     // mesa
     contaMesaId: uuid('conta_mesa_id').references(() => contasMesa.id),
