@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -127,22 +128,17 @@ export default function CarrinhoTela() {
         {carrinho.linhas.map((l) => (
           <View key={l.chave} style={estilos.linha}>
             <View style={{ flex: 1 }}>
-              <ThemedText>
-                {l.quantidade}× {l.nome}
-              </ThemedText>
+              <ThemedText>{l.nome}</ThemedText>
               {l.adicionaisTexto ? (
                 <ThemedText type="small" themeColor="textSecondary">
                   {l.adicionaisTexto}
                 </ThemedText>
               ) : null}
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Remover ${l.nome}`}
-                onPress={() => carrinho.mudarQuantidade(l.chave, 0)}>
-                <ThemedText type="small" style={{ color: tema.primary }}>
-                  Remover
-                </ThemedText>
-              </Pressable>
+              <Quantidade
+                nome={l.nome}
+                quantidade={l.quantidade}
+                aoMudar={(q) => carrinho.mudarQuantidade(l.chave, q)}
+              />
             </View>
             <ThemedText>{formatarPreco(l.precoUnitarioCentavos * l.quantidade)}</ThemedText>
           </View>
@@ -282,6 +278,59 @@ export default function CarrinhoTela() {
       />
       <Botao titulo="Continuar escolhendo" variante="secundario" onPress={continuar} />
     </Tela>
+  );
+}
+
+/** − 2 + : com 1 unidade, o botão da esquerda vira a lixeira e remove o item do pedido. */
+function Quantidade({
+  nome,
+  quantidade,
+  aoMudar,
+}: {
+  nome: string;
+  quantidade: number;
+  aoMudar: (quantidade: number) => void;
+}) {
+  const tema = useTheme();
+  const ultimo = quantidade <= 1;
+  const botao = {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: tema.border,
+    alignItems: 'center' as const,
+    justifyContent: 'center' as const,
+  };
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginTop: Spacing.two }}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={ultimo ? `Remover ${nome}` : `Diminuir ${nome}`}
+        hitSlop={6}
+        onPress={() => aoMudar(quantidade - 1)}
+        style={({ pressed }) => [botao, pressed && { backgroundColor: tema.backgroundElement }]}>
+        <Ionicons name={ultimo ? 'trash-outline' : 'remove'} size={18} color={ultimo ? '#E03131' : tema.text} />
+      </Pressable>
+      <ThemedText
+        type="smallBold"
+        style={{ minWidth: 24, textAlign: 'center' }}
+        accessibilityLabel={`${quantidade} unidades`}>
+        {quantidade}
+      </ThemedText>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Aumentar ${nome}`}
+        hitSlop={6}
+        onPress={() => aoMudar(quantidade + 1)}
+        style={({ pressed }) => [
+          botao,
+          { borderColor: tema.primary },
+          pressed && { backgroundColor: tema.backgroundElement },
+        ]}>
+        <Ionicons name="add" size={18} color={tema.primary} />
+      </Pressable>
+    </View>
   );
 }
 
