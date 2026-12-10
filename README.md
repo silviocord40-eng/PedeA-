@@ -39,6 +39,7 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `POST /auth/redefinir-senha` | Todos | Esqueci minha senha: código por SMS e nova senha |
 | `POST /auth/entrar` | Todos | Entrar só com o código (contas antigas); no primeiro acesso, pede o nome |
 | `GET /auth/eu` | Logado | Dados do usuário |
+| `POST /auth/trocar-senha` | Logado | Trocar senha: `senhaAtual` e `novaSenha` (trava 15 min após 5 erros); conta sem senha cria a primeira |
 | `POST /restaurantes` | Logado | Cadastra o restaurante (fica pendente) |
 | `GET /restaurantes/meu` | Dono | Restaurante e situação da assinatura |
 | `GET /admin/restaurantes` | Admin | Lista restaurantes, com filtro `?situacao=pendente` |

@@ -12,7 +12,7 @@ import { useSessao } from '@/lib/sessao';
  * que cada restaurante divulga. Aqui entram o restaurante, o entregador e o administrador.
  */
 export default function Inicio() {
-  const { carregando, usuario, sair } = useSessao();
+  const { carregando, usuario } = useSessao();
 
   if (carregando) {
     return (
@@ -40,7 +40,6 @@ export default function Inicio() {
             <Botao titulo="Minhas entregas" variante="secundario" onPress={() => router.push('/entregador')} />
           )}
           <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} />
-          <Botao titulo="Sair" variante="secundario" onPress={sair} />
         </>
       ) : (
         <>
