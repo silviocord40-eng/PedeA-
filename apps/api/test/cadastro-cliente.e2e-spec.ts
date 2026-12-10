@@ -234,4 +234,118 @@ describe('cadastro do cliente e endereço pelo Google Maps', () => {
     // A chave nunca vai para o app.
     expect(JSON.stringify([sug.body, det.body, rev.body])).not.toContain('chave-de-teste');
   });
+
+  it('só com o celular: cadastra no primeiro acesso e, na volta, vê os dados mascarados e pede no endereço salvo', async () => {
+    await iniciar();
+    const admin = await entrar('27999990000', 'Admin');
+    const dono = await entrar('27955550061', 'Dono');
+    const r = await http()
+      .post('/restaurantes')
+      .set('Authorization', dono)
+      .send({ nome: 'Guloso', cnpj: '11.222.333/0001-81', telefone: '27955550061', endereco: 'Rua A, 1' })
+      .expect(201);
+    await http().post(`/admin/restaurantes/${r.body.id}/aprovar`).set('Authorization', admin).expect(200);
+    await http().patch('/restaurantes/meu').set('Authorization', dono).send({ aberto: true }).expect(200);
+    const item = await http()
+      .post('/restaurantes/meu/itens')
+      .set('Authorization', dono)
+      .send({ nome: 'X-Burguer', precoCentavos: 2500 })
+      .expect(201);
+
+    // Primeiro acesso: sem nome não dá; com nome, cria e salva o endereço na hora.
+    const semNome = await http().post('/auth/telefone').send({ telefone: '27966660061' }).expect(400);
+    expect(semNome.body.message).toContain('informe seu nome');
+    const primeiro = await http()
+      .post('/auth/telefone')
+      .send({ telefone: '27966660061', nome: 'Marina Souza Alves' })
+      .expect(200);
+    const t1 = `Bearer ${primeiro.body.token}`;
+    expect(primeiro.body.usuario).toMatchObject({ nome: 'Marina Souza Alves', endereco: null });
+    const salvo = await http()
+      .patch('/auth/eu')
+      .set('Authorization', t1)
+      .send({ endereco: 'R. Sete de Setembro, 100 - Centro, Vila Velha - ES, 29100-300', complemento: 'Apto 302' })
+      .expect(200);
+    expect(salvo.body.endereco).toBe('R. Sete de Setembro, 100 - Centro, Vila Velha - ES, 29100-300');
+    // Na mesma sessão, ainda dá para corrigir.
+    await http().patch('/auth/eu').set('Authorization', t1).send({ complemento: 'Apto 303' }).expect(200);
+    const antigo = await http()
+      .post('/pedidos')
+      .set('Authorization', t1)
+      .send({
+        restauranteId: r.body.id,
+        itens: [{ itemId: item.body.id, quantidade: 1 }],
+        formaPagamento: 'dinheiro',
+        usarEnderecoSalvo: true,
+      })
+      .expect(201);
+    expect(antigo.body).toMatchObject({
+      enderecoEntrega: expect.stringContaining('Sete de Setembro, 100'),
+      complementoEntrega: 'Apto 303',
+    });
+    // A sessão só com o celular não entra nas outras áreas.
+    await http().get('/restaurantes/meu').set('Authorization', t1).expect(403);
+    await http().get('/entregador/entregas').set('Authorization', t1).expect(403);
+
+    // Volta outro dia (outra sessão): primeiro nome e endereço mascarados.
+    await new Promise((ok) => setTimeout(ok, 1100));
+    const volta = await http().post('/auth/telefone').send({ telefone: '27966660061' }).expect(200);
+    const t2 = `Bearer ${volta.body.token}`;
+    expect(volta.body.usuario).toMatchObject({
+      nome: 'Marina',
+      endereco: 'R. Sete de Setembro, 1** - Centro, Vila Velha - ES',
+      complemento: '•••',
+      latitude: null,
+      mascarado: true,
+    });
+    expect((await http().get('/auth/eu').set('Authorization', t2)).body.endereco).toBe(
+      'R. Sete de Setembro, 1** - Centro, Vila Velha - ES',
+    );
+    // Não troca o que estava salvo.
+    await http()
+      .patch('/auth/eu')
+      .set('Authorization', t2)
+      .send({ endereco: 'Rua do Estranho, 1', nome: 'Estranho' })
+      .expect(200);
+    // Pedido antigo: sem endereço completo nem código; não dá para cancelar.
+    const lista = (await http().get('/pedidos').set('Authorization', t2).expect(200)).body;
+    expect(lista[0]).toMatchObject({
+      mascarado: true,
+      enderecoEntrega: 'R. Sete de Setembro, 1** - Centro, Vila Velha - ES',
+      complementoEntrega: null,
+    });
+    const detalheAntigo = (await http().get(`/pedidos/${antigo.body.id}`).set('Authorization', t2).expect(200)).body;
+    expect(detalheAntigo.codigoEntrega).toBeUndefined();
+    await http().post(`/pedidos/${antigo.body.id}/cancelar`).set('Authorization', t2).expect(403);
+    // Novo pedido no endereço salvo: a loja recebe o endereço completo.
+    const novo = await http()
+      .post('/pedidos')
+      .set('Authorization', t2)
+      .send({
+        restauranteId: r.body.id,
+        itens: [{ itemId: item.body.id, quantidade: 2 }],
+        formaPagamento: 'dinheiro',
+        usarEnderecoSalvo: true,
+      })
+      .expect(201);
+    expect(novo.body).toMatchObject({
+      nomeCliente: 'Marina Souza Alves',
+      enderecoEntrega: expect.stringContaining('R. Sete de Setembro, 100'),
+      complementoEntrega: 'Apto 303',
+    });
+    expect((await http().get(`/pedidos/${novo.body.id}`).set('Authorization', t2)).body.codigoEntrega).toBeTruthy();
+    const completo = (
+      await http()
+        .get('/auth/eu')
+        .set('Authorization', await entrar('27966660061'))
+    ).body;
+    expect(completo).toMatchObject({
+      nome: 'Marina Souza Alves',
+      endereco: 'R. Sete de Setembro, 100 - Centro, Vila Velha - ES, 29100-300',
+    });
+
+    // Contas protegidas exigem o código ou a senha.
+    await http().post('/auth/telefone').send({ telefone: '27955550061' }).expect(409);
+    await http().post('/auth/telefone').send({ telefone: '27999990000' }).expect(409);
+  });
 });

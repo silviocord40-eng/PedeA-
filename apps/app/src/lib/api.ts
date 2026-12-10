@@ -65,6 +65,8 @@ export interface Usuario {
   complemento?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  /** Entrou só com o celular: nome e endereço salvos vêm mascarados (ex.: "R. Sete de Setembro, 1**"). */
+  mascarado?: boolean;
 }
 
 /** Cliente do restaurante (tela Clientes do painel). */

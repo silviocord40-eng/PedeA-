@@ -1,3 +1,4 @@
+import { ACESSO_COMPLETO, type Acesso, dadosEscondidos, mascararEndereco, primeiroNome } from '../auth/acesso.js';
 import { randomBytes } from 'node:crypto';
 import {
   BadRequestException,
@@ -83,8 +84,24 @@ export class PedidosService {
       /** Só para dinheiro: o valor da nota com que o cliente vai pagar. */
       trocoParaCentavos?: number | null;
       observacao?: string;
+      /** Entregar no endereço do cadastro (o app só o vê mascarado quando o cliente entrou só com o celular). */
+      usarEnderecoSalvo?: boolean;
     },
+    acesso: Acesso = ACESSO_COMPLETO,
   ) {
+    const escondido = dadosEscondidos(acesso, cliente);
+    if (dados.usarEnderecoSalvo && !dados.retirada) {
+      if (!cliente.endereco) throw new BadRequestException('Informe o endereço de entrega.');
+      dados = {
+        ...dados,
+        endereco: cliente.endereco,
+        complemento: dados.complemento ?? cliente.complemento,
+        ponto:
+          cliente.latitude != null && cliente.longitude != null
+            ? { latitude: cliente.latitude, longitude: cliente.longitude }
+            : null,
+      };
+    }
     const loja = await this.cardapio.lojaVisivel(dados.restauranteId);
     if (!loja.aberto) throw new ConflictException('O restaurante está fechado agora.');
     const retirada = !!dados.retirada;
@@ -144,9 +161,10 @@ export class PedidosService {
         .insert(historicoStatusPedido)
         .values({ pedidoId: p.id, para: p.status, ator: 'cliente', usuarioId: cliente.id });
       // O cadastro do cliente guarda o nome e o último endereço: no próximo pedido, já vem preenchido.
+      // Só com o celular, o pedido não troca o que já estava salvo (só completa o que faltava).
       const cadastro = {
-        ...(dados.nome ? { nome: dados.nome } : {}),
-        ...(retirada || !dados.endereco
+        ...(dados.nome && !escondido ? { nome: dados.nome } : {}),
+        ...(retirada || !dados.endereco || dados.usarEnderecoSalvo || (escondido && cliente.endereco)
           ? {}
           : {
               endereco: dados.endereco,
@@ -284,9 +302,12 @@ export class PedidosService {
   }
 
   /** Cliente só pode cancelar enquanto não pagou. */
-  async cancelarComoCliente(cliente: Usuario, pedidoId: string) {
+  async cancelarComoCliente(cliente: Usuario, pedidoId: string, acesso: Acesso = ACESSO_COMPLETO) {
     const pedido = await this.buscar(pedidoId);
     if (pedido.clienteId !== cliente.id) throw new NotFoundException('Pedido não encontrado.');
+    if (this.antigoParaSessao(pedido, cliente, acesso)) {
+      throw new ForbiddenException('Para cancelar este pedido, entre com o código por SMS ou com a senha.');
+    }
     await this.mudarStatus(pedido, 'cancelado', 'cliente', cliente.id);
     return this.detalhe(pedido.id);
   }
@@ -393,13 +414,13 @@ export class PedidosService {
 
   // ---------- Leitura ----------
 
-  async doCliente(cliente: Usuario, pedidoId: string) {
+  async doCliente(cliente: Usuario, pedidoId: string, acesso: Acesso = ACESSO_COMPLETO) {
     const pedido = await this.buscar(pedidoId);
     if (pedido.clienteId !== cliente.id) throw new NotFoundException('Pedido não encontrado.');
-    return this.detalhe(pedido.id, { comCodigoEntrega: true });
+    return this.mascararSeAntigo(await this.detalhe(pedido.id, { comCodigoEntrega: true }), pedido, cliente, acesso);
   }
 
-  async listarDoCliente(cliente: Usuario) {
+  async listarDoCliente(cliente: Usuario, acesso: Acesso = ACESSO_COMPLETO) {
     const lista = await this.db
       .select({ pedido: pedidos, restaurante: restaurantes.nome })
       .from(pedidos)
@@ -407,7 +428,35 @@ export class PedidosService {
       .where(eq(pedidos.clienteId, cliente.id))
       .orderBy(desc(pedidos.criadoEm))
       .limit(50);
-    return lista.map(({ pedido, restaurante }) => ({ ...this.publicar(pedido), restaurante }));
+    // Com os itens, para o cliente rever o que pediu (histórico no carrinho).
+    const completos = await this.comItens(lista.map(({ pedido }) => pedido));
+    return completos.map((p, i) => ({
+      ...this.mascararSeAntigo(p, lista[i]!.pedido, cliente, acesso),
+      restaurante: lista[i]!.restaurante,
+    }));
+  }
+
+  /**
+   * Sessão só com o celular: pedidos feitos antes dela aparecem sem o endereço, o celular e o código de entrega.
+   * Dá para ver o que foi pedido, mas não para descobrir onde a pessoa mora.
+   */
+  private mascararSeAntigo<T extends object>(dadosPublicos: T, pedido: Pedido, cliente: Usuario, acesso: Acesso): T {
+    if (!this.antigoParaSessao(pedido, cliente, acesso)) return dadosPublicos;
+    return {
+      ...dadosPublicos,
+      enderecoEntrega: pedido.enderecoEntrega ? mascararEndereco(pedido.enderecoEntrega) : null,
+      complementoEntrega: null,
+      latitudeEntrega: null,
+      longitudeEntrega: null,
+      telefoneCliente: null,
+      nomeCliente: pedido.nomeCliente ? primeiroNome(pedido.nomeCliente) : null,
+      codigoEntrega: undefined,
+      mascarado: true,
+    };
+  }
+
+  private antigoParaSessao(pedido: Pedido, cliente: Usuario, acesso: Acesso) {
+    return dadosEscondidos(acesso, cliente) && pedido.criadoEm < acesso.desde;
   }
 
   /**
@@ -512,9 +561,10 @@ export class PedidosService {
     };
   }
 
-  async pagamentoDoPedido(cliente: Usuario, pedidoId: string) {
+  async pagamentoDoPedido(cliente: Usuario, pedidoId: string, acesso: Acesso = ACESSO_COMPLETO) {
     const pedido = await this.buscar(pedidoId);
     if (pedido.clienteId !== cliente.id) throw new NotFoundException('Pedido não encontrado.');
+    if (this.antigoParaSessao(pedido, cliente, acesso)) throw new NotFoundException('Pedido não encontrado.');
     const [p] = await this.db
       .select()
       .from(pagamentos)

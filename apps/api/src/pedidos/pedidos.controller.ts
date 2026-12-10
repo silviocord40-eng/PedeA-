@@ -1,3 +1,4 @@
+import { type Acesso, AcessoAtual, LiberadoSoTelefone } from '../auth/acesso.js';
 import {
   BadRequestException,
   Body,
@@ -52,49 +53,55 @@ const STATUS_DO_RESTAURANTE: StatusPedido[] = [
 /** Pedidos de delivery do cliente logado. */
 @Controller('pedidos')
 @UseGuards(AutenticadoGuard)
+@LiberadoSoTelefone()
 export class ClientePedidosController {
   constructor(private readonly pedidos: PedidosService) {}
 
   @Post()
-  criar(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+  criar(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Body() corpo: unknown) {
     const forma = textoObrigatorio(corpo, 'formaPagamento', 'a forma de pagamento');
     if (!(FORMAS_PAGAMENTO as readonly string[]).includes(forma)) {
       throw new BadRequestException('Forma de pagamento deve ser pix, cartao, dinheiro ou debito.');
     }
-    return this.pedidos.criarDelivery(u, {
-      restauranteId: textoObrigatorio(corpo, 'restauranteId', 'o restaurante'),
-      itens: lerItens(corpo),
-      // "tipo": "entrega" (padrão) ou "retirada" (o cliente busca na loja).
-      retirada: lerTipo(corpo) === 'retirada',
-      endereco: textoOpcional(corpo, 'endereco') ?? null,
-      complemento: textoOpcional(corpo, 'complemento') ?? null,
-      ponto: pontoOpcional(corpo),
-      nome: textoOpcional(corpo, 'nome'),
-      formaPagamento: forma as FormaPagamento,
-      trocoParaCentavos: inteiroAnulavel(corpo, 'trocoParaCentavos', 'O troco', 1),
-      observacao: textoOpcional(corpo, 'observacao'),
-    });
+    return this.pedidos.criarDelivery(
+      u,
+      {
+        restauranteId: textoObrigatorio(corpo, 'restauranteId', 'o restaurante'),
+        itens: lerItens(corpo),
+        // "tipo": "entrega" (padrão) ou "retirada" (o cliente busca na loja).
+        retirada: lerTipo(corpo) === 'retirada',
+        endereco: textoOpcional(corpo, 'endereco') ?? null,
+        complemento: textoOpcional(corpo, 'complemento') ?? null,
+        ponto: pontoOpcional(corpo),
+        nome: textoOpcional(corpo, 'nome'),
+        formaPagamento: forma as FormaPagamento,
+        trocoParaCentavos: inteiroAnulavel(corpo, 'trocoParaCentavos', 'O troco', 1),
+        observacao: textoOpcional(corpo, 'observacao'),
+        usarEnderecoSalvo: (corpo as Record<string, unknown> | null)?.usarEnderecoSalvo === true,
+      },
+      acesso,
+    );
   }
 
   @Get()
-  listar(@UsuarioAtual() u: Usuario) {
-    return this.pedidos.listarDoCliente(u);
+  listar(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso) {
+    return this.pedidos.listarDoCliente(u, acesso);
   }
 
   @Get(':id')
-  ver(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    return this.pedidos.doCliente(u, id);
+  ver(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Param('id') id: string) {
+    return this.pedidos.doCliente(u, id, acesso);
   }
 
   @Get(':id/pagamento')
-  pagamento(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    return this.pedidos.pagamentoDoPedido(u, id);
+  pagamento(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Param('id') id: string) {
+    return this.pedidos.pagamentoDoPedido(u, id, acesso);
   }
 
   @Post(':id/cancelar')
   @HttpCode(200)
-  cancelar(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    return this.pedidos.cancelarComoCliente(u, id);
+  cancelar(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Param('id') id: string) {
+    return this.pedidos.cancelarComoCliente(u, id, acesso);
   }
 }
 

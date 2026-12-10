@@ -1,7 +1,8 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Patch, Post, UseGuards } from '@nestjs/common';
 import { pontoOpcional, textoAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import { AutenticadoGuard, UsuarioAtual } from './auth.guard.js';
-import { AuthService, publicarUsuario, type Usuario } from './auth.service.js';
+import { type Acesso, AcessoAtual, dadosEscondidos, LiberadoSoTelefone } from './acesso.js';
+import { AuthService, publicarMascarado, publicarUsuario, type Usuario } from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
@@ -23,6 +24,13 @@ export class AuthController {
       textoObrigatorio(corpo, 'codigo', 'o código recebido por SMS'),
       textoOpcional(corpo, 'nome'),
     );
+  }
+
+  /** Pedir pelo link só com o celular: { "telefone": "27999990000", "nome": "Maria da Silva" (só no primeiro acesso) }. */
+  @Post('telefone')
+  @HttpCode(200)
+  entrarSoTelefone(@Body() corpo: unknown) {
+    return this.auth.entrarSoTelefone(textoObrigatorio(corpo, 'telefone', 'seu celular'), textoOpcional(corpo, 'nome'));
   }
 
   /** Login: { "telefone": "27999990000", "senha": "..." }. */
@@ -57,7 +65,9 @@ export class AuthController {
 
   @Get('eu')
   @UseGuards(AutenticadoGuard)
-  async eu(@UsuarioAtual() usuario: Usuario) {
+  @LiberadoSoTelefone()
+  async eu(@UsuarioAtual() usuario: Usuario, @AcessoAtual() acesso: Acesso) {
+    if (dadosEscondidos(acesso, usuario)) return publicarMascarado(usuario);
     // Quem entrou para a lista de administradores depois do login vira admin sem precisar sair e entrar.
     return publicarUsuario(await this.auth.ajustarPapel(usuario));
   }
@@ -65,20 +75,32 @@ export class AuthController {
   /** Cadastro do cliente: { nome, endereco, complemento, latitude, longitude }. O celular é o do login. */
   @Patch('eu')
   @UseGuards(AutenticadoGuard)
-  async atualizarEu(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
+  @LiberadoSoTelefone()
+  async atualizarEu(@UsuarioAtual() usuario: Usuario, @AcessoAtual() acesso: Acesso, @Body() corpo: unknown) {
     const endereco = textoAnulavel(corpo, 'endereco');
     const ponto = pontoOpcional(corpo);
-    return publicarUsuario(
-      await this.auth.atualizarPerfil(usuario.id, {
-        nome: textoOpcional(corpo, 'nome'),
-        endereco,
-        complemento: textoAnulavel(corpo, 'complemento'),
-        // Endereço novo sem ponto no mapa apaga o ponto antigo, que seria de outro lugar.
-        ...(ponto || endereco !== undefined
-          ? { latitude: ponto?.latitude ?? null, longitude: ponto?.longitude ?? null }
-          : {}),
-      }),
-    );
+    let dados = {
+      nome: textoOpcional(corpo, 'nome'),
+      endereco,
+      complemento: textoAnulavel(corpo, 'complemento'),
+      // Endereço novo sem ponto no mapa apaga o ponto antigo, que seria de outro lugar.
+      ...(ponto || endereco !== undefined
+        ? { latitude: ponto?.latitude ?? null, longitude: ponto?.longitude ?? null }
+        : {}),
+    };
+    if (dadosEscondidos(acesso, usuario)) {
+      // Só com o celular, dá para completar o cadastro (primeiro acesso), mas não trocar o que já estava salvo.
+      const temEndereco = !!usuario.endereco;
+      dados = {
+        nome: undefined,
+        endereco: temEndereco ? undefined : dados.endereco,
+        complemento: temEndereco || usuario.complemento ? undefined : dados.complemento,
+        ...(temEndereco ? {} : { latitude: dados.latitude, longitude: dados.longitude }),
+      };
+      const atualizado = await this.auth.atualizarPerfil(usuario.id, dados);
+      return temEndereco ? publicarMascarado(atualizado) : publicarUsuario(atualizado);
+    }
+    return publicarUsuario(await this.auth.atualizarPerfil(usuario.id, dados));
   }
 }
 
