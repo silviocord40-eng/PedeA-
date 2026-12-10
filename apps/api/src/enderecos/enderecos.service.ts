@@ -83,6 +83,21 @@ export class EnderecosService {
     return primeiro ? semPais(primeiro) : null;
   }
 
+  /** Ponto no mapa de um endereço digitado (para medir a distância da entrega). Sem chave ou sem achar, null. */
+  async pontoDoEndereco(endereco: string): Promise<{ latitude: number; longitude: number } | null> {
+    if (!this.disponivel) return null;
+    try {
+      const r = await this.chamar(
+        `${GEOCODE}?address=${encodeURIComponent(endereco)}&region=br&language=pt-BR&key=${this.chave()}`,
+        {},
+      );
+      const local = r.results?.[0]?.geometry?.location as { lat: number; lng: number } | undefined;
+      return local ? { latitude: local.lat, longitude: local.lng } : null;
+    } catch {
+      return null;
+    }
+  }
+
   private chave(): string {
     if (!this.config.googleMapsApiKey) {
       throw new ServiceUnavailableException('A busca de endereços do Google Maps não está ligada.');

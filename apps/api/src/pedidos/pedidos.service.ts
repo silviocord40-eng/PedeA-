@@ -27,6 +27,7 @@ import { CardapioService } from '../cardapio/cardapio.service.js';
 import { idValido } from '../comum/validar.js';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
+import { EnderecosService } from '../enderecos/enderecos.service.js';
 import { EntregadoresService } from '../entregadores/entregadores.service.js';
 import { FuncionariosService } from '../funcionarios/funcionarios.service.js';
 import { NotificacoesService } from '../notificacoes/notificacoes.service.js';
@@ -58,6 +59,7 @@ export class PedidosService {
     private readonly entregadoresService: EntregadoresService,
     private readonly notificacoes: NotificacoesService,
     private readonly funcionariosService: FuncionariosService,
+    private readonly enderecos: EnderecosService,
   ) {}
 
   // ---------- Criação ----------
@@ -110,7 +112,18 @@ export class PedidosService {
     if (!retirada && !loja.aceitaDelivery) throw new ConflictException('Este restaurante não está fazendo entregas.');
     if (!retirada && !dados.endereco) throw new BadRequestException('Informe o endereço de entrega.');
     const modo = retirada ? 'retirada' : 'delivery';
-    const taxaEntregaCentavos = retirada ? 0 : loja.taxaEntregaCentavos;
+    // Sem ponto no mapa, procura o endereço digitado no Google só para medir a distância da entrega.
+    let pontoEntrega = retirada ? null : (dados.ponto ?? null);
+    if (!retirada && !pontoEntrega && loja.latitude !== null && dados.endereco) {
+      pontoEntrega = await this.enderecos.pontoDoEndereco(
+        dados.endereco.toLowerCase().includes(loja.cidade.toLowerCase())
+          ? dados.endereco
+          : `${dados.endereco}, ${loja.cidade} - ${loja.uf}`,
+      );
+    }
+    const { taxaEntregaCentavos, distanciaMetros: distanciaEntregaMetros } = retirada
+      ? { taxaEntregaCentavos: 0, distanciaMetros: null }
+      : this.cardapio.taxaEntrega(loja, pontoEntrega);
 
     const { linhas, subtotalCentavos } = precificar(dados.itens, await this.itensDoCardapio(loja.id));
     const totalCentavos = subtotalCentavos + taxaEntregaCentavos;
@@ -151,6 +164,7 @@ export class PedidosService {
           trocoParaCentavos: troco,
           codigoEntrega: retirada ? null : gerarCodigoEntrega(),
           taxaEntregaCentavos,
+          distanciaEntregaMetros,
           subtotalCentavos,
           totalCentavos,
           observacao: dados.observacao ?? null,

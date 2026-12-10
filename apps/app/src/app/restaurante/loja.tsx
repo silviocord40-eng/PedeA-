@@ -2,15 +2,26 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 
+import { CampoEndereco, type EnderecoEscolhido } from '@/components/campo-endereco';
 import { CampoFoto } from '@/components/campo-foto';
 import { EditorHorarios, horariosDe, type Semana, semanaDe, semanaValida } from '@/components/editor-horarios';
 import { LinkDePedidos } from '@/components/link-pedidos';
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type MeuRestaurante } from '@/lib/api';
-import { gerarSlug, lerPreco, mascaraCelular, mascaraCnpj, precoParaCampo } from '@/lib/formatar';
+import {
+  formatarDistancia,
+  formatarPreco,
+  gerarSlug,
+  kmParaCampo,
+  lerKm,
+  lerPreco,
+  mascaraCelular,
+  mascaraCnpj,
+  precoParaCampo,
+} from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
@@ -42,6 +53,7 @@ export default function MinhaLojaTela() {
       <LinkDePedidos token={token} aprovado={restaurante.situacao === 'aprovado'} />
       <EditarLink restaurante={restaurante} aoMudar={aoMudar} />
       <AjustesLoja restaurante={restaurante} aoMudar={aoMudar} />
+      <TaxaEntrega restaurante={restaurante} aoMudar={aoMudar} />
       <Cartao>
         <ThemedText type="smallBold">Dados fiscais</ThemedText>
         <ThemedText type="small">CNPJ: {mascaraCnpj(restaurante.cnpj)}</ThemedText>
@@ -230,7 +242,6 @@ function AjustesLoja({
   aoMudar: (r: Partial<MeuRestaurante>) => void;
 }) {
   const { token } = useSessao();
-  const [taxa, setTaxa] = useState(precoParaCampo(restaurante.taxaEntregaCentavos));
   const [tempos, setTempos] = useState({
     entregaMin: String(restaurante.tempoEntregaMin),
     entregaMax: String(restaurante.tempoEntregaMax),
@@ -269,7 +280,6 @@ function AjustesLoja({
     }
   }
 
-  const taxaCentavos = lerPreco(taxa);
   return (
     <Cartao>
       <ThemedText type="smallBold">Entrega e retirada</ThemedText>
@@ -336,19 +346,181 @@ function AjustesLoja({
           }
         />
       ) : null}
-      <Campo
-        rotulo="Taxa de entrega (R$)"
-        keyboardType="decimal-pad"
-        placeholder="0,00"
-        value={taxa}
-        onChangeText={setTaxa}
+      <Erro mensagem={erro} />
+    </Cartao>
+  );
+}
+
+/**
+ * Taxa de entrega: fixa, ou pela distância da loja até o cliente (taxa base até alguns km, mais um valor por km).
+ * Para cobrar por distância, a loja marca o seu endereço no mapa.
+ */
+function TaxaEntrega({
+  restaurante,
+  aoMudar,
+}: {
+  restaurante: MeuRestaurante;
+  aoMudar: (r: Partial<MeuRestaurante>) => void;
+}) {
+  const { token } = useSessao();
+  const [modo, setModo] = useState<'fixa' | 'distancia'>(restaurante.taxaPorKmCentavos !== null ? 'distancia' : 'fixa');
+  const [base, setBase] = useState(precoParaCampo(restaurante.taxaEntregaCentavos));
+  const [porKm, setPorKm] = useState(
+    restaurante.taxaPorKmCentavos !== null ? precoParaCampo(restaurante.taxaPorKmCentavos) : '',
+  );
+  const [inclusa, setInclusa] = useState(kmParaCampo(restaurante.distanciaInclusaMetros));
+  const [raio, setRaio] = useState(restaurante.raioEntregaMetros ? kmParaCampo(restaurante.raioEntregaMetros) : '');
+  const [local, setLocal] = useState<EnderecoEscolhido>({
+    endereco: restaurante.latitude !== null ? restaurante.enderecoTexto : '',
+    latitude: restaurante.latitude,
+    longitude: restaurante.longitude,
+  });
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const [salvo, setSalvo] = useState(false);
+
+  const baseCentavos = lerPreco(base);
+  const porKmCentavos = lerPreco(porKm);
+  const inclusaMetros = inclusa.trim() ? lerKm(inclusa) : 0;
+  const raioMetros = raio.trim() ? lerKm(raio) : null;
+  const temLocal = local.latitude != null && local.longitude != null;
+  const valido =
+    baseCentavos !== null &&
+    (modo === 'fixa' ||
+      (porKmCentavos !== null &&
+        inclusaMetros !== null &&
+        temLocal &&
+        (!raio.trim() || (raioMetros !== null && raioMetros >= 100))));
+
+  // Exemplo para o dono conferir a regra: 2 km além da distância incluída.
+  const exemploMetros = (inclusaMetros ?? 0) + 2000;
+  const exemplo =
+    modo === 'distancia' && baseCentavos !== null && porKmCentavos !== null
+      ? `Ex.: um cliente a ${formatarDistancia(exemploMetros)} paga ${formatarPreco(baseCentavos + 2 * porKmCentavos)}.`
+      : null;
+
+  async function salvar() {
+    if (!valido) return;
+    setErro(null);
+    setSalvo(false);
+    setOcupado(true);
+    try {
+      const dados =
+        modo === 'fixa'
+          ? { taxaEntregaCentavos: baseCentavos, taxaPorKmCentavos: null, raioEntregaMetros: null }
+          : {
+              taxaEntregaCentavos: baseCentavos,
+              taxaPorKmCentavos: porKmCentavos,
+              distanciaInclusaMetros: inclusaMetros,
+              raioEntregaMetros: raioMetros,
+              local: { latitude: local.latitude, longitude: local.longitude },
+            };
+      aoMudar(await api<MeuRestaurante>('/restaurantes/meu', { metodo: 'PATCH', token, corpo: dados }));
+      setSalvo(true);
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Cartao>
+      <ThemedText type="smallBold">Taxa de entrega</ThemedText>
+      <Pilulas
+        opcoes={[
+          { valor: 'fixa', rotulo: 'Taxa fixa' },
+          { valor: 'distancia', rotulo: 'Pela distância' },
+        ]}
+        valor={modo}
+        aoEscolher={(m) => {
+          setModo(m);
+          setSalvo(false);
+        }}
       />
-      {taxaCentavos !== null && taxaCentavos !== restaurante.taxaEntregaCentavos ? (
-        <Botao
-          titulo="Salvar taxa de entrega"
-          desativado={ocupado}
-          onPress={() => salvar({ taxaEntregaCentavos: taxaCentavos })}
+      {modo === 'fixa' ? (
+        <Campo
+          rotulo="Taxa de entrega (R$)"
+          keyboardType="decimal-pad"
+          placeholder="0,00"
+          value={base}
+          onChangeText={setBase}
+          dica="O mesmo valor para qualquer endereço."
         />
+      ) : (
+        <>
+          <ThemedText type="small" themeColor="textSecondary">
+            O cliente paga a taxa base até a distância incluída e mais um valor por km depois disso. A distância é
+            medida em linha reta da loja até o endereço marcado no mapa.
+          </ThemedText>
+          {token ? (
+            <CampoEndereco
+              valor={local}
+              aoMudar={setLocal}
+              token={token}
+              cidade={restaurante.cidade}
+              uf={restaurante.uf}
+              rotulo="Endereço da loja no mapa"
+              confirmado="✓ Loja marcada no mapa: a distância é medida a partir daqui."
+            />
+          ) : null}
+          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+            <View style={{ flex: 1 }}>
+              <Campo
+                rotulo="Taxa base (R$)"
+                keyboardType="decimal-pad"
+                placeholder="5,00"
+                value={base}
+                onChangeText={setBase}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Campo
+                rotulo="Inclui até (km)"
+                keyboardType="decimal-pad"
+                placeholder="2"
+                value={inclusa}
+                onChangeText={setInclusa}
+              />
+            </View>
+          </View>
+          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+            <View style={{ flex: 1 }}>
+              <Campo
+                rotulo="Por km a mais (R$)"
+                keyboardType="decimal-pad"
+                placeholder="1,50"
+                value={porKm}
+                onChangeText={setPorKm}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Campo
+                rotulo="Entrega até (km)"
+                keyboardType="decimal-pad"
+                placeholder="Sem limite"
+                value={raio}
+                onChangeText={setRaio}
+              />
+            </View>
+          </View>
+          {exemplo ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {exemplo} Cada km começado conta como 1 km.
+            </ThemedText>
+          ) : null}
+          {!temLocal ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              Marque o endereço da loja no mapa (escolha na lista ou use a localização) para salvar.
+            </ThemedText>
+          ) : null}
+        </>
+      )}
+      <Botao titulo="Salvar taxa de entrega" desativado={ocupado || !valido} onPress={salvar} />
+      {salvo ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          ✓ Taxa de entrega salva.
+        </ThemedText>
       ) : null}
       <Erro mensagem={erro} />
     </Cartao>

@@ -207,6 +207,11 @@ export class RestaurantesService {
       aberto?: boolean;
       aceitaDelivery?: boolean;
       taxaEntregaCentavos?: number;
+      taxaPorKmCentavos?: number | null;
+      distanciaInclusaMetros?: number;
+      raioEntregaMetros?: number | null;
+      latitude?: number | null;
+      longitude?: number | null;
       logoUrl?: string | null;
       fotoUrl?: string | null;
       comissaoGarcons?: boolean;
@@ -235,6 +240,11 @@ export class RestaurantesService {
     for (const [qual, [min, max]] of Object.entries(tempos)) {
       if (min! > max!) throw new BadRequestException(`O tempo mínimo de ${qual} deve ser menor que o máximo.`);
       if (max! > 240) throw new BadRequestException(`O tempo de ${qual} deve ser de até 240 minutos.`);
+    }
+    const semLocal = (dados.latitude === undefined ? atual.latitude : dados.latitude) === null;
+    const porKm = dados.taxaPorKmCentavos === undefined ? atual.taxaPorKmCentavos : dados.taxaPorKmCentavos;
+    if (semLocal && porKm !== null) {
+      throw new BadRequestException('Marque o endereço da loja no mapa para cobrar a entrega por distância.');
     }
     if (dados.aberto && atual.situacao !== 'aprovado') {
       throw new BadRequestException('A loja só pode abrir depois que o cadastro for aprovado.');
