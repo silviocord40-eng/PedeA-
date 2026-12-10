@@ -82,6 +82,7 @@ export function ItemParaEscolher({
   saldo?: SaldoFidelidade;
 }) {
   const tema = useTheme();
+  const comFidelidade = mostrarFidelidade && !!item.fidelidadeMeta;
   const quantidade = escolha?.quantidade ?? 0;
   const adicionais = escolha?.adicionais ?? [];
   const faltando = quantidade > 0 ? grupoFaltando(item, adicionais) : undefined;
@@ -101,19 +102,28 @@ export function ItemParaEscolher({
     <View
       style={[
         estilos.item,
-        { borderColor: quantidade > 0 ? tema.primary : tema.border, backgroundColor: tema.background },
+        {
+          borderColor: quantidade > 0 ? tema.primary : comFidelidade ? tema.success : tema.border,
+          borderWidth: comFidelidade && quantidade === 0 ? 1.5 : 1,
+          backgroundColor: tema.background,
+        },
       ]}>
       <View style={estilos.linha}>
         <Miniatura url={item.fotoUrl} rotulo={item.nome} tamanho={96} />
         <View style={{ flex: 1, gap: Spacing.half }}>
+          {comFidelidade ? (
+            <View style={[estilos.etiqueta, { backgroundColor: tema.success }]}>
+              <Ionicons name="gift" size={12} color="#ffffff" />
+              <ThemedText type="small" style={estilos.textoEtiqueta}>
+                Fidelidade
+              </ThemedText>
+            </View>
+          ) : null}
           <ThemedText type="smallBold">{item.nome}</ThemedText>
           {item.descricao ? (
             <ThemedText type="small" themeColor="textSecondary">
               {item.descricao}
             </ThemedText>
-          ) : null}
-          {mostrarFidelidade && item.fidelidadeMeta ? (
-            <SeloFidelidade meta={item.fidelidadeMeta} saldo={saldo} />
           ) : null}
           {item.tempoPreparoMin ? (
             <ThemedText type="small" themeColor="textSecondary">
@@ -122,6 +132,7 @@ export function ItemParaEscolher({
           ) : null}
         </View>
       </View>
+      {comFidelidade ? <CartaoFidelidade meta={item.fidelidadeMeta!} saldo={saldo} /> : null}
       <View style={estilos.rodape}>
         <ThemedText type="smallBold" style={{ flex: 1 }}>
           {formatarPreco(item.precoCentavos + extrasDe(item, adicionais))}
@@ -192,27 +203,70 @@ export function ItemParaEscolher({
   );
 }
 
-/** "Compre 10, ganhe 1 grátis" e, com login, quanto falta ou o brinde já ganho. */
-function SeloFidelidade({ meta, saldo }: { meta: number; saldo?: SaldoFidelidade }) {
+/**
+ * Cartão de fidelidade do produto: "Compre 10, ganhe 1 grátis", com um carimbo por unidade comprada
+ * (quando o cliente está logado) e o aviso do brinde já ganho.
+ */
+function CartaoFidelidade({ meta, saldo }: { meta: number; saldo?: SaldoFidelidade }) {
   const tema = useTheme();
-  const detalhe = saldo?.disponiveis
-    ? `Você ganhou ${saldo.disponiveis} grátis! Entra sozinho no próximo pedido.`
-    : saldo?.progresso
-      ? `Você já comprou ${saldo.progresso} de ${meta}.`
-      : null;
+  const progresso = saldo?.progresso ?? 0;
+  const ganhos = saldo?.disponiveis ?? 0;
+  const detalhe = ganhos
+    ? `Você ganhou ${ganhos} grátis! Entra sozinho no próximo pedido deste produto.`
+    : saldo
+      ? progresso
+        ? `Você já comprou ${progresso} de ${meta}. Faltam ${meta - progresso} para ganhar 1 grátis.`
+        : `Cada unidade que você comprar conta. Na ${meta + 1}ª, é por conta da casa.`
+      : 'Entre com seu celular no pedido para juntar suas compras.';
+  // Até 12, um carimbo por unidade; acima disso, uma barra.
+  const carimbos = saldo && meta <= 12;
   return (
-    <View style={{ gap: 2 }}>
+    <View
+      accessibilityLabel={`Programa de fidelidade: ${textoFidelidade(meta)}. ${detalhe}`}
+      style={[estilos.fidelidade, { backgroundColor: tema.success + '14', borderColor: tema.success + '55' }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}>
-        <Ionicons name="gift-outline" size={16} color={tema.success} />
-        <ThemedText type="small" style={{ color: tema.success, fontWeight: 700 }}>
+        <Ionicons name="gift-outline" size={18} color={tema.success} />
+        <ThemedText type="smallBold" style={{ color: tema.success, flex: 1 }}>
           {textoFidelidade(meta)}
         </ThemedText>
       </View>
-      {detalhe ? (
-        <ThemedText type="small" style={saldo?.disponiveis ? { color: tema.success } : undefined}>
-          {detalhe}
-        </ThemedText>
+      {carimbos ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {Array.from({ length: meta }, (_, n) => (
+            <View
+              key={n}
+              style={[
+                estilos.carimbo,
+                { borderColor: tema.success, backgroundColor: n < progresso ? tema.success : 'transparent' },
+              ]}>
+              {n < progresso ? <Ionicons name="checkmark" size={14} color="#ffffff" /> : null}
+            </View>
+          ))}
+          <View
+            style={[
+              estilos.carimbo,
+              ganhos
+                ? { borderColor: tema.success, backgroundColor: tema.success }
+                : { borderColor: tema.success, borderStyle: 'dashed' },
+            ]}>
+            <Ionicons name="gift" size={13} color={ganhos ? '#ffffff' : tema.success} />
+          </View>
+        </View>
+      ) : saldo ? (
+        <View style={[estilos.barra, { backgroundColor: tema.success + '33' }]}>
+          <View
+            style={{
+              width: `${(progresso / meta) * 100}%`,
+              height: '100%',
+              backgroundColor: tema.success,
+              borderRadius: 4,
+            }}
+          />
+        </View>
       ) : null}
+      <ThemedText type="small" style={ganhos ? { color: tema.success, fontWeight: 700 } : undefined}>
+        {detalhe}
+      </ThemedText>
     </View>
   );
 }
@@ -248,4 +302,24 @@ const estilos = StyleSheet.create({
     justifyContent: 'center',
   },
   opcao: { flexDirection: 'row', borderWidth: 1, borderRadius: 10, padding: Spacing.two },
+  etiqueta: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    alignSelf: 'flex-start',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  textoEtiqueta: { color: '#ffffff', fontWeight: 700, fontSize: 12, lineHeight: 16 },
+  fidelidade: { borderWidth: 1, borderRadius: 12, padding: Spacing.two, gap: Spacing.one },
+  carimbo: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  barra: { height: 8, borderRadius: 4, overflow: 'hidden' },
 });
