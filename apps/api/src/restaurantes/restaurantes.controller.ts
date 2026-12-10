@@ -26,6 +26,7 @@ import {
   textoOpcional,
 } from '../comum/validar.js';
 import { AREAS, type Area, CARGOS, normalizarTelefone, type PermissoesCargos } from '@pedeai/shared';
+import type { FuncaoNova } from './restaurantes.service.js';
 import { lerHorarios } from '../comum/horarios.js';
 import { RecebimentoService } from './recebimento.service.js';
 import { RestaurantesService } from './restaurantes.service.js';
@@ -157,6 +158,7 @@ export class RestaurantesController {
       whatsapp: lerWhatsApp(corpo),
       horarios: lerHorarios(corpo),
       permissoesCargos: lerPermissoes(corpo),
+      funcoes: lerFuncoes(corpo),
       tempoEntregaMin: inteiroOpcional(corpo, 'tempoEntregaMin', 'O tempo mínimo de entrega', 1),
       tempoEntregaMax: inteiroOpcional(corpo, 'tempoEntregaMax', 'O tempo máximo de entrega', 1),
       tempoRetiradaMin: inteiroOpcional(corpo, 'tempoRetiradaMin', 'O tempo mínimo de retirada', 1),
@@ -164,7 +166,7 @@ export class RestaurantesController {
     };
     const mudancas = Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined));
     // Comissão e acessos da equipe ficam com o dono; o resto, com quem tem acesso a "Minha loja".
-    const soDono = 'permissoesCargos' in mudancas || 'comissaoGarcons' in mudancas;
+    const soDono = 'permissoesCargos' in mudancas || 'funcoes' in mudancas || 'comissaoGarcons' in mudancas;
     return this.restaurantes.ajustar(await this.donoPara(usuario, 'loja', soDono), mudancas);
   }
 }
@@ -203,6 +205,29 @@ function lerPermissoes(corpo: unknown): PermissoesCargos | undefined {
     saida[cargo as keyof PermissoesCargos] = [...new Set(areas as Area[])];
   }
   return saida;
+}
+
+/**
+ * Lista completa das funções criadas pelo dono. Ex.: { "funcoes": [{ "id": "…", "nome": "Barman", "areas": ["pedidos"] },
+ * { "nome": "Recepcionista", "areas": ["mesas"] }] }. Sem id é uma função nova; a que sumir da lista é excluída.
+ */
+function lerFuncoes(corpo: unknown): FuncaoNova[] | undefined {
+  const valor = (corpo as Record<string, unknown> | null | undefined)?.funcoes;
+  if (valor === undefined) return undefined;
+  if (!Array.isArray(valor)) throw new BadRequestException('Funções inválidas.');
+  if (valor.length > 30) throw new BadRequestException('Crie até 30 funções.');
+  return valor.map((f: unknown) => {
+    const item = (f ?? {}) as Record<string, unknown>;
+    const nome = typeof item.nome === 'string' ? item.nome.trim() : '';
+    if (!nome) throw new BadRequestException('Dê um nome para a função.');
+    if (nome.length > 40) throw new BadRequestException('O nome da função deve ter até 40 letras.');
+    const areas = item.areas ?? [];
+    if (!Array.isArray(areas) || areas.some((a) => !(AREAS as readonly string[]).includes(a))) {
+      throw new BadRequestException('Área de acesso inválida.');
+    }
+    const id = typeof item.id === 'string' && item.id ? item.id : undefined;
+    return { id, nome, areas: [...new Set(areas as Area[])] };
+  });
 }
 
 /** WhatsApp da loja, com DDD: vazio ou null apaga. */

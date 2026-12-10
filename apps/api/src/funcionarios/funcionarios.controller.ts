@@ -31,7 +31,10 @@ export class FuncionariosController {
     return this.funcionarios.listar(await this.cardapio.restauranteDoDono(u.id, 'pedidos', 'mesas'));
   }
 
-  /** Ex.: { "nome": "Ana", "cargo": "garcom", "comissaoPercentual": 10, "telefone": "27999990000" }. */
+  /**
+   * Ex.: { "nome": "Ana", "cargo": "garcom", "comissaoPercentual": 10, "telefone": "27999990000" }.
+   * Com uma função criada pelo dono: { "nome": "Rui", "cargo": "outro", "funcaoId": "…" }.
+   */
   @Post()
   async criar(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
     const dados: DadosFuncionario = {
@@ -39,6 +42,7 @@ export class FuncionariosController {
       telefone: textoAnulavel(corpo, 'telefone') ?? null,
       cargo: lerCargo(corpo) ?? semCargo(),
       cargoDescricao: textoAnulavel(corpo, 'cargoDescricao') ?? null,
+      funcaoId: textoAnulavel(corpo, 'funcaoId') ?? null,
       funcaoDescricao: textoAnulavel(corpo, 'funcaoDescricao') ?? null,
       endereco: textoAnulavel(corpo, 'endereco') ?? null,
       comissaoPercentual: lerComissao(corpo) ?? null,
@@ -56,6 +60,7 @@ export class FuncionariosController {
       telefone: textoAnulavel(corpo, 'telefone'),
       cargo: lerCargo(corpo),
       cargoDescricao: textoAnulavel(corpo, 'cargoDescricao'),
+      funcaoId: textoAnulavel(corpo, 'funcaoId'),
       funcaoDescricao: textoAnulavel(corpo, 'funcaoDescricao'),
       endereco: textoAnulavel(corpo, 'endereco'),
       comissaoPercentual: lerComissao(corpo),

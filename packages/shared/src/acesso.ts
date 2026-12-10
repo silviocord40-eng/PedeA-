@@ -66,3 +66,22 @@ export function areasDoCargo(cargo: Cargo, escolhidas?: PermissoesCargos | null)
 export function permissoesCompletas(escolhidas?: PermissoesCargos | null): Record<Cargo, Area[]> {
   return Object.fromEntries(CARGOS.map((c) => [c, areasDoCargo(c, escolhidas)])) as Record<Cargo, Area[]>;
 }
+
+/** Função criada pelo dono (ex.: Barman, Recepcionista), com o nome e os acessos que ele escolher. */
+export interface FuncaoCriada {
+  id: string;
+  nome: string;
+  areas: Area[];
+}
+
+/** O que um profissional acessa: a função criada pelo dono, se tiver uma; senão, a função padrão. */
+export function areasDoProfissional(
+  cargo: Cargo,
+  funcaoId: string | null | undefined,
+  escolhidas?: PermissoesCargos | null,
+  funcoes?: FuncaoCriada[] | null,
+): Area[] {
+  const criada = funcaoId ? funcoes?.find((f) => f.id === funcaoId) : undefined;
+  if (criada) return AREAS.filter((a) => criada.areas.includes(a));
+  return areasDoCargo(cargo, escolhidas);
+}

@@ -10,6 +10,7 @@ import {
   api,
   type Cargo,
   ErroApi,
+  type FuncaoCriada,
   type Funcionario,
   type MeuRestaurante,
   nomeDoCargo,
@@ -23,6 +24,7 @@ const VAZIO = {
   telefone: '',
   cargo: null as Cargo | null,
   cargoDescricao: '',
+  funcaoId: null as string | null,
   funcaoDescricao: '',
   endereco: '',
   comissao: '',
@@ -52,6 +54,7 @@ export default function FuncionariosTela() {
   const tema = useTheme();
   const [lista, setLista] = useState<Funcionario[] | null>(null);
   const [comComissao, setComComissao] = useState<boolean | null>(null);
+  const [funcoes, setFuncoes] = useState<FuncaoCriada[]>([]);
   const [form, setForm] = useState(VAZIO);
   const [editando, setEditando] = useState<string | null>(null);
   const [removendo, setRemovendo] = useState<string | null>(null);
@@ -67,6 +70,7 @@ export default function FuncionariosTela() {
       ]);
       setLista(equipe);
       setComComissao(loja.comissaoGarcons);
+      setFuncoes(loja.funcoes ?? []);
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
@@ -93,7 +97,7 @@ export default function FuncionariosTela() {
   const completo =
     form.nome.trim() &&
     form.cargo &&
-    (form.cargo !== 'outro' || form.cargoDescricao.trim()) &&
+    (form.cargo !== 'outro' || form.funcaoId || form.cargoDescricao.trim()) &&
     (entregador ? form.telefone.replace(/\D/g, '').length === 11 : true) &&
     (!form.telefone || form.telefone.replace(/\D/g, '').length === 11) &&
     (!garcom || !comComissao || comissao !== undefined) &&
@@ -110,7 +114,8 @@ export default function FuncionariosTela() {
           nome: form.nome,
           telefone: form.telefone.replace(/\D/g, '') || null,
           cargo: form.cargo,
-          cargoDescricao: form.cargo === 'outro' ? form.cargoDescricao : null,
+          cargoDescricao: form.cargo === 'outro' && !form.funcaoId ? form.cargoDescricao : null,
+          funcaoId: form.cargo === 'outro' ? form.funcaoId : null,
           funcaoDescricao: form.funcaoDescricao.trim() || null,
           endereco: form.endereco.trim() || null,
           // Com a comissão desligada, o valor guardado não muda.
@@ -162,7 +167,8 @@ export default function FuncionariosTela() {
       nome: f.nome,
       telefone: f.telefone ? mascaraCelular(f.telefone.replace('+55', '')) : '',
       cargo: f.cargo,
-      cargoDescricao: f.cargoDescricao ?? '',
+      cargoDescricao: f.funcaoId ? '' : (f.cargoDescricao ?? ''),
+      funcaoId: f.funcaoId ?? null,
       funcaoDescricao: f.funcaoDescricao ?? '',
       endereco: f.endereco ?? '',
       comissao: f.comissaoPercentual ? String(f.comissaoPercentual).replace('.', ',') : '',
@@ -215,9 +221,22 @@ export default function FuncionariosTela() {
       />
       <View style={{ gap: Spacing.one }}>
         <ThemedText type="smallBold">Função</ThemedText>
-        <Pilulas opcoes={CARGOS} valor={form.cargo} aoEscolher={(cargo) => setForm((f) => ({ ...f, cargo }))} />
+        <Pilulas
+          opcoes={[...funcoes.map((fn) => ({ valor: `criada:${fn.id}`, rotulo: fn.nome })), ...CARGOS]}
+          valor={form.funcaoId ? `criada:${form.funcaoId}` : form.cargo}
+          aoEscolher={(v) =>
+            setForm((f) =>
+              v.startsWith('criada:')
+                ? { ...f, cargo: 'outro', funcaoId: v.slice('criada:'.length) }
+                : { ...f, cargo: v as Cargo, funcaoId: null },
+            )
+          }
+        />
+        <ThemedText type="small" themeColor="textSecondary">
+          Crie funções e escolha o que cada uma acessa no ícone Funções e acessos do painel.
+        </ThemedText>
       </View>
-      {form.cargo === 'outro' ? (
+      {form.cargo === 'outro' && !form.funcaoId ? (
         <Campo
           rotulo="Nome da função"
           placeholder="Ex.: Barman"
