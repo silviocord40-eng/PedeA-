@@ -5,6 +5,7 @@ import {
   Controller,
   Delete,
   Get,
+  Headers,
   HttpCode,
   Param,
   Patch,
@@ -92,6 +93,7 @@ export class ClientePedidosController {
         ponto: pontoOpcional(corpo),
         nome: textoOpcional(corpo, 'nome'),
         formaPagamento: forma as FormaPagamento,
+        cpf: textoOpcional(corpo, 'cpf'),
         trocoParaCentavos: inteiroAnulavel(corpo, 'trocoParaCentavos', 'O troco', 1),
         observacao: textoOpcional(corpo, 'observacao'),
         usarEnderecoSalvo: (corpo as Record<string, unknown> | null)?.usarEnderecoSalvo === true,
@@ -277,6 +279,13 @@ export class PagamentosController {
     this.pedidos.garantirSimulado();
     const pagamento = await this.pedidos.pagamentoPorId(id);
     return this.pedidos.confirmarPagamento('simulado', pagamento.gatewayId);
+  }
+
+  /** Avisos do Asaas: Pix pago, cartão aprovado. Cadastre esta URL no painel do Asaas. */
+  @Post('asaas/webhook')
+  @HttpCode(200)
+  webhookAsaas(@Headers('asaas-access-token') token: string | undefined, @Body() corpo: unknown) {
+    return this.pedidos.webhookAsaas(token, corpo);
   }
 }
 

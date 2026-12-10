@@ -1,5 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { formatarCnpj, normalizarCnpj, normalizarTelefone } from './validacao.js';
+import {
+  formatarCnpj,
+  formatarCpf,
+  normalizarCnpj,
+  normalizarCpf,
+  normalizarCpfCnpj,
+  normalizarTelefone,
+} from './validacao.js';
+
+describe('normalizarCpf', () => {
+  it('aceita CPF válido com ou sem máscara', () => {
+    expect(normalizarCpf('529.982.247-25')).toBe('52998224725');
+    expect(normalizarCpf('52998224725')).toBe('52998224725');
+    expect(formatarCpf('52998224725')).toBe('529.982.247-25');
+  });
+
+  it('recusa dígito verificador errado, números repetidos e tamanho errado', () => {
+    expect(normalizarCpf('529.982.247-24')).toBeNull();
+    expect(normalizarCpf('111.111.111-11')).toBeNull();
+    expect(normalizarCpf('5299822472')).toBeNull();
+  });
+
+  it('normalizarCpfCnpj aceita os dois', () => {
+    expect(normalizarCpfCnpj('529.982.247-25')).toBe('52998224725');
+    expect(normalizarCpfCnpj('11.222.333/0001-81')).toBe('11222333000181');
+    expect(normalizarCpfCnpj('123')).toBeNull();
+  });
+});
 
 describe('normalizarTelefone', () => {
   it('aceita celular com ou sem +55 e máscara', () => {

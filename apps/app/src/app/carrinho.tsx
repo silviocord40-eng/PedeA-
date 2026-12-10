@@ -22,7 +22,7 @@ import {
 } from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
 import { descontoDosBrindes, useFidelidade } from '@/lib/fidelidade';
-import { formatarDistancia, formatarPreco, lerPreco, mascaraCelular } from '@/lib/formatar';
+import { formatarDistancia, formatarPreco, lerPreco, mascaraCelular, mascaraCpf } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 
 export default function CarrinhoTela() {
@@ -40,6 +40,7 @@ export default function CarrinhoTela() {
   const [complemento, setComplemento] = useState('');
   const [forma, setForma] = useState<FormaPagamento>('pix_entrega');
   const [troco, setTroco] = useState('');
+  const [cpf, setCpf] = useState('');
   const [observacao, setObservacao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -166,6 +167,12 @@ export default function CarrinhoTela() {
   const trocoCentavos = troco.trim() ? lerPreco(troco) : null;
   const trocoInvalido = forma === 'dinheiro' && !!troco.trim() && (trocoCentavos === null || trocoCentavos < total);
   const nomeOk = !!usuario?.mascarado || nome.trim().length >= 3;
+  // Pix e cartão pelo app só aparecem se a loja recebe pelo app (o dinheiro vai direto para a conta dela).
+  const aceitaOnline = loja?.pagamentoOnline !== false;
+  const pagaPeloApp = !pagaNaEntrega(forma);
+  // O gateway pede o CPF de quem paga; depois do primeiro pagamento, fica salvo.
+  const pedeCpf = pagaPeloApp && !!loja?.cpfNoPagamentoOnline && !usuario?.temCpf;
+  const cpfOk = !pedeCpf || cpf.replace(/\D/g, '').length === 11;
   const enderecoOk = retirada || usarSalvo || endereco.endereco.trim().length >= 5;
 
   /** Volta ao cardápio do restaurante, sem perder o que já está no carrinho. */
@@ -197,6 +204,7 @@ export default function CarrinhoTela() {
                   ...(endereco.latitude != null ? { latitude: endereco.latitude, longitude: endereco.longitude } : {}),
                 }),
           formaPagamento: forma,
+          ...(pedeCpf ? { cpf: cpf.replace(/\D/g, '') } : {}),
           trocoParaCentavos: forma === 'dinheiro' ? trocoCentavos : undefined,
           observacao: observacao || undefined,
           itens: carrinho.linhas.map((l) => ({ itemId: l.itemId, quantidade: l.quantidade, adicionais: l.adicionais })),
@@ -339,18 +347,32 @@ export default function CarrinhoTela() {
           valor={pagaNaEntrega(forma) ? forma : null}
           aoEscolher={setForma}
         />
-        <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: Spacing.one }}>
-          Ou pagar agora pelo app
-        </ThemedText>
-        <Pilulas
-          opcoes={[
-            { valor: 'pix', rotulo: 'Pix' },
-            { valor: 'cartao', rotulo: 'Cartão de crédito' },
-          ]}
-          valor={pagaNaEntrega(forma) ? null : forma}
-          aoEscolher={setForma}
-        />
+        {aceitaOnline ? (
+          <>
+            <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: Spacing.one }}>
+              Ou pagar agora pelo app
+            </ThemedText>
+            <Pilulas
+              opcoes={[
+                { valor: 'pix', rotulo: 'Pix' },
+                { valor: 'cartao', rotulo: 'Cartão de crédito' },
+              ]}
+              valor={pagaNaEntrega(forma) ? null : forma}
+              aoEscolher={setForma}
+            />
+          </>
+        ) : null}
       </View>
+      {pedeCpf ? (
+        <Campo
+          rotulo="CPF de quem paga"
+          placeholder="000.000.000-00"
+          keyboardType="number-pad"
+          value={cpf}
+          onChangeText={(t) => setCpf(mascaraCpf(t))}
+          dica="Exigido para pagar pelo app. Fica salvo para os próximos pedidos."
+        />
+      ) : null}
       {forma === 'dinheiro' ? (
         <Campo
           rotulo="Troco para quanto? (opcional)"
@@ -461,7 +483,7 @@ export default function CarrinhoTela() {
         titulo={token ? `Fechar pedido · ${formatarPreco(total)}` : 'Informe seu celular para fechar o pedido'}
         onPress={finalizar}
         carregando={enviando}
-        desativado={!token || !nomeOk || !enderecoOk || trocoInvalido || !!foraDaArea || brindesSemResposta.length > 0}
+        desativado={!token || !nomeOk || !enderecoOk || !cpfOk || trocoInvalido || !!foraDaArea || brindesSemResposta.length > 0}
       />
       <Botao titulo="Continuar escolhendo" variante="secundario" onPress={continuar} />
     </Tela>
