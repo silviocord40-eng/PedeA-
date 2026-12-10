@@ -338,6 +338,7 @@ export class CardapioService {
           ? { porKmCentavos: loja.taxaPorKmCentavos, inclusaMetros: loja.distanciaInclusaMetros }
           : null,
       raioEntregaMetros: loja.latitude !== null ? loja.raioEntregaMetros : null,
+      entregaGratisAcimaCentavos: loja.entregaGratisAcimaCentavos,
     };
   }
 

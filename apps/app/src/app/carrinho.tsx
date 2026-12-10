@@ -143,9 +143,9 @@ export default function CarrinhoTela() {
   const retirada = tipo === 'retirada';
   const cotada = cotacao && 'taxaEntregaCentavos' in cotacao ? cotacao : null;
   const foraDaArea = !retirada && cotacao && 'erro' in cotacao ? cotacao.erro : null;
-  const taxa = retirada ? 0 : (cotada?.taxaEntregaCentavos ?? loja?.taxaEntregaCentavos ?? 0);
+  const taxaCalculada = retirada ? 0 : (cotada?.taxaEntregaCentavos ?? loja?.taxaEntregaCentavos ?? 0);
   // Por distância, sem o ponto no mapa a taxa ainda não é conhecida (com o endereço salvo, sai ao confirmar).
-  const taxaPendente = !retirada && porDistancia && !cotada;
+  const taxaSemPonto = !retirada && porDistancia && !cotada;
   // Brindes do programa de fidelidade que cabem neste pedido; só valem os que o cliente escolheu usar.
   const brindesPossiveis = descontoDosBrindes(carrinho.linhas, fidelidade, precoBase).itens;
   const brindesSemResposta = brindesPossiveis.filter((b) => !usoBrinde[b.itemId]);
@@ -155,7 +155,14 @@ export default function CarrinhoTela() {
     Object.fromEntries(Object.entries(fidelidade).filter(([id]) => usarBrindes.includes(id))),
     precoBase,
   );
-  const total = carrinho.subtotalCentavos - brindes.centavos + taxa;
+  // Entrega grátis a partir do valor mínimo da loja (conta o valor dos produtos, já com os brindes).
+  const produtosCentavos = carrinho.subtotalCentavos - brindes.centavos;
+  const minimoGratis = loja?.entregaGratisAcimaCentavos ?? null;
+  const ganhouGratis = !retirada && minimoGratis !== null && produtosCentavos >= minimoGratis;
+  const faltaGratis = !retirada && minimoGratis !== null && !ganhouGratis ? minimoGratis - produtosCentavos : null;
+  const taxa = ganhouGratis ? 0 : taxaCalculada;
+  const taxaPendente = taxaSemPonto && !ganhouGratis;
+  const total = produtosCentavos + taxa;
   const trocoCentavos = troco.trim() ? lerPreco(troco) : null;
   const trocoInvalido = forma === 'dinheiro' && !!troco.trim() && (trocoCentavos === null || trocoCentavos < total);
   const nomeOk = !!usuario?.mascarado || nome.trim().length >= 3;
@@ -240,16 +247,26 @@ export default function CarrinhoTela() {
         ) : null}
         <View style={estilos.linha}>
           <ThemedText type="small" style={{ flex: 1 }}>
+            Subtotal
+          </ThemedText>
+          <ThemedText type="small">{formatarPreco(produtosCentavos)}</ThemedText>
+        </View>
+        <View style={estilos.linha}>
+          <ThemedText type="small" style={{ flex: 1 }}>
             {retirada
               ? 'Retirada na loja'
               : cotada?.distanciaMetros
                 ? `Taxa de entrega (${formatarDistancia(cotada.distanciaMetros)})`
                 : 'Taxa de entrega'}
           </ThemedText>
-          <ThemedText type="small">
+          <ThemedText type="small" style={ganhouGratis ? { color: tema.success } : undefined}>
             {retirada
               ? 'Sem taxa'
-              : taxaPendente
+              : ganhouGratis
+                ? taxaCalculada && !taxaSemPonto
+                  ? `Grátis (era ${formatarPreco(taxaCalculada)})`
+                  : 'Grátis'
+                : taxaPendente
                 ? usarSalvo
                   ? 'Pela distância'
                   : 'Escolha o endereço'
@@ -266,6 +283,15 @@ export default function CarrinhoTela() {
             {taxaPendente ? `${formatarPreco(total)} + entrega` : formatarPreco(total)}
           </ThemedText>
         </View>
+        {ganhouGratis ? (
+          <ThemedText type="small" style={{ color: tema.success }}>
+            🎉 Você ganhou entrega grátis (pedidos a partir de {formatarPreco(minimoGratis!)}).
+          </ThemedText>
+        ) : faltaGratis !== null ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Faltam {formatarPreco(faltaGratis)} para ganhar entrega grátis.
+          </ThemedText>
+        ) : null}
       </Cartao>
 
       <View style={{ gap: Spacing.one }}>

@@ -1,0 +1,1 @@
+ALTER TABLE "restaurantes" ADD COLUMN "entrega_gratis_acima_centavos" integer;

@@ -50,7 +50,7 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `POST/PATCH/DELETE /restaurantes/meu/itens[/:id]` | Dono | Itens; `{"disponivel": false}` pausa um item |
 | `POST /restaurantes/meu/itens/:id/grupos` | Dono | Cria um grupo de adicionais com suas opções |
 | `PUT/DELETE /restaurantes/meu/grupos/:id` | Dono | Substitui ou apaga um grupo de adicionais |
-| `PATCH /restaurantes/meu` | Dono | Abrir/fechar a loja, WhatsApp da loja (`whatsapp`, para o botão fixo do cardápio), aceitar delivery, taxa de entrega (fixa ou por distância: `local`, `taxaPorKmCentavos`, `distanciaInclusaMetros`, `raioEntregaMetros`) |
+| `PATCH /restaurantes/meu` | Dono | Abrir/fechar a loja, WhatsApp da loja (`whatsapp`, para o botão fixo do cardápio), aceitar delivery, taxa de entrega (fixa ou por distância: `local`, `taxaPorKmCentavos`, `distanciaInclusaMetros`, `raioEntregaMetros`; entrega grátis a partir de um valor com `entregaGratisAcimaCentavos`) |
 | `GET /lojas` | Público | Lojas aprovadas e em dia, abertas primeiro |
 | `GET /lojas/:id/cardapio` | Público | Cardápio que o cliente vê: só loja aprovada e em dia, só itens disponíveis |
 | `GET /lojas/:id/taxa-entrega?latitude=&longitude=` | Público | Taxa de entrega até o ponto do cliente, pela distância da loja (409 fora da área de entrega) |

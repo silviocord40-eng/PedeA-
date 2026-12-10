@@ -79,7 +79,7 @@ describe('taxa de entrega por distância', () => {
           itens: [{ itemId: item.body.id, quantidade: 1 }],
           ...corpo,
         });
-    return { dono, id, pedir };
+    return { dono, id, pedir, itemId: item.body.id as string };
   }
 
   const LOJA = { latitude: -20.33, longitude: -40.29 };
@@ -167,5 +167,25 @@ describe('taxa de entrega por distância', () => {
     await pedir({ endereco: 'Rua C, 30', ...LONGE }).expect(409);
     const semPonto = await pedir({ endereco: 'Rua D, 40' }).expect(201);
     expect(semPonto.body.taxaEntregaCentavos).toBe(700);
+  });
+  it('entrega grátis a partir do valor mínimo do pedido', async () => {
+    const { id, pedir, itemId } = await lojaAberta({
+      local: LOJA,
+      taxaEntregaCentavos: 500,
+      taxaPorKmCentavos: 150,
+      distanciaInclusaMetros: 2000,
+      entregaGratisAcimaCentavos: 2000,
+    });
+    const cardapio = await http().get(`/lojas/${id}/cardapio`).expect(200);
+    expect(cardapio.body.restaurante.entregaGratisAcimaCentavos).toBe(2000);
+    // 1 pastel (R$ 10,00): paga a entrega; 2 pastéis (R$ 20,00): entrega grátis.
+    const paga = await pedir({ endereco: 'Rua B, 20', ...PERTO }).expect(201);
+    expect(paga.body).toMatchObject({ taxaEntregaCentavos: 800, totalCentavos: 1800 });
+    const gratis = await pedir({
+      endereco: 'Rua B, 20',
+      ...PERTO,
+      itens: [{ itemId, quantidade: 2 }],
+    }).expect(201);
+    expect(gratis.body).toMatchObject({ taxaEntregaCentavos: 0, totalCentavos: 2000 });
   });
 });

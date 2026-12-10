@@ -182,6 +182,8 @@ export interface MeuRestaurante {
   taxaPorKmCentavos: number | null;
   distanciaInclusaMetros: number;
   raioEntregaMetros: number | null;
+  /** Pedidos a partir deste valor não pagam entrega. null = sem entrega grátis. */
+  entregaGratisAcimaCentavos: number | null;
   /** Ponto da loja no mapa, de onde a distância é medida. */
   latitude: number | null;
   longitude: number | null;
@@ -304,6 +306,8 @@ export interface Loja {
   /** Cobrança por distância: a taxa acima cobre os primeiros `inclusaMetros`. null = taxa fixa. */
   taxaPorDistancia?: { porKmCentavos: number; inclusaMetros: number } | null;
   raioEntregaMetros?: number | null;
+  /** Pedidos a partir deste valor (produtos, já com brindes) não pagam entrega. */
+  entregaGratisAcimaCentavos?: number | null;
   /** Link de pedidos: /r/<slug>. */
   slug: string;
   aceitaRetirada: boolean;
@@ -590,10 +594,14 @@ export function nomeDoCargo(f: Pick<Funcionario, 'cargo' | 'cargoDescricao'>) {
 }
 
 /** "R$ 5,00" ou "a partir de R$ 5,00 (+ R$ 1,50 por km depois de 2 km)". */
-export function textoTaxaEntrega(loja: Pick<Loja, 'taxaEntregaCentavos' | 'taxaPorDistancia'>): string {
+export function textoTaxaEntrega(
+  loja: Pick<Loja, 'taxaEntregaCentavos' | 'taxaPorDistancia' | 'entregaGratisAcimaCentavos'>,
+): string {
   const base = loja.taxaEntregaCentavos ? formatarPreco(loja.taxaEntregaCentavos) : 'grátis';
   const d = loja.taxaPorDistancia;
-  if (!d) return base;
-  const depois = d.inclusaMetros ? ` depois de ${formatarDistancia(d.inclusaMetros)}` : '';
-  return `${base} + ${formatarPreco(d.porKmCentavos)} por km${depois}`;
+  const depois = d?.inclusaMetros ? ` depois de ${formatarDistancia(d.inclusaMetros)}` : '';
+  const taxa = d ? `${base} + ${formatarPreco(d.porKmCentavos)} por km${depois}` : base;
+  return loja.entregaGratisAcimaCentavos
+    ? `${taxa} · grátis a partir de ${formatarPreco(loja.entregaGratisAcimaCentavos)}`
+    : taxa;
 }

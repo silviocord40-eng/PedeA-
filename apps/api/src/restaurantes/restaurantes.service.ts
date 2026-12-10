@@ -212,6 +212,7 @@ export class RestaurantesService {
       taxaPorKmCentavos?: number | null;
       distanciaInclusaMetros?: number;
       raioEntregaMetros?: number | null;
+      entregaGratisAcimaCentavos?: number | null;
       latitude?: number | null;
       longitude?: number | null;
       logoUrl?: string | null;

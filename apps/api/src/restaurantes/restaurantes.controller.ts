@@ -96,6 +96,7 @@ export class RestaurantesController {
       taxaEntregaCentavos: inteiroOpcional(corpo, 'taxaEntregaCentavos', 'A taxa de entrega'),
       taxaPorKmCentavos: inteiroAnulavel(corpo, 'taxaPorKmCentavos', 'O valor por km'),
       distanciaInclusaMetros: inteiroOpcional(corpo, 'distanciaInclusaMetros', 'A distância incluída na taxa'),
+      entregaGratisAcimaCentavos: inteiroAnulavel(corpo, 'entregaGratisAcimaCentavos', 'O valor da entrega grátis', 1),
       raioEntregaMetros: inteiroAnulavel(corpo, 'raioEntregaMetros', 'A distância máxima de entrega', 100),
       ...lerLocal(corpo),
       logoUrl: fotoAnulavel(corpo, 'logoUrl'),
