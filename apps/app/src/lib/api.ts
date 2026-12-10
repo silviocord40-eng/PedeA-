@@ -182,6 +182,8 @@ export interface MeuRestaurante {
   tempoRetiradaMin: number;
   tempoRetiradaMax: number;
   descricao: string | null;
+  /** WhatsApp da loja (+55...), usado no botão fixo de WhatsApp do cardápio. */
+  whatsapp: string | null;
   horarios: Horario[];
   /** O que cada função pode acessar no painel. */
   permissoesCargos: Record<Cargo, Area[]>;
@@ -285,6 +287,8 @@ export interface Loja {
   tempoEntrega: { min: number; max: number };
   tempoRetirada: { min: number; max: number };
   descricao: string | null;
+  /** WhatsApp da loja; null = o botão fixo fala com a equipe do PedeAí. */
+  whatsapp?: string | null;
   horarios: Horario[];
 }
 

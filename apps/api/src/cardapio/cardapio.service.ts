@@ -322,6 +322,8 @@ export class CardapioService {
       logoUrl: loja.logoUrl,
       fotoUrl: loja.fotoUrl,
       descricao: loja.descricao,
+      /** Botão fixo de WhatsApp da página da loja; null = usa o da equipe do PedeAí. */
+      whatsapp: loja.whatsapp,
       horarios: loja.horarios,
       slug: loja.slug,
       aceitaRetirada: loja.aceitaRetirada,

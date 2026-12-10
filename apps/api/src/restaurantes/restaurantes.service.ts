@@ -35,6 +35,7 @@ export interface DadosCadastro {
   /** Link escolhido pelo dono (/r/<slug>). Se não vier, é gerado pelo nome. */
   slug?: string;
   descricao?: string | null;
+  whatsapp?: string | null;
   horarios?: Horario[];
 }
 
@@ -149,6 +150,7 @@ export class RestaurantesService {
         logoUrl: dados.logoUrl ?? null,
         fotoUrl: dados.fotoUrl ?? null,
         descricao: dados.descricao ?? null,
+        whatsapp: dados.whatsapp ?? null,
         horarios: dados.horarios ?? [],
       })
       .returning();
@@ -224,6 +226,7 @@ export class RestaurantesService {
       nome?: string;
       enderecoTexto?: string;
       descricao?: string | null;
+      whatsapp?: string | null;
       horarios?: Horario[];
       permissoesCargos?: PermissoesCargos;
     },

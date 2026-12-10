@@ -94,6 +94,8 @@ export const restaurantes = pgTable('restaurantes', {
   nome: text('nome').notNull(),
   cnpj: text('cnpj').notNull().unique(),
   telefone: text('telefone').notNull(),
+  /** WhatsApp da loja (+55...), usado no botão fixo de WhatsApp da página do restaurante. null = sem WhatsApp. */
+  whatsapp: text('whatsapp'),
   enderecoTexto: text('endereco_texto').notNull(),
   /** Imagens enviadas pelo app (caminho /imagens/<id>). */
   logoUrl: text('logo_url'),
