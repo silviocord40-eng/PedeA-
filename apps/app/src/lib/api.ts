@@ -120,8 +120,18 @@ export function resumoHorarios(horarios: Horario[]): string[] {
   return linhas;
 }
 
-export type FormaPagamento = 'pix' | 'cartao' | 'dinheiro' | 'debito';
-export const pagaNaEntrega = (f: FormaPagamento | null | undefined) => f === 'dinheiro' || f === 'debito';
+export type FormaPagamento = 'pix' | 'cartao' | 'pix_entrega' | 'credito_entrega' | 'debito' | 'dinheiro';
+export const pagaNaEntrega = (f: FormaPagamento | null | undefined) =>
+  f === 'pix_entrega' || f === 'credito_entrega' || f === 'debito' || f === 'dinheiro';
+/** Nome curto da forma de pagamento, como o cliente escolheu. */
+export const NOME_FORMA_PAGAMENTO: Record<FormaPagamento, string> = {
+  pix: 'Pix pelo app',
+  cartao: 'Cartão de crédito pelo app',
+  pix_entrega: 'Pix',
+  credito_entrega: 'Cartão de crédito',
+  debito: 'Cartão de débito',
+  dinheiro: 'Dinheiro',
+};
 
 /** Como o restaurante e o entregador recebem o pagamento do pedido. */
 export function resumoPagamento(p: {
@@ -138,6 +148,10 @@ export function resumoPagamento(p: {
       return 'Pago pelo app (cartão de crédito)';
     case 'debito':
       return `Cobrar ${formatarPrecoSimples(p.totalCentavos)} no cartão de débito ${onde} (levar maquininha)`;
+    case 'credito_entrega':
+      return `Cobrar ${formatarPrecoSimples(p.totalCentavos)} no cartão de crédito ${onde} (levar maquininha)`;
+    case 'pix_entrega':
+      return `Receber ${formatarPrecoSimples(p.totalCentavos)} por Pix ${onde}`;
     case 'dinheiro':
       return p.trocoParaCentavos
         ? `Receber ${formatarPrecoSimples(p.totalCentavos)} em dinheiro ${onde} · troco para ${formatarPrecoSimples(p.trocoParaCentavos)} (levar ${formatarPrecoSimples(p.trocoParaCentavos - p.totalCentavos)})`
@@ -504,7 +518,7 @@ export interface Metricas {
   }[];
   porModo: Partial<Record<'delivery' | 'retirada' | 'mesa', { pedidos: number; faturamentoCentavos: number }>>;
   porPagamento: Partial<
-    Record<'pix' | 'cartao' | 'dinheiro' | 'debito' | 'no_local', { pedidos: number; faturamentoCentavos: number }>
+    Record<FormaPagamento | 'no_local', { pedidos: number; faturamentoCentavos: number }>
   >;
   /** null quando o restaurante não trabalha com comissão. */
   comissoes: {

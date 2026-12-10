@@ -46,8 +46,15 @@ export const statusPedido = pgEnum('status_pedido', [
   'cancelado',
 ]);
 export const statusCobranca = pgEnum('status_cobranca', ['pendente', 'paga', 'falhou', 'estornada']);
-/** pix e cartao (crédito) são pagos pelo app; dinheiro e debito, na entrega ou na retirada. */
-export const formaPagamento = pgEnum('forma_pagamento', ['pix', 'cartao', 'dinheiro', 'debito']);
+/** pix e cartao (crédito) são pagos pelo app; as outras, na entrega ou na retirada. */
+export const formaPagamento = pgEnum('forma_pagamento', [
+  'pix',
+  'cartao',
+  'dinheiro',
+  'debito',
+  'pix_entrega',
+  'credito_entrega',
+]);
 
 /** Qualquer pessoa que entra no app: cliente, equipe do restaurante, entregador ou admin. */
 export const usuarios = pgTable('usuarios', {

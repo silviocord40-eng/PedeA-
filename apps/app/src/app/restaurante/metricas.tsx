@@ -37,6 +37,8 @@ const RANKINGS: { valor: Ranking; rotulo: string }[] = [
 const NOME_PAGAMENTO = {
   pix: 'Pix',
   cartao: 'Crédito',
+  pix_entrega: 'Pix na entrega',
+  credito_entrega: 'Crédito na entrega',
   debito: 'Débito',
   dinheiro: 'Dinheiro',
   no_local: 'No local (mesa)',
@@ -253,7 +255,7 @@ export default function MetricasTela() {
             <ThemedText type="smallBold">Por forma de pagamento</ThemedText>
             <BarrasHorizontais
               titulo="Faturamento por forma de pagamento"
-              barras={(['pix', 'cartao', 'debito', 'dinheiro', 'no_local'] as const).map((f) => ({
+              barras={(['pix', 'cartao', 'pix_entrega', 'credito_entrega', 'debito', 'dinheiro', 'no_local'] as const).map((f) => ({
                 chave: f,
                 rotulo: NOME_PAGAMENTO[f],
                 valor: dados.porPagamento[f]?.faturamentoCentavos ?? 0,

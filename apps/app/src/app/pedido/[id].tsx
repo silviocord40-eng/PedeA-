@@ -245,7 +245,11 @@ export default function PedidoTela() {
               ? `Pagamento em dinheiro ${pedido.modo === 'retirada' ? 'na retirada' : 'na entrega'}${
                   pedido.trocoParaCentavos ? ` · troco para ${formatarPreco(pedido.trocoParaCentavos)}` : ''
                 }`
-              : `Pagamento no cartão de débito ${pedido.modo === 'retirada' ? 'na retirada' : 'na entrega'}`}
+              : `Pagamento ${
+                  { pix_entrega: 'por Pix', credito_entrega: 'no cartão de crédito', debito: 'no cartão de débito' }[
+                    pedido.formaPagamento as 'pix_entrega' | 'credito_entrega' | 'debito'
+                  ]
+                } ${pedido.modo === 'retirada' ? 'na retirada' : 'na entrega'}`}
           </ThemedText>
         ) : null}
         {pedido.enderecoEntrega ? (
