@@ -4,6 +4,7 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.1.1",
+    "@expo/vector-icons": "^15.1.1",
     "expo": "~58.1.2",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",

@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { type Href, router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
@@ -108,55 +109,93 @@ export default function MeuRestauranteTela() {
   );
 }
 
-/** Ícones do painel. "area" diz qual permissão o profissional precisa; sem área, é só do dono. */
-const ATALHOS: { icone: string; titulo: string; dica: string; rota: Href; area: Area | null }[] = [
-  { icone: '🧾', titulo: 'Pedidos', dica: 'Delivery, retirada e mesa', rota: '/restaurante/pedidos', area: 'pedidos' },
+/** Ícones do painel. "area" diz qual permissão o profissional precisa; sem área, é só do dono.
+ * Cada atalho tem um ícone desenhado e uma cor própria, para achar de relance. */
+type Atalho = {
+  icone: keyof typeof Ionicons.glyphMap;
+  cor: string;
+  titulo: string;
+  dica: string;
+  rota: Href;
+  area: Area | null;
+};
+
+const ATALHOS: Atalho[] = [
   {
-    icone: '🍽️',
+    icone: 'receipt-outline',
+    cor: '#E8590C',
+    titulo: 'Pedidos',
+    dica: 'Delivery, retirada e mesa',
+    rota: '/restaurante/pedidos',
+    area: 'pedidos',
+  },
+  {
+    icone: 'restaurant-outline',
+    cor: '#D6336C',
     titulo: 'Cardápio',
     dica: 'Produtos, fotos e preços',
     rota: '/restaurante/cardapio',
     area: 'cardapio',
   },
   {
-    icone: '👥',
+    icone: 'people-outline',
+    cor: '#7048E8',
     titulo: 'Profissionais',
     dica: 'Equipe, senhas e acessos',
     rota: '/restaurante/funcionarios',
     area: null,
   },
   {
-    icone: '🙋',
+    icone: 'person-circle-outline',
+    cor: '#1C7ED6',
     titulo: 'Clientes',
     dica: 'Quem já pediu e o total',
     rota: '/restaurante/clientes',
     area: 'clientes',
   },
   {
-    icone: '💸',
+    icone: 'wallet-outline',
+    cor: '#E03131',
     titulo: 'Despesas',
     dica: 'Aluguel, folha, contas',
     rota: '/restaurante/despesas',
     area: 'relatorios',
   },
   {
-    icone: '🚚',
+    icone: 'cube-outline',
+    cor: '#9C6B30',
     titulo: 'Fornecedores',
     dica: 'Nome, CNPJ e telefone',
     rota: '/restaurante/fornecedores',
     area: 'relatorios',
   },
-  { icone: '🏪', titulo: 'Minha loja', dica: 'Dados, horários e link', rota: '/restaurante/loja', area: 'loja' },
   {
-    icone: '📊',
+    icone: 'storefront-outline',
+    cor: '#0C8599',
+    titulo: 'Minha loja',
+    dica: 'Dados, horários e link',
+    rota: '/restaurante/loja',
+    area: 'loja',
+  },
+  {
+    icone: 'bar-chart-outline',
+    cor: '#2F9E44',
     titulo: 'Relatórios gerenciais',
     dica: 'Vendas, lucro e comissões',
     rota: '/restaurante/metricas',
     area: 'relatorios',
   },
-  { icone: '🪑', titulo: 'Mesas e QR Code', dica: 'Pedidos na mesa', rota: '/restaurante/mesas', area: 'mesas' },
   {
-    icone: '🛵',
+    icone: 'qr-code-outline',
+    cor: '#495057',
+    titulo: 'Mesas e QR Code',
+    dica: 'Pedidos na mesa',
+    rota: '/restaurante/mesas',
+    area: 'mesas',
+  },
+  {
+    icone: 'bicycle-outline',
+    cor: '#F08C00',
     titulo: 'Entregadores',
     dica: 'Quem leva os pedidos',
     rota: '/restaurante/entregadores',
@@ -164,7 +203,7 @@ const ATALHOS: { icone: string; titulo: string; dica: string; rota: Href; area: 
   },
 ];
 
-function Atalho({ icone, titulo, dica, rota }: (typeof ATALHOS)[number]) {
+function Atalho({ icone, cor, titulo, dica, rota }: Atalho) {
   const tema = useTheme();
   return (
     <Pressable
@@ -174,15 +213,27 @@ function Atalho({ icone, titulo, dica, rota }: (typeof ATALHOS)[number]) {
       style={({ pressed }) => ({
         width: '48%',
         flexGrow: 1,
-        minHeight: 116,
+        minHeight: 124,
         padding: Spacing.three,
         gap: Spacing.one,
         borderRadius: 16,
         borderWidth: 1,
         borderColor: tema.border,
         backgroundColor: pressed ? tema.backgroundElement : tema.background,
+        transform: [{ scale: pressed ? 0.98 : 1 }],
       })}>
-      <ThemedText style={{ fontSize: 30, lineHeight: 36 }}>{icone}</ThemedText>
+      <View
+        style={{
+          width: 48,
+          height: 48,
+          borderRadius: 14,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: cor + '1F',
+          marginBottom: Spacing.one,
+        }}>
+        <Ionicons name={icone} size={26} color={cor} />
+      </View>
       <ThemedText type="smallBold">{titulo}</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
         {dica}
