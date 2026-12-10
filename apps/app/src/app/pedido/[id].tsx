@@ -71,6 +71,26 @@ export default function PedidoTela() {
         {formatarData(pedido.criadoEm)}
       </ThemedText>
 
+      {pedido.codigoEntrega && !aguardando && !encerrado && pedido.status !== 'entregue' ? (
+        <View
+          style={{
+            borderWidth: 2,
+            borderColor: tema.primary,
+            borderRadius: 16,
+            padding: Spacing.three,
+            gap: Spacing.one,
+            alignItems: 'center',
+          }}>
+          <ThemedText type="smallBold">Seu código de entrega</ThemedText>
+          <ThemedText type="title" style={{ color: tema.primary, letterSpacing: 8 }}>
+            {pedido.codigoEntrega}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" style={{ textAlign: 'center' }}>
+            Informe este código ao entregador quando receber o pedido. Sem ele, a entrega não é confirmada.
+          </ThemedText>
+        </View>
+      ) : null}
+
       {!aguardando && !encerrado && !pagaNaEntrega(pedido.formaPagamento) ? (
         <Cartao>
           <ThemedText type="smallBold" style={{ color: tema.success }}>
@@ -192,16 +212,6 @@ export default function PedidoTela() {
               ) : null}
             </View>
           </View>
-        </Cartao>
-      ) : null}
-
-      {pedido.codigoEntrega && !aguardando && !encerrado && pedido.status !== 'entregue' ? (
-        <Cartao>
-          <ThemedText type="smallBold">Código de entrega</ThemedText>
-          <ThemedText type="title">{pedido.codigoEntrega}</ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            Diga este código ao entregador quando receber o pedido.
-          </ThemedText>
         </Cartao>
       ) : null}
 

@@ -59,6 +59,14 @@ export function PedidosEmAndamento({ restauranteId }: { restauranteId: string })
                   ? `${ROTULO_STATUS[p.status]} · você paga na entrega`
                   : `✓ Pagamento confirmado · ${p.status === 'pago' ? 'aguardando o restaurante aceitar' : ROTULO_STATUS[p.status]}`}
             </ThemedText>
+            {p.codigoEntrega && !pagar ? (
+              <ThemedText>
+                Código de entrega:{' '}
+                <ThemedText type="smallBold" style={{ color: tema.primary, fontSize: 20, letterSpacing: 4 }}>
+                  {p.codigoEntrega}
+                </ThemedText>
+              </ThemedText>
+            ) : null}
             <Botao
               titulo={pagar ? 'Pagar o pedido' : 'Acompanhar pedido'}
               onPress={() => router.push({ pathname: '/pedido/[id]', params: { id: p.id } })}
