@@ -1,4 +1,5 @@
 import { BadRequestException, Body, Controller, Delete, HttpCode, Param, Post, UseGuards } from '@nestjs/common';
+import { LiberadoSoTelefone } from '../auth/acesso.js';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { textoObrigatorio } from '../comum/validar.js';
@@ -7,6 +8,7 @@ import { NotificacoesService } from './notificacoes.service.js';
 /** O app registra o celular para receber notificações push. */
 @Controller('dispositivos')
 @UseGuards(AutenticadoGuard)
+@LiberadoSoTelefone()
 export class NotificacoesController {
   constructor(private readonly notificacoes: NotificacoesService) {}
 

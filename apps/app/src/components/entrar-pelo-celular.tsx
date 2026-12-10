@@ -13,8 +13,9 @@ import { useSessao } from '@/lib/sessao';
 const digitos = (t: string) => t.replace(/\D/g, '');
 
 /**
- * Identificação do cliente no carrinho: digita o celular, confirma o código e o app já traz o cadastro
- * (nome e endereço) de quem já pediu antes. Quem é novo informa o nome completo.
+ * Identificação do cliente no carrinho: digita o celular e pronto. Quem já pediu antes vê o nome e o
+ * endereço salvos (com parte escondida, por segurança); quem é novo informa o nome completo e o cadastro
+ * fica salvo na hora. Contas com senha, da equipe ou de entregador continuam confirmando por código.
  */
 export function EntrarPeloCelular() {
   const tema = useTheme();
@@ -22,8 +23,7 @@ export function EntrarPeloCelular() {
   const [telefone, setTelefone] = useState('');
   const [codigo, setCodigo] = useState('');
   const [nome, setNome] = useState('');
-  const [etapa, setEtapa] = useState<'celular' | 'codigo'>('celular');
-  const [novo, setNovo] = useState(false);
+  const [etapa, setEtapa] = useState<'celular' | 'nome' | 'codigo'>('celular');
   const [codigoDemo, setCodigoDemo] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -34,31 +34,50 @@ export function EntrarPeloCelular() {
     try {
       await fn();
     } catch (e) {
-      if (e instanceof ErroApi && e.message.includes('informe seu nome')) {
-        setNovo(true);
-        setErro(null);
-      } else setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     } finally {
       setOcupado(false);
     }
   }
 
-  const enviarCodigo = () =>
+  async function enviarCodigo() {
+    const r = await api<{ codigoDemo?: string }>('/auth/codigo', {
+      metodo: 'POST',
+      corpo: { telefone: digitos(telefone) },
+    });
+    setCodigoDemo(r.codigoDemo ?? null);
+    setCodigo(r.codigoDemo ?? '');
+    setEtapa('codigo');
+  }
+
+  /** Só o celular (e o nome, no primeiro acesso). */
+  const continuar = () =>
     executar(async () => {
-      const r = await api<{ codigoDemo?: string }>('/auth/codigo', {
-        metodo: 'POST',
-        corpo: { telefone: digitos(telefone) },
-      });
-      setCodigoDemo(r.codigoDemo ?? null);
-      setCodigo(r.codigoDemo ?? '');
-      setEtapa('codigo');
+      try {
+        const r = await api<{ token: string; usuario: Usuario }>('/auth/telefone', {
+          metodo: 'POST',
+          corpo: { telefone: digitos(telefone), ...(etapa === 'nome' ? { nome: nome.trim() } : {}) },
+        });
+        await iniciar(r.token, r.usuario);
+      } catch (e) {
+        if (e instanceof ErroApi && e.message.includes('informe seu nome')) {
+          setEtapa('nome');
+          return;
+        }
+        // Conta protegida: confirma pelo código por SMS.
+        if (e instanceof ErroApi && e.status === 409) {
+          await enviarCodigo();
+          return;
+        }
+        throw e;
+      }
     });
 
-  const confirmar = () =>
+  const confirmarCodigo = () =>
     executar(async () => {
       const r = await api<{ token: string; usuario: Usuario }>('/auth/entrar', {
         metodo: 'POST',
-        corpo: { telefone: digitos(telefone), codigo, ...(novo ? { nome: nome.trim() } : {}) },
+        corpo: { telefone: digitos(telefone), codigo },
       });
       await iniciar(r.token, r.usuario);
     });
@@ -66,7 +85,7 @@ export function EntrarPeloCelular() {
   return (
     <View style={{ gap: Spacing.two }}>
       <ThemedText type="small" themeColor="textSecondary">
-        Digite seu celular. Se você já pediu antes, seu nome e endereço aparecem preenchidos.
+        Digite seu celular. Se você já pediu antes, seus dados aparecem na hora.
       </ThemedText>
       <Campo
         rotulo="Celular"
@@ -80,11 +99,26 @@ export function EntrarPeloCelular() {
       {etapa === 'celular' ? (
         <Botao
           titulo="Continuar"
-          onPress={enviarCodigo}
+          onPress={continuar}
           carregando={ocupado}
           desativado={digitos(telefone).length !== 11}
         />
-      ) : (
+      ) : null}
+      {etapa === 'nome' ? (
+        <>
+          <Campo
+            rotulo="Nome completo"
+            placeholder="Ex.: Maria da Silva"
+            autoComplete="name"
+            autoCapitalize="words"
+            value={nome}
+            onChangeText={setNome}
+            dica="Primeiro pedido? Bem-vindo! Informe seu nome completo. Seus dados ficam salvos para a próxima vez."
+          />
+          <Botao titulo="Confirmar" onPress={continuar} carregando={ocupado} desativado={nome.trim().length < 3} />
+        </>
+      ) : null}
+      {etapa === 'codigo' ? (
         <>
           <Campo
             rotulo="Código de 6 dígitos"
@@ -96,39 +130,25 @@ export function EntrarPeloCelular() {
             dica={
               codigoDemo
                 ? `Nesta versão de teste não enviamos SMS. Seu código é ${codigoDemo} e já está preenchido.`
-                : `Enviamos o código por SMS para ${telefone}.`
+                : `Este celular tem uma conta protegida. Enviamos um código por SMS para ${telefone}.`
             }
           />
-          {novo ? (
-            <Campo
-              rotulo="Nome completo"
-              placeholder="Ex.: Maria da Silva"
-              autoComplete="name"
-              autoCapitalize="words"
-              value={nome}
-              onChangeText={setNome}
-              dica="Primeiro pedido? Bem-vindo! Informe seu nome completo."
-            />
-          ) : null}
-          <Botao
-            titulo="Confirmar"
-            onPress={confirmar}
-            carregando={ocupado}
-            desativado={codigo.length !== 6 || (novo && nome.trim().length < 3)}
-          />
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              setEtapa('celular');
-              setNovo(false);
-              setCodigo('');
-            }}>
-            <ThemedText type="small" style={{ color: tema.primary }}>
-              Trocar o celular
-            </ThemedText>
-          </Pressable>
+          <Botao titulo="Confirmar" onPress={confirmarCodigo} carregando={ocupado} desativado={codigo.length !== 6} />
         </>
-      )}
+      ) : null}
+      {etapa !== 'celular' ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setEtapa('celular');
+            setCodigo('');
+            setErro(null);
+          }}>
+          <ThemedText type="small" style={{ color: tema.primary }}>
+            Trocar o celular
+          </ThemedText>
+        </Pressable>
+      ) : null}
       <Erro mensagem={erro} />
       <Pressable
         accessibilityRole="button"

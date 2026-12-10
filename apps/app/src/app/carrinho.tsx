@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -17,9 +17,10 @@ import {
   type FormaPagamento,
   type Loja,
   type Pedido,
+  ROTULO_STATUS,
 } from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
-import { formatarPreco, lerPreco, mascaraCelular } from '@/lib/formatar';
+import { formatarData, formatarPreco, lerPreco, mascaraCelular } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 
 export default function CarrinhoTela() {
@@ -49,8 +50,13 @@ export default function CarrinhoTela() {
   }, [carrinho.restauranteId]);
 
   // Ao entrar com o celular, o cadastro do cliente preenche nome e endereço.
+  // Entrou só com o celular e já tinha endereço: mostra o salvo (mascarado) e o pedido usa o completo, no servidor.
+  const enderecoSalvo = usuario?.mascarado && usuario.endereco ? usuario.endereco : null;
+  const [outroEndereco, setOutroEndereco] = useState(false);
+  const usarSalvo = !!enderecoSalvo && !outroEndereco;
+
   useEffect(() => {
-    if (!usuario) return;
+    if (!usuario || usuario.mascarado) return;
     setNome((n) => n || usuario.nome);
     if (usuario.endereco) {
       setEndereco((e) =>
@@ -61,6 +67,48 @@ export default function CarrinhoTela() {
       setComplemento((c) => c || usuario.complemento || '');
     }
   }, [usuario]);
+
+  // O cadastro se salva sozinho: no primeiro acesso, nome, celular e endereço já ficam guardados para o próximo pedido.
+  const [salvo, setSalvo] = useState(false);
+  const ultimoSalvo = useRef<string | null>(null);
+  useEffect(() => {
+    // Dados mascarados não se trocam por aqui (o servidor também não deixa).
+    if (!token || !usuario || usuario.mascarado) return;
+    const mudancas: Record<string, unknown> = {};
+    if (nome.trim().length >= 3 && nome.trim() !== usuario.nome) mudancas.nome = nome.trim();
+    if (endereco.endereco.trim().length >= 5 && endereco.endereco.trim() !== (usuario.endereco ?? '')) {
+      mudancas.endereco = endereco.endereco.trim();
+      if (endereco.latitude != null)
+        Object.assign(mudancas, { latitude: endereco.latitude, longitude: endereco.longitude });
+    }
+    if ((endereco.endereco.trim() || usuario.endereco) && complemento.trim() !== (usuario.complemento ?? '')) {
+      mudancas.complemento = complemento.trim() || null;
+    }
+    const chave = JSON.stringify(mudancas);
+    if (chave === '{}' || chave === ultimoSalvo.current) return;
+    setSalvo(false);
+    const espera = setTimeout(() => {
+      api('/auth/eu', { metodo: 'PATCH', token, corpo: mudancas })
+        .then(() => {
+          ultimoSalvo.current = chave;
+          setSalvo(true);
+        })
+        .catch(() => {});
+    }, 900);
+    return () => clearTimeout(espera);
+  }, [token, usuario, nome, endereco, complemento]);
+
+  // Pedidos que o cliente já fez nesta loja.
+  const [historico, setHistorico] = useState<Pedido[] | null>(null);
+  useEffect(() => {
+    if (!token || !usuario) {
+      setHistorico(null);
+      return;
+    }
+    api<Pedido[]>('/pedidos', { token })
+      .then((lista) => setHistorico(lista.filter((p) => p.restauranteId === carrinho.restauranteId)))
+      .catch(() => setHistorico(null));
+  }, [token, usuario, carrinho.restauranteId]);
 
   if (carrinho.linhas.length === 0) {
     return (
@@ -76,8 +124,8 @@ export default function CarrinhoTela() {
   const total = carrinho.subtotalCentavos + taxa;
   const trocoCentavos = troco.trim() ? lerPreco(troco) : null;
   const trocoInvalido = forma === 'dinheiro' && !!troco.trim() && (trocoCentavos === null || trocoCentavos < total);
-  const nomeOk = nome.trim().length >= 3;
-  const enderecoOk = retirada || endereco.endereco.trim().length >= 5;
+  const nomeOk = !!usuario?.mascarado || nome.trim().length >= 3;
+  const enderecoOk = retirada || usarSalvo || endereco.endereco.trim().length >= 5;
 
   /** Volta ao cardápio do restaurante, sem perder o que já está no carrinho. */
   function continuar() {
@@ -97,14 +145,16 @@ export default function CarrinhoTela() {
         corpo: {
           restauranteId: carrinho.restauranteId,
           tipo,
-          nome: nome.trim(),
+          ...(usuario?.mascarado ? {} : { nome: nome.trim() }),
           ...(retirada
             ? {}
-            : {
-                endereco: endereco.endereco.trim(),
-                complemento: complemento.trim() || undefined,
-                ...(endereco.latitude != null ? { latitude: endereco.latitude, longitude: endereco.longitude } : {}),
-              }),
+            : usarSalvo
+              ? { usarEnderecoSalvo: true }
+              : {
+                  endereco: endereco.endereco.trim(),
+                  complemento: complemento.trim() || undefined,
+                  ...(endereco.latitude != null ? { latitude: endereco.latitude, longitude: endereco.longitude } : {}),
+                }),
           formaPagamento: forma,
           trocoParaCentavos: forma === 'dinheiro' ? trocoCentavos : undefined,
           observacao: observacao || undefined,
@@ -183,15 +233,19 @@ export default function CarrinhoTela() {
           <EntrarPeloCelular />
         ) : (
           <>
-            <Campo
-              rotulo="Nome completo"
-              placeholder="Ex.: Maria da Silva"
-              autoComplete="name"
-              autoCapitalize="words"
-              value={nome}
-              onChangeText={setNome}
-              dica={nome.trim() && !nomeOk ? 'Informe seu nome completo.' : undefined}
-            />
+            {usuario.mascarado ? (
+              <ThemedText>Olá, {usuario.nome}! Que bom ter você de volta.</ThemedText>
+            ) : (
+              <Campo
+                rotulo="Nome completo"
+                placeholder="Ex.: Maria da Silva"
+                autoComplete="name"
+                autoCapitalize="words"
+                value={nome}
+                onChangeText={setNome}
+                dica={nome.trim() && !nomeOk ? 'Informe seu nome completo.' : undefined}
+              />
+            )}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
               <ThemedText type="small" style={{ flex: 1 }}>
                 Celular: {mascaraCelular(usuario.telefone.replace('+55', ''))}
@@ -202,8 +256,31 @@ export default function CarrinhoTela() {
                 </ThemedText>
               </Pressable>
             </View>
-            {retirada ? null : (
+            {retirada ? null : usarSalvo ? (
+              <View style={{ gap: Spacing.one }}>
+                <ThemedText type="smallBold">Entregar em</ThemedText>
+                <ThemedText>
+                  {enderecoSalvo}
+                  {usuario.complemento ? ' (com o complemento salvo)' : ''}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Por segurança, parte do endereço fica escondida. O restaurante recebe o endereço completo.
+                </ThemedText>
+                <Pressable accessibilityRole="button" onPress={() => setOutroEndereco(true)}>
+                  <ThemedText type="small" style={{ color: tema.primary }}>
+                    Entregar em outro endereço
+                  </ThemedText>
+                </Pressable>
+              </View>
+            ) : (
               <>
+                {enderecoSalvo ? (
+                  <Pressable accessibilityRole="button" onPress={() => setOutroEndereco(false)}>
+                    <ThemedText type="small" style={{ color: tema.primary }}>
+                      Usar o endereço salvo ({enderecoSalvo})
+                    </ThemedText>
+                  </Pressable>
+                ) : null}
                 <CampoEndereco
                   valor={endereco}
                   aoMudar={setEndereco}
@@ -219,9 +296,15 @@ export default function CarrinhoTela() {
                 />
               </>
             )}
+            {salvo ? (
+              <ThemedText type="small" style={{ color: tema.success }}>
+                ✓ Seus dados ficaram salvos para o próximo pedido.
+              </ThemedText>
+            ) : null}
           </>
         )}
       </Cartao>
+      {historico && historico.length > 0 ? <Historico pedidos={historico} /> : null}
       <Campo
         rotulo="Observação (opcional)"
         placeholder="Ex.: sem cebola"
@@ -278,6 +361,43 @@ export default function CarrinhoTela() {
       />
       <Botao titulo="Continuar escolhendo" variante="secundario" onPress={continuar} />
     </Tela>
+  );
+}
+
+/** Últimos pedidos do cliente nesta loja; toque para acompanhar ou rever. */
+function Historico({ pedidos }: { pedidos: Pedido[] }) {
+  const tema = useTheme();
+  return (
+    <Cartao>
+      <ThemedText type="smallBold">Seus pedidos anteriores</ThemedText>
+      {pedidos.slice(0, 5).map((p) => (
+        <Pressable
+          key={p.id}
+          accessibilityRole="link"
+          onPress={() => router.push({ pathname: '/pedido/[id]', params: { id: p.id } })}
+          style={{ gap: Spacing.half, paddingVertical: Spacing.one }}>
+          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+            <ThemedText type="small" style={{ flex: 1 }}>
+              #{p.numero} · {formatarData(p.criadoEm)}
+            </ThemedText>
+            <ThemedText type="smallBold">{formatarPreco(p.totalCentavos)}</ThemedText>
+          </View>
+          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
+            {p.itens.map((i) => `${i.quantidade}× ${i.nome}`).join(', ')}
+          </ThemedText>
+          <ThemedText type="small" style={{ color: tema.primary }}>
+            {ROTULO_STATUS[p.status]}
+          </ThemedText>
+        </Pressable>
+      ))}
+      {pedidos.length > 5 ? (
+        <Pressable accessibilityRole="link" onPress={() => router.push('/pedidos')}>
+          <ThemedText type="small" style={{ color: tema.primary }}>
+            Ver todos os {pedidos.length} pedidos
+          </ThemedText>
+        </Pressable>
+      ) : null}
+    </Cartao>
   );
 }
 

@@ -14,7 +14,8 @@ import { normalizarTelefone } from '@pedeai/shared';
 import { and, desc, eq, gt, isNull } from 'drizzle-orm';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
-import { codigosLogin, usuarios } from '../db/schema.js';
+import { codigosLogin, entregadores, funcionarios, usuarios } from '../db/schema.js';
+import { mascararEndereco, primeiroNome } from './acesso.js';
 import { EnviadorSms } from './enviador-sms.js';
 import { emitirToken } from './tokens.js';
 
@@ -54,6 +55,21 @@ export function publicarUsuario(u: Usuario) {
 }
 
 export type Usuario = typeof usuarios.$inferSelect;
+
+/** O que a sessão só com o celular vê do cadastro: primeiro nome e endereço sem número exato nem CEP. */
+export function publicarMascarado(u: Usuario) {
+  return {
+    ...publicarUsuario(u),
+    nome: primeiroNome(u.nome),
+    endereco: u.endereco ? mascararEndereco(u.endereco) : null,
+    complemento: u.complemento ? '•••' : null,
+    latitude: null,
+    longitude: null,
+    email: null,
+    /** O app mostra os dados como estão e manda "usarEnderecoSalvo" no pedido. */
+    mascarado: true,
+  };
+}
 
 @Injectable()
 export class AuthService {
@@ -168,6 +184,40 @@ export class AuthService {
 
   private async sessao(usuario: Usuario) {
     return { token: await emitirToken(usuario.id, this.config.jwtSecret), usuario: publicarUsuario(usuario) };
+  }
+
+  /**
+   * Pedir pelo link só com o celular, sem código. Quem é novo informa o nome e o cadastro é criado na hora.
+   * Quem volta recebe uma sessão limitada (ver acesso.ts), com o endereço salvo mascarado.
+   * Contas protegidas (com senha, da equipe, entregador ou admin) continuam exigindo o código ou a senha.
+   */
+  async entrarSoTelefone(entrada: string, nome?: string) {
+    const telefone = this.telefoneValido(entrada);
+    const protegida = new ConflictException(
+      'Este celular tem uma conta protegida. Entre com o código por SMS ou com a senha.',
+    );
+    if (this.config.adminTelefones.includes(telefone)) throw protegida;
+    const [equipe] = await this.db
+      .select({ id: funcionarios.id })
+      .from(funcionarios)
+      .where(and(eq(funcionarios.telefone, telefone), eq(funcionarios.ativo, true)))
+      .limit(1);
+    const [entrega] = await this.db
+      .select({ id: entregadores.id })
+      .from(entregadores)
+      .where(and(eq(entregadores.telefone, telefone), eq(entregadores.ativo, true)))
+      .limit(1);
+    if (equipe || entrega) throw protegida;
+    let usuario = await this.buscarPorTelefone(telefone);
+    if (usuario && (usuario.papel !== 'cliente' || usuario.senhaHash)) throw protegida;
+    const novo = !usuario;
+    if (!usuario) {
+      if (!nome || nome.trim().length < 3) throw new BadRequestException('Primeiro acesso: informe seu nome.');
+      [usuario] = await this.db.insert(usuarios).values({ nome: nome.trim(), telefone, papel: 'cliente' }).returning();
+    }
+    const token = await emitirToken(usuario!.id, this.config.jwtSecret, novo ? 'telefone-novo' : 'telefone');
+    // Quem acabou de se cadastrar vê os próprios dados; quem volta, mascarados.
+    return { token, usuario: novo ? publicarUsuario(usuario!) : publicarMascarado(usuario!) };
   }
 
   /** Entrar só com o código por SMS (contas antigas). Cria o usuário no primeiro acesso. */

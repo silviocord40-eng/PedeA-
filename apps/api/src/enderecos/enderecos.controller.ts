@@ -1,10 +1,12 @@
 import { BadRequestException, Controller, Get, Query, UseGuards } from '@nestjs/common';
+import { LiberadoSoTelefone } from '../auth/acesso.js';
 import { AutenticadoGuard } from '../auth/auth.guard.js';
 import { EnderecosService } from './enderecos.service.js';
 
 /** Busca de endereço para o cadastro do cliente. Só para quem entrou, para não gastar a cota do Google à toa. */
 @Controller('enderecos')
 @UseGuards(AutenticadoGuard)
+@LiberadoSoTelefone()
 export class EnderecosController {
   constructor(private readonly enderecos: EnderecosService) {}
 
