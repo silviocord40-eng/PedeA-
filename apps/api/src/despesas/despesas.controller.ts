@@ -53,6 +53,8 @@ function ler(corpo: unknown): Partial<DadosDespesa> {
     tipo: textoOpcional(corpo, 'tipo') as 'fixa' | 'avulsa' | undefined,
     data: textoOpcional(corpo, 'data'),
     fimMes: textoAnulavel(corpo, 'fimMes'),
+    fornecedorId: textoAnulavel(corpo, 'fornecedorId'),
+    numeroNf: textoAnulavel(corpo, 'numeroNf'),
   };
   return Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined));
 }

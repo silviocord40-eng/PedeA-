@@ -1,8 +1,9 @@
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
 import { DB, type Db } from '../db/db.js';
-import { despesas } from '../db/schema.js';
+import { despesas, fornecedores } from '../db/schema.js';
+import { FornecedoresService, publicarFornecedor } from './fornecedores.service.js';
 
 export const CATEGORIAS_DESPESA = [
   'aluguel',
@@ -29,6 +30,10 @@ export interface DadosDespesa {
   data: string;
   /** Só fixa: último mês (AAAA-MM). null = sem fim. */
   fimMes?: string | null;
+  /** Fornecedor cadastrado (compra com nota fiscal). */
+  fornecedorId?: string | null;
+  /** Número da nota fiscal. O valor da NF é o valor da despesa. */
+  numeroNf?: string | null;
 }
 
 type Despesa = typeof despesas.$inferSelect;
@@ -38,7 +43,10 @@ const diasNoMes = (ano: number, mes: number) => new Date(Date.UTC(ano, mes, 0)).
 /** Despesas do restaurante e o quanto elas pesam num período. */
 @Injectable()
 export class DespesasService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly fornecedoresService: FornecedoresService,
+  ) {}
 
   /** Despesas que valem no mês (AAAA-MM): as fixas ativas e as avulsas daquele mês. */
   async doMes(restauranteId: string, mes: string) {
@@ -49,14 +57,21 @@ export class DespesasService {
         d.tipo === 'avulsa' ? d.data.startsWith(mes) : d.data.slice(0, 7) <= mes && (!d.fimMes || d.fimMes >= mes),
       )
       .sort((a, b) => (a.tipo === b.tipo ? b.data.localeCompare(a.data) : a.tipo === 'fixa' ? -1 : 1));
+    // Nome e CNPJ do fornecedor de cada despesa (inclusive de fornecedor já removido da lista).
+    const ids = [...new Set(lista.map((d) => d.fornecedorId).filter((id): id is string => !!id))];
+    const deles = ids.length ? await this.db.select().from(fornecedores).where(inArray(fornecedores.id, ids)) : [];
     return {
       mes,
       totalCentavos: lista.reduce((t, d) => t + d.valorCentavos, 0),
-      despesas: lista.map(publicar),
+      despesas: lista.map((d) => {
+        const f = deles.find((x) => x.id === d.fornecedorId);
+        return { ...publicar(d), fornecedor: f ? publicarFornecedor(f) : null };
+      }),
     };
   }
 
   async criar(restauranteId: string, dados: DadosDespesa) {
+    if (dados.fornecedorId) await this.fornecedoresService.doRestaurante(restauranteId, dados.fornecedorId);
     const [d] = await this.db
       .insert(despesas)
       .values({ restauranteId, ...paraBanco(dados) })
@@ -66,6 +81,9 @@ export class DespesasService {
 
   async editar(restauranteId: string, id: string, mudancas: Partial<DadosDespesa>) {
     const atual = await this.doRestaurante(restauranteId, id);
+    if (mudancas.fornecedorId && mudancas.fornecedorId !== atual.fornecedorId) {
+      await this.fornecedoresService.doRestaurante(restauranteId, mudancas.fornecedorId);
+    }
     const dados = paraBanco({ ...publicar(atual), ...mudancas } as DadosDespesa);
     const [d] = await this.db.update(despesas).set(dados).where(eq(despesas.id, id)).returning();
     return publicar(d!);
@@ -136,6 +154,11 @@ function paraBanco(d: DadosDespesa) {
     throw new BadRequestException('Informe um valor maior que zero.');
   }
   if (d.tipo !== 'fixa' && d.tipo !== 'avulsa') throw new BadRequestException('Tipo deve ser fixa ou avulsa.');
+  const numeroNf = d.numeroNf?.trim() || null;
+  if (numeroNf && !/^[\w./-]{1,30}$/.test(numeroNf)) {
+    throw new BadRequestException('Número da NF inválido: use até 30 letras e números.');
+  }
+  const nota = { fornecedorId: d.fornecedorId ?? null, numeroNf };
   const dia = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
   const mes = /^\d{4}-(0[1-9]|1[0-2])$/;
   if (d.tipo === 'avulsa') {
@@ -147,6 +170,7 @@ function paraBanco(d: DadosDespesa) {
       tipo: d.tipo,
       data: d.data,
       fimMes: null,
+      ...nota,
     };
   }
   const inicio = d.data.slice(0, 7);
@@ -162,6 +186,7 @@ function paraBanco(d: DadosDespesa) {
     tipo: d.tipo,
     data: `${inicio}-01`,
     fimMes,
+    ...nota,
   };
 }
 
@@ -174,5 +199,7 @@ function publicar(d: Despesa) {
     tipo: d.tipo,
     data: d.data,
     fimMes: d.fimMes,
+    fornecedorId: d.fornecedorId,
+    numeroNf: d.numeroNf,
   };
 }

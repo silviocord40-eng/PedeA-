@@ -113,6 +113,13 @@
       "when": 1796866272797,
       "tag": "0015_despesas",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796867420716,
+      "tag": "0016_fornecedores",
+      "breakpoints": true
     }
   ]
 }

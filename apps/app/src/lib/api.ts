@@ -393,6 +393,18 @@ export interface Despesa {
   data: string;
   /** Fixa: último mês (AAAA-MM), ou null se não tem fim. */
   fimMes: string | null;
+  /** Compra com nota: fornecedor e número da NF (o valor da NF é o valor da despesa). */
+  fornecedorId: string | null;
+  numeroNf: string | null;
+  fornecedor?: Fornecedor | null;
+}
+
+export interface Fornecedor {
+  id: string;
+  nome: string;
+  /** Já formatado: 00.000.000/0000-00. */
+  cnpj: string;
+  telefone: string | null;
 }
 
 export interface Metricas {

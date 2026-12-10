@@ -157,4 +157,74 @@ describe('despesas e lucro líquido nos relatórios', () => {
     // O cliente não acessa as despesas.
     await http().get('/restaurantes/meu/despesas').set('Authorization', cliente).expect(404);
   });
+
+  it('cadastra fornecedores e liga a despesa ao fornecedor com o número da NF', async () => {
+    const dono = await entrar('27955550062', 'Dono');
+    await http()
+      .post('/restaurantes')
+      .set('Authorization', dono)
+      .send({ nome: 'Guloso', cnpj: '11.222.333/0001-81', telefone: '27955550062', endereco: 'Rua A, 1' })
+      .expect(201);
+    const f = (corpo: object) => http().post('/restaurantes/meu/fornecedores').set('Authorization', dono).send(corpo);
+    const sol = await f({ nome: 'Distribuidora Sol', cnpj: '11444777000161', telefone: '(27) 3333-4444' }).expect(201);
+    expect(sol.body).toMatchObject({
+      nome: 'Distribuidora Sol',
+      cnpj: '11.444.777/0001-61',
+      telefone: '+552733334444',
+    });
+    await f({ nome: 'Outro', cnpj: '11.444.777/0001-61' }).expect(409); // CNPJ repetido
+    await f({ nome: 'Errado', cnpj: '11.444.777/0001-00' }).expect(400);
+    await f({ nome: 'Sem tel', cnpj: '11.222.333/0001-81', telefone: '123' }).expect(400);
+    const carnes = await f({ nome: 'Açougue Boi Bom', cnpj: '11.222.333/0001-81' }).expect(201);
+    const lista = await http().get('/restaurantes/meu/fornecedores').set('Authorization', dono).expect(200);
+    expect(lista.body.map((x: { nome: string }) => x.nome)).toEqual(['Açougue Boi Bom', 'Distribuidora Sol']);
+
+    const hoje = new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
+    const d = (corpo: object) => http().post('/restaurantes/meu/despesas').set('Authorization', dono).send(corpo);
+    const compra = await d({
+      descricao: 'Carne da semana',
+      categoria: 'fornecedores',
+      valorCentavos: 125050,
+      tipo: 'avulsa',
+      data: hoje,
+      fornecedorId: carnes.body.id,
+      numeroNf: '000123',
+    }).expect(201);
+    expect(compra.body).toMatchObject({ fornecedorId: carnes.body.id, numeroNf: '000123', valorCentavos: 125050 });
+    await d({
+      descricao: 'X',
+      categoria: 'outros',
+      valorCentavos: 100,
+      tipo: 'avulsa',
+      data: hoje,
+      fornecedorId: '00000000-0000-0000-0000-000000000000',
+    }).expect(404);
+    await d({
+      descricao: 'X',
+      categoria: 'outros',
+      valorCentavos: 100,
+      tipo: 'avulsa',
+      data: hoje,
+      numeroNf: 'nota com espaço',
+    }).expect(400);
+
+    // Removido da lista, o fornecedor continua aparecendo na despesa antiga.
+    await http().delete(`/restaurantes/meu/fornecedores/${carnes.body.id}`).set('Authorization', dono).expect(204);
+    const mes = await http()
+      .get(`/restaurantes/meu/despesas?mes=${hoje.slice(0, 7)}`)
+      .set('Authorization', dono)
+      .expect(200);
+    expect(mes.body.despesas[0]).toMatchObject({
+      numeroNf: '000123',
+      fornecedor: { nome: 'Açougue Boi Bom', cnpj: '11.222.333/0001-81' },
+    });
+    expect((await http().get('/restaurantes/meu/fornecedores').set('Authorization', dono)).body).toHaveLength(1);
+    // Editar a despesa mantém fornecedor e NF quando não muda.
+    const editada = await http()
+      .patch(`/restaurantes/meu/despesas/${compra.body.id}`)
+      .set('Authorization', dono)
+      .send({ valorCentavos: 130000 })
+      .expect(200);
+    expect(editada.body).toMatchObject({ numeroNf: '000123', fornecedorId: carnes.body.id, valorCentavos: 130000 });
+  });
 });
