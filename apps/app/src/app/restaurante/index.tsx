@@ -166,8 +166,16 @@ const ATALHOS: Atalho[] = [
     icone: 'people-outline',
     cor: '#7048E8',
     titulo: 'Profissionais',
-    dica: 'Equipe, entregadores e acessos',
+    dica: 'Equipe e entregadores',
     rota: '/restaurante/funcionarios',
+    area: null,
+  },
+  {
+    icone: 'key-outline',
+    cor: '#5F3DC4',
+    titulo: 'Funções e acessos',
+    dica: 'O que cada função vê no painel',
+    rota: '/restaurante/acessos',
     area: null,
   },
   {
@@ -200,6 +208,14 @@ const ATALHOS: Atalho[] = [
     titulo: 'Minha loja',
     dica: 'Dados, horários e link',
     rota: '/restaurante/loja',
+    area: 'loja',
+  },
+  {
+    icone: 'cash-outline',
+    cor: '#0B7285',
+    titulo: 'Taxa de entrega',
+    dica: 'Fixa, por distância e grátis',
+    rota: '/restaurante/taxa-entrega',
     area: 'loja',
   },
   {
