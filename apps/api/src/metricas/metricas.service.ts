@@ -1,6 +1,7 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.js';
+import { DespesasService } from '../despesas/despesas.service.js';
 import { funcionarios, historicoStatusPedido, itensPedido, pedidos, restaurantes } from '../db/schema.js';
 
 /** Pedidos que contam como venda: pagos (delivery) ou recebidos (mesa), e não cancelados/recusados. */
@@ -44,7 +45,10 @@ function lerDia(valor: string | undefined, rotulo: string): string | undefined {
  */
 @Injectable()
 export class MetricasService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly despesas: DespesasService,
+  ) {}
 
   async calcular(restauranteId: string, filtro: FiltroMetricas, agora = new Date()) {
     const ate = lerDia(filtro.ate, 'A data final') ?? diaLocal(agora);
@@ -214,8 +218,36 @@ export class MetricasService {
       .from(restaurantes)
       .where(eq(restaurantes.id, restauranteId));
 
+    // ---- Resultado (lucro líquido) ----
+    // As despesas são do restaurante todo: o resultado só sai com todos os tipos de pedido.
+    const comissoesCentavos = loja?.comissaoGarcons ? soma(garcons, (g) => g.comissaoCentavos) : 0;
+    let resultado = null;
+    if (modo === 'todos') {
+      const gastos = await this.despesas.noPeriodo(restauranteId, de, ate);
+      const lucroBrutoCentavos = faturamentoCentavos - custoCentavos - comissoesCentavos;
+      const lucroLiquidoCentavos = lucroBrutoCentavos - gastos.totalCentavos;
+      resultado = {
+        faturamentoCentavos,
+        custoProdutosCentavos: custoCentavos,
+        comissoesCentavos,
+        lucroBrutoCentavos,
+        despesasCentavos: gastos.totalCentavos,
+        despesasPorCategoria: gastos.porCategoria,
+        despesasCadastradas: gastos.cadastradas,
+        lucroLiquidoCentavos,
+        margemLiquidaPercentual:
+          faturamentoCentavos > 0 ? Math.round((lucroLiquidoCentavos / faturamentoCentavos) * 1000) / 10 : null,
+        /** Itens vendidos sem custo cadastrado: o lucro fica maior do que o real. */
+        itensSemCusto: soma(
+          linhas.filter((l) => l.custoUnitarioCentavos === null),
+          (l) => l.quantidade,
+        ),
+      };
+    }
+
     return {
       periodo: { de, ate, modo },
+      resultado,
       resumo: {
         faturamentoCentavos,
         produtosCentavos,

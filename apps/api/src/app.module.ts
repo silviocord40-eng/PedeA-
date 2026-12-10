@@ -7,6 +7,7 @@ import { AtalhoModule } from './atalho/atalho.module.js';
 import { CardapioModule } from './cardapio/cardapio.module.js';
 import { ClientesModule } from './clientes/clientes.module.js';
 import { ConfigModule } from './config.module.js';
+import { DespesasModule } from './despesas/despesas.module.js';
 import { DbModule } from './db/db.module.js';
 import { EnderecosModule } from './enderecos/enderecos.module.js';
 import { EntregadoresModule } from './entregadores/entregadores.module.js';
@@ -34,6 +35,7 @@ import { RestaurantesModule } from './restaurantes/restaurantes.module.js';
     AtalhoModule,
     EnderecosModule,
     ClientesModule,
+    DespesasModule,
   ],
   controllers: [AppController],
   providers: [AppService],

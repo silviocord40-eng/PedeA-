@@ -421,3 +421,26 @@ export const imagens = pgTable('imagens', {
   dados: bytea('dados').notNull(),
   criadoEm: criadoEm(),
 });
+
+/**
+ * Despesas do restaurante (aluguel, folha, água, luz...), para o lucro líquido dos relatórios.
+ * "fixa" se repete todo mês, de `data` (primeiro dia do mês de início) até `fimMes` (AAAA-MM, opcional);
+ * "avulsa" é um gasto de um dia só (`data`, AAAA-MM-DD).
+ */
+export const despesas = pgTable(
+  'despesas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    descricao: text('descricao').notNull(),
+    categoria: text('categoria').notNull(),
+    valorCentavos: integer('valor_centavos').notNull(),
+    tipo: text('tipo').$type<'fixa' | 'avulsa'>().notNull(),
+    data: text('data').notNull(),
+    fimMes: text('fim_mes'),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('despesa_restaurante').on(t.restauranteId)],
+);

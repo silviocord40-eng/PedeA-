@@ -354,8 +354,62 @@ export const ROTULO_STATUS: Record<StatusPedido, string> = {
 
 export const STATUS_FINAIS: StatusPedido[] = ['recusado', 'entregue', 'servido', 'cancelado'];
 
+export type CategoriaDespesa =
+  | 'aluguel'
+  | 'folha'
+  | 'agua'
+  | 'luz'
+  | 'gas'
+  | 'internet'
+  | 'impostos'
+  | 'fornecedores'
+  | 'manutencao'
+  | 'marketing'
+  | 'taxas'
+  | 'outros';
+
+export const ROTULO_DESPESA: Record<CategoriaDespesa, string> = {
+  aluguel: 'Aluguel',
+  folha: 'Folha de pagamento',
+  agua: 'Água',
+  luz: 'Luz',
+  gas: 'Gás',
+  internet: 'Internet e telefone',
+  impostos: 'Impostos',
+  fornecedores: 'Fornecedores e insumos',
+  manutencao: 'Manutenção',
+  marketing: 'Marketing',
+  taxas: 'Taxas e maquininha',
+  outros: 'Outros gastos',
+};
+
+export interface Despesa {
+  id: string;
+  descricao: string;
+  categoria: CategoriaDespesa;
+  valorCentavos: number;
+  /** fixa: repete todo mês desde o mês de `data`; avulsa: só no dia `data`. */
+  tipo: 'fixa' | 'avulsa';
+  data: string;
+  /** Fixa: último mês (AAAA-MM), ou null se não tem fim. */
+  fimMes: string | null;
+}
+
 export interface Metricas {
   periodo: { de: string; ate: string; modo: 'todos' | 'delivery' | 'retirada' | 'mesa' };
+  /** Lucro líquido do período. null quando filtrado por um tipo de pedido. */
+  resultado: {
+    faturamentoCentavos: number;
+    custoProdutosCentavos: number;
+    comissoesCentavos: number;
+    lucroBrutoCentavos: number;
+    despesasCentavos: number;
+    despesasPorCategoria: { categoria: CategoriaDespesa; valorCentavos: number }[];
+    despesasCadastradas: number;
+    lucroLiquidoCentavos: number;
+    margemLiquidaPercentual: number | null;
+    itensSemCusto: number;
+  } | null;
   resumo: {
     faturamentoCentavos: number;
     produtosCentavos: number;
