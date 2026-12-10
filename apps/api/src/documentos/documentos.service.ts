@@ -39,6 +39,16 @@ const TIPOS: Record<string, string> = {
 };
 export const EXTENSOES_DOCUMENTO = Object.keys(TIPOS);
 
+/** Tipos que o navegador mostra na tela (os outros só podem ser baixados). */
+export function podeVer(tipo: string) {
+  return (
+    tipo === 'application/pdf' ||
+    tipo === 'text/plain' ||
+    tipo === 'text/csv' ||
+    tipo.startsWith('image/')
+  );
+}
+
 export interface ArquivoRecebido {
   originalname: string;
   size: number;
@@ -137,9 +147,13 @@ export class DocumentosService {
    * Link de download que vale por alguns minutos e não precisa de login: assim o celular
    * pode abrir o arquivo no navegador, e o token da sessão não vai no endereço.
    */
-  async link(restauranteId: string, id: string) {
-    await this.doRestaurante(restauranteId, id);
-    const chave = await new SignJWT({ doc: id })
+  async link(restauranteId: string, id: string, ver = false) {
+    const d = await this.doRestaurante(restauranteId, id);
+    const abrir = ver && podeVer(d.tipo);
+    const chave = await new SignJWT({
+      doc: id,
+      ...(abrir ? { ver: true } : {}),
+    })
       .setProtectedHeader({ alg: 'HS256' })
       .setIssuedAt()
       .setExpirationTime(VALIDADE_LINK)
@@ -149,14 +163,16 @@ export class DocumentosService {
 
   async baixar(chave: string) {
     let id: unknown;
+    let ver = false;
     try {
       const { payload } = await jwtVerify(chave, this.segredoLinks(), {
         algorithms: ['HS256'],
       });
       id = payload.doc;
+      ver = payload.ver === true;
     } catch {
       throw new NotFoundException(
-        'Este link de download venceu. Volte ao painel e toque em Baixar de novo.',
+        'Este link venceu. Volte à Documentação e abra o documento de novo.',
       );
     }
     if (typeof id !== 'string' || !idValido(id))
@@ -170,7 +186,7 @@ export class DocumentosService {
       .from(documentos)
       .where(eq(documentos.id, id));
     if (!d) throw new NotFoundException('Documento não encontrado.');
-    return d;
+    return { ...d, ver: ver && podeVer(d.tipo) };
   }
 
   private async doRestaurante(
@@ -206,7 +222,9 @@ function validarNome(nome: string) {
 /** Tira pastas e caracteres de controle do nome do arquivo. */
 function limparNomeArquivo(nome: string) {
   const base = [...(nome.split(/[\\/]/).pop() ?? '')]
-    .filter((c) => c !== '"' && c.charCodeAt(0) >= 0x20 && c.charCodeAt(0) !== 0x7f)
+    .filter(
+      (c) => c !== '"' && c.charCodeAt(0) >= 0x20 && c.charCodeAt(0) !== 0x7f,
+    )
     .join('')
     .trim();
   return (base || 'arquivo').slice(-150);

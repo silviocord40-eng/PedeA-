@@ -1,13 +1,14 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as DocumentPicker from 'expo-document-picker';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Linking, Platform, View } from 'react-native';
+import { router } from 'expo-router';
+import { ActivityIndicator, Linking, Platform, Pressable, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, API_URL, enviarArquivo, ErroApi, type Documento } from '@/lib/api';
+import { api, API_URL, enviarArquivo, ErroApi, podeVer, type Documento } from '@/lib/api';
 import { formatarData } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
@@ -95,6 +96,12 @@ export default function DocumentosTela() {
       setArquivo(null);
       setNome('');
     }
+  }
+
+  /** PDF, foto e texto abrem na tela; os outros arquivos (Word, Excel, ZIP...) são baixados. */
+  function abrir(d: Documento) {
+    if (!podeVer(d.tipo)) return baixar(d);
+    router.push({ pathname: '/restaurante/documento', params: { id: d.id, nome: d.nome, tipo: d.tipo } });
   }
 
   async function baixar(d: Documento) {
@@ -206,20 +213,28 @@ export default function DocumentosTela() {
             </>
           ) : (
             <>
-              <View
-                style={{
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Abrir ${d.nome}`}
+                onPress={() => abrir(d)}
+                style={({ pressed }) => ({
                   flexDirection: 'row',
                   gap: Spacing.two,
                   alignItems: 'center',
-                }}>
+                  opacity: pressed ? 0.6 : 1,
+                })}>
                 <Ionicons name={icone(d.tipo)} size={28} color={tema.primary} />
                 <View style={{ flex: 1 }}>
                   <ThemedText type="smallBold">{d.nome}</ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
                     {d.nomeArquivo} · {tamanho(d.tamanho)} · enviado em {formatarData(d.criadoEm)}
                   </ThemedText>
+                  <ThemedText type="small" style={{ color: tema.primary }}>
+                    {podeVer(d.tipo) ? 'Toque para abrir' : 'Toque para baixar'}
+                  </ThemedText>
                 </View>
-              </View>
+                <Ionicons name="chevron-forward" size={20} color={tema.textSecondary} />
+              </Pressable>
               {excluindo === d.id ? (
                 <View style={{ gap: Spacing.one }}>
                   <ThemedText type="small" style={{ color: tema.danger }}>
