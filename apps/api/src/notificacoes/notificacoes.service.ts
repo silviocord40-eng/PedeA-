@@ -67,11 +67,12 @@ export class NotificacoesService {
               : (pedido.modo === 'retirada'
                   ? 'O cliente vai retirar na loja.'
                   : `Delivery para ${pedido.enderecoEntrega ?? ''}`) +
-                (pedido.formaPagamento === 'dinheiro'
-                  ? ' Pagamento em dinheiro.'
-                  : pedido.formaPagamento === 'debito'
-                    ? ' Pagamento no débito (levar maquininha).'
-                    : ''),
+                ({
+                  dinheiro: ' Pagamento em dinheiro.',
+                  debito: ' Pagamento no débito (levar maquininha).',
+                  credito_entrega: ' Pagamento no crédito (levar maquininha).',
+                  pix_entrega: ' Pagamento por Pix na hora.',
+                }[pedido.formaPagamento as string] ?? ''),
           dados: { tela: 'restaurante/pedidos', pedidoId: pedido.id },
         });
       return;

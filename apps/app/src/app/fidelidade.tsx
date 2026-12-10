@@ -104,8 +104,8 @@ function AvisoPremio({ quantidade }: { quantidade: number }) {
 function Produto({ produto: p }: { produto: SaldoFidelidade }) {
   const tema = useTheme();
   const ganhou = p.disponiveis > 0;
-  // Acabou de completar a meta: mostra o cartão cheio até o prêmio ser usado.
-  const completo = ganhou && p.progresso === 0;
+  // Com prêmio a usar, o cartão aparece completo; o que já conta para o próximo vai no texto.
+  const completo = ganhou;
   return (
     <View
       style={{
@@ -137,10 +137,15 @@ function Produto({ produto: p }: { produto: SaldoFidelidade }) {
       <View style={{ flexDirection: 'row', gap: Spacing.two }}>
         <Numero rotulo="Você consumiu" valor={`${completo ? p.meta : p.progresso} de ${p.meta}`} />
         <Numero
-          rotulo={completo ? 'Falta para o prêmio' : ganhou ? 'Faltam para o próximo' : 'Faltam para o prêmio'}
+          rotulo={completo ? 'Falta para o prêmio' : 'Faltam para o prêmio'}
           valor={completo ? 'Nada! Prêmio liberado' : `${p.faltam} ${p.faltam === 1 ? 'unidade' : 'unidades'}`}
         />
       </View>
+      {completo && p.progresso ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Você já tem {p.progresso} de {p.meta} contando para o próximo prêmio.
+        </ThemedText>
+      ) : null}
     </View>
   );
 }

@@ -16,13 +16,13 @@ import {
   faixaDeTempo,
   type FormaPagamento,
   type Loja,
+  pagaNaEntrega,
   type Pedido,
-  ROTULO_STATUS,
   textoTaxaEntrega,
 } from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
 import { descontoDosBrindes, useFidelidade } from '@/lib/fidelidade';
-import { formatarData, formatarDistancia, formatarPreco, lerPreco, mascaraCelular } from '@/lib/formatar';
+import { formatarDistancia, formatarPreco, lerPreco, mascaraCelular } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 
 export default function CarrinhoTela() {
@@ -38,7 +38,7 @@ export default function CarrinhoTela() {
   const [nome, setNome] = useState('');
   const [endereco, setEndereco] = useState<EnderecoEscolhido>({ endereco: '', latitude: null, longitude: null });
   const [complemento, setComplemento] = useState('');
-  const [forma, setForma] = useState<FormaPagamento>('pix');
+  const [forma, setForma] = useState<FormaPagamento>('pix_entrega');
   const [troco, setTroco] = useState('');
   const [observacao, setObservacao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -130,18 +130,6 @@ export default function CarrinhoTela() {
       cancelado = true;
     };
   }, [medeDistancia, tipo, usarSalvo, latitude, longitude, carrinho.restauranteId]);
-
-  // Pedidos que o cliente já fez nesta loja.
-  const [historico, setHistorico] = useState<Pedido[] | null>(null);
-  useEffect(() => {
-    if (!token || !usuario) {
-      setHistorico(null);
-      return;
-    }
-    api<Pedido[]>('/pedidos', { token })
-      .then((lista) => setHistorico(lista.filter((p) => p.restauranteId === carrinho.restauranteId)))
-      .catch(() => setHistorico(null));
-  }, [token, usuario, carrinho.restauranteId]);
 
   if (carrinho.linhas.length === 0) {
     return (
@@ -300,6 +288,57 @@ export default function CarrinhoTela() {
           </ThemedText>
         ) : null}
       </View>
+      {brindesPossiveis.map((b) => (
+        <PerguntaBrinde
+          key={b.itemId}
+          nome={b.nome}
+          quantidade={b.quantidade}
+          valorCentavos={b.quantidade * (precoBase[b.itemId] ?? 0)}
+          escolha={usoBrinde[b.itemId] ?? null}
+          aoEscolher={(v) => setUsoBrinde((u) => ({ ...u, [b.itemId]: v }))}
+        />
+      ))}
+      <View style={{ gap: Spacing.one }}>
+        <ThemedText type="smallBold">Pagamento</ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          {retirada ? 'Pagar na retirada' : 'Pagar na entrega'}
+        </ThemedText>
+        <Pilulas
+          opcoes={[
+            { valor: 'pix_entrega', rotulo: 'Pix' },
+            { valor: 'credito_entrega', rotulo: 'Cartão de crédito' },
+            { valor: 'debito', rotulo: 'Cartão de débito' },
+            { valor: 'dinheiro', rotulo: 'Dinheiro' },
+          ]}
+          valor={pagaNaEntrega(forma) ? forma : null}
+          aoEscolher={setForma}
+        />
+        <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: Spacing.one }}>
+          Ou pagar agora pelo app
+        </ThemedText>
+        <Pilulas
+          opcoes={[
+            { valor: 'pix', rotulo: 'Pix' },
+            { valor: 'cartao', rotulo: 'Cartão de crédito' },
+          ]}
+          valor={pagaNaEntrega(forma) ? null : forma}
+          aoEscolher={setForma}
+        />
+      </View>
+      {forma === 'dinheiro' ? (
+        <Campo
+          rotulo="Troco para quanto? (opcional)"
+          placeholder="Ex.: 100,00"
+          keyboardType="decimal-pad"
+          value={troco}
+          onChangeText={setTroco}
+          dica={
+            trocoInvalido
+              ? `O troco precisa ser para um valor maior que ${formatarPreco(total)}.`
+              : 'Deixe vazio se vai pagar o valor certo.'
+          }
+        />
+      ) : null}
       <Cartao>
         <ThemedText type="smallBold">Seus dados</ThemedText>
         {!token || !usuario ? (
@@ -378,7 +417,6 @@ export default function CarrinhoTela() {
           </>
         )}
       </Cartao>
-      {historico && historico.length > 0 ? <Historico pedidos={historico} /> : null}
       <Campo
         rotulo="Observação (opcional)"
         placeholder="Ex.: sem cebola"
@@ -386,56 +424,6 @@ export default function CarrinhoTela() {
         onChangeText={setObservacao}
       />
 
-      {brindesPossiveis.map((b) => (
-        <PerguntaBrinde
-          key={b.itemId}
-          nome={b.nome}
-          quantidade={b.quantidade}
-          valorCentavos={b.quantidade * (precoBase[b.itemId] ?? 0)}
-          escolha={usoBrinde[b.itemId] ?? null}
-          aoEscolher={(v) => setUsoBrinde((u) => ({ ...u, [b.itemId]: v }))}
-        />
-      ))}
-
-      <View style={{ gap: Spacing.one }}>
-        <ThemedText type="smallBold">Pagamento</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          Pagar agora pelo app
-        </ThemedText>
-        <Pilulas
-          opcoes={[
-            { valor: 'pix', rotulo: 'Pix' },
-            { valor: 'cartao', rotulo: 'Cartão de crédito' },
-          ]}
-          valor={forma === 'pix' || forma === 'cartao' ? forma : null}
-          aoEscolher={setForma}
-        />
-        <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: Spacing.one }}>
-          {retirada ? 'Pagar na retirada' : 'Pagar na entrega'}
-        </ThemedText>
-        <Pilulas
-          opcoes={[
-            { valor: 'dinheiro', rotulo: 'Dinheiro' },
-            { valor: 'debito', rotulo: 'Cartão de débito' },
-          ]}
-          valor={forma === 'dinheiro' || forma === 'debito' ? forma : null}
-          aoEscolher={setForma}
-        />
-      </View>
-      {forma === 'dinheiro' ? (
-        <Campo
-          rotulo="Troco para quanto? (opcional)"
-          placeholder="Ex.: 100,00"
-          keyboardType="decimal-pad"
-          value={troco}
-          onChangeText={setTroco}
-          dica={
-            trocoInvalido
-              ? `O troco precisa ser para um valor maior que ${formatarPreco(total)}.`
-              : 'Deixe vazio se vai pagar o valor certo.'
-          }
-        />
-      ) : null}
 
       {brindesSemResposta.length ? (
         <ThemedText type="small" style={{ color: tema.danger }}>
@@ -499,44 +487,6 @@ function PerguntaBrinde({
         aoEscolher={aoEscolher}
       />
     </View>
-  );
-}
-
-/** Últimos pedidos do cliente nesta loja; toque para acompanhar ou rever. */
-function Historico({ pedidos }: { pedidos: Pedido[] }) {
-  const tema = useTheme();
-  return (
-    <Cartao>
-      <ThemedText type="smallBold">Seus pedidos anteriores</ThemedText>
-      {pedidos.slice(0, 5).map((p) => (
-        <Pressable
-          key={p.id}
-          accessibilityRole="link"
-          onPress={() => router.push({ pathname: '/pedido/[id]', params: { id: p.id } })}
-          style={{ gap: Spacing.half, paddingVertical: Spacing.one }}>
-          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
-            <ThemedText type="small" style={{ flex: 1 }}>
-              #{p.numero} · {formatarData(p.criadoEm)}
-            </ThemedText>
-            <ThemedText type="smallBold">{formatarPreco(p.totalCentavos)}</ThemedText>
-          </View>
-          <ThemedText type="small" themeColor="textSecondary" numberOfLines={2}>
-            {p.itens.map((i) => `${i.quantidade}× ${i.nome}`).join(', ')}
-          </ThemedText>
-          <ThemedText type="small" style={{ color: tema.primary }}>
-            {ROTULO_STATUS[p.status]}
-            {p.codigoEntrega ? ` · código de entrega ${p.codigoEntrega}` : ''}
-          </ThemedText>
-        </Pressable>
-      ))}
-      {pedidos.length > 5 ? (
-        <Pressable accessibilityRole="link" onPress={() => router.push('/pedidos')}>
-          <ThemedText type="small" style={{ color: tema.primary }}>
-            Ver todos os {pedidos.length} pedidos
-          </ThemedText>
-        </Pressable>
-      ) : null}
-    </Cartao>
   );
 }
 

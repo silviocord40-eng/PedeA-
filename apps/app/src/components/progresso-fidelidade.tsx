@@ -19,9 +19,9 @@ export function ProgressoFidelidade({
   tamanho?: number;
 }) {
   const tema = useTheme();
-  // Acabou de completar a meta: o cartão aparece cheio até o prêmio ser usado.
-  const cheio = ganhos > 0 && progresso === 0;
-  const marcados = cheio ? meta : progresso;
+  // Com prêmio ganho e ainda não usado, o cartão aparece completo (todos os carimbos e o presente)
+  // até o prêmio ser usado. As compras que já contam para o próximo aparecem no texto.
+  const marcados = ganhos > 0 ? meta : progresso;
   const carimbo = { width: tamanho, height: tamanho, borderRadius: tamanho / 2 };
   if (meta > 12) {
     return (

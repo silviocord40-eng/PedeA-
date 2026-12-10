@@ -23,7 +23,7 @@ import {
   textoObrigatorio,
   textoOpcional,
 } from '../comum/validar.js';
-import { AREAS, type Area, CARGOS, type PermissoesCargos } from '@pedeai/shared';
+import { AREAS, type Area, CARGOS, normalizarTelefone, type PermissoesCargos } from '@pedeai/shared';
 import { lerHorarios } from '../comum/horarios.js';
 import { RestaurantesService } from './restaurantes.service.js';
 
@@ -53,6 +53,7 @@ export class RestaurantesController {
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
       slug: textoOpcional(corpo, 'slug'),
       descricao: textoAnulavel(corpo, 'descricao'),
+      whatsapp: lerWhatsApp(corpo),
       horarios: lerHorarios(corpo),
     });
   }
@@ -105,6 +106,7 @@ export class RestaurantesController {
       nome: textoOpcional(corpo, 'nome'),
       enderecoTexto: textoOpcional(corpo, 'endereco'),
       descricao: textoAnulavel(corpo, 'descricao'),
+      whatsapp: lerWhatsApp(corpo),
       horarios: lerHorarios(corpo),
       permissoesCargos: lerPermissoes(corpo),
       tempoEntregaMin: inteiroOpcional(corpo, 'tempoEntregaMin', 'O tempo mínimo de entrega', 1),
@@ -153,4 +155,13 @@ function lerPermissoes(corpo: unknown): PermissoesCargos | undefined {
     saida[cargo as keyof PermissoesCargos] = [...new Set(areas as Area[])];
   }
   return saida;
+}
+
+/** WhatsApp da loja, com DDD: vazio ou null apaga. */
+function lerWhatsApp(corpo: unknown): string | null | undefined {
+  const texto = textoAnulavel(corpo, 'whatsapp');
+  if (!texto) return texto;
+  const numero = normalizarTelefone(texto);
+  if (!numero) throw new BadRequestException('Informe um WhatsApp válido com DDD.');
+  return numero;
 }

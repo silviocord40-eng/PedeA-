@@ -39,10 +39,21 @@ const RECEBIDO_PAGA_NA_ENTREGA: readonly Transicao[] = [
   { de: 'recebido', para: 'cancelado', atores: ['cliente', 'restaurante', 'admin'] },
 ];
 
-/** Formas de pagamento: Pix e crédito são pagos pelo app; dinheiro e débito, na entrega ou na retirada. */
-export type FormaPagamento = 'pix' | 'cartao' | 'dinheiro' | 'debito';
-export const FORMAS_PAGAMENTO: readonly FormaPagamento[] = ['pix', 'cartao', 'dinheiro', 'debito'];
-export const pagaNaEntrega = (forma: FormaPagamento | null | undefined) => forma === 'dinheiro' || forma === 'debito';
+/**
+ * Formas de pagamento: pix e cartao (crédito) são pagos pelo app; pix_entrega, credito_entrega, debito e dinheiro,
+ * na entrega ou na retirada.
+ */
+export type FormaPagamento = 'pix' | 'cartao' | 'pix_entrega' | 'credito_entrega' | 'debito' | 'dinheiro';
+export const FORMAS_PAGAMENTO: readonly FormaPagamento[] = [
+  'pix',
+  'cartao',
+  'pix_entrega',
+  'credito_entrega',
+  'debito',
+  'dinheiro',
+];
+const NA_ENTREGA: readonly (FormaPagamento | null | undefined)[] = ['pix_entrega', 'credito_entrega', 'debito', 'dinheiro'];
+export const pagaNaEntrega = (forma: FormaPagamento | null | undefined) => NA_ENTREGA.includes(forma);
 
 const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
   delivery: [

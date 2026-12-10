@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -18,6 +18,18 @@ import {
   resumoPagamento,
 } from '@/lib/api';
 import { abrirMapa, ligar } from '@/lib/mapa';
+import {
+  ETAPAS,
+  type FiltroEtapa,
+  type FiltroModo,
+  confereEtapa,
+  contarPorEtapa,
+  deHoje,
+  etapaDoPedido,
+  etapaFinal,
+  filtrarModoEBusca,
+  ordenarPedidos,
+} from '@/lib/painel-pedidos';
 import { formatarData, formatarPreco, mascaraCelular } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
@@ -41,17 +53,38 @@ function proximo(p: Pedido): { status: StatusPedido; titulo: string } | null {
   }
 }
 
+const ROTULO_ETAPA = Object.fromEntries(ETAPAS.map((e) => [e.etapa, e.rotulo]));
+
+const MODOS: { valor: FiltroModo; rotulo: string }[] = [
+  { valor: 'todos', rotulo: 'Todos' },
+  { valor: 'delivery', rotulo: 'Delivery' },
+  { valor: 'retirada', rotulo: 'Retirada' },
+  { valor: 'mesa', rotulo: 'Mesa' },
+];
+
 export default function PainelPedidos() {
   const { token } = useExigirLogin();
   const [lista, setLista] = useState<Pedido[] | null>(null);
   const [entregadores, setEntregadores] = useState<Entregador[]>([]);
   const [garcons, setGarcons] = useState<Funcionario[]>([]);
   const [erro, setErro] = useState<string | null>(null);
+  const [etapa, setEtapa] = useState<FiltroEtapa>('andamento');
+  const [modo, setModo] = useState<FiltroModo>('todos');
+  const [busca, setBusca] = useState('');
 
   const carregar = useCallback(async () => {
     if (!token) return;
     try {
-      setLista(await api<Pedido[]>('/restaurantes/meu/pedidos', { token }));
+      // Os em andamento (todos, mesmo os antigos) e os últimos pedidos, para mostrar os entregues e cancelados de hoje.
+      const [ativos, recentes] = await Promise.all([
+        api<Pedido[]>('/restaurantes/meu/pedidos', { token }),
+        api<Pedido[]>('/restaurantes/meu/pedidos?todos=sim', { token }),
+      ]);
+      const porId = new Map<string, Pedido>();
+      for (const p of recentes) if (etapaFinal(etapaDoPedido(p)) && deHoje(p.criadoEm)) porId.set(p.id, p);
+      for (const p of ativos) porId.set(p.id, p);
+      setLista([...porId.values()]);
+      setErro(null);
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
@@ -71,24 +104,78 @@ export default function PainelPedidos() {
   // Novos pedidos aparecem sozinhos: a tela confere a cada 10 segundos.
   useIntervalo(carregar, 10000);
 
+  const base = useMemo(() => filtrarModoEBusca(lista ?? [], { modo, busca }), [lista, modo, busca]);
+  const contagem = useMemo(() => contarPorEtapa(base), [base]);
+  const visiveis = useMemo(() => ordenarPedidos(base.filter((p) => confereEtapa(p, etapa))), [base, etapa]);
+  const filtrando = etapa !== 'andamento' || modo !== 'todos' || busca.trim() !== '';
+
+  const opcoesEtapa: { valor: FiltroEtapa; rotulo: string }[] = [
+    { valor: 'andamento', rotulo: `Em andamento (${contagem.andamento})` },
+    ...ETAPAS.map((e) => ({
+      valor: e.etapa as FiltroEtapa,
+      rotulo: `${e.etapa === 'aguardando' ? 'Aguardando o restaurante' : e.rotulo}${etapaFinal(e.etapa) ? ' hoje' : ''} (${contagem[e.etapa]})`,
+    })),
+    { valor: 'tudo', rotulo: `Tudo de hoje (${contagem.tudo})` },
+  ];
+
   return (
     <Tela>
-      <ThemedText type="subtitle">Pedidos em andamento</ThemedText>
+      <ThemedText type="subtitle">Pedidos</ThemedText>
       <Erro mensagem={erro} />
       {!lista && !erro ? <ActivityIndicator /> : null}
-      {lista?.length === 0 ? (
-        <ThemedText themeColor="textSecondary">Nenhum pedido agora. Esta tela se atualiza sozinha.</ThemedText>
+
+      {lista ? (
+        <View style={{ gap: Spacing.two }}>
+          <Pilulas opcoes={opcoesEtapa} valor={etapa} aoEscolher={setEtapa} />
+          <Pilulas opcoes={MODOS} valor={modo} aoEscolher={setModo} />
+          <Campo
+            rotulo="Buscar"
+            placeholder="Número do pedido, nome ou celular do cliente"
+            value={busca}
+            onChangeText={setBusca}
+            autoCorrect={false}
+          />
+          {filtrando ? (
+            <Botao
+              titulo="Limpar filtros"
+              variante="secundario"
+              onPress={() => {
+                setEtapa('andamento');
+                setModo('todos');
+                setBusca('');
+              }}
+            />
+          ) : null}
+        </View>
       ) : null}
-      {lista?.map((p) => (
-        <CartaoPedido
-          key={p.id}
-          pedido={p}
-          entregadores={entregadores}
-          garcons={garcons}
-          token={token!}
-          aoMudar={carregar}
-        />
-      ))}
+
+      {lista && visiveis.length === 0 ? (
+        <ThemedText themeColor="textSecondary">
+          {lista.length === 0
+            ? 'Nenhum pedido agora. Esta tela se atualiza sozinha.'
+            : 'Nenhum pedido com esses filtros. Esta tela se atualiza sozinha.'}
+        </ThemedText>
+      ) : null}
+      {visiveis.map((p, i) => {
+        const e = etapaDoPedido(p);
+        const novaEtapa = i === 0 || etapaDoPedido(visiveis[i - 1]) !== e;
+        return (
+          <View key={p.id} style={{ gap: Spacing.two }}>
+            {novaEtapa ? (
+              <ThemedText type="smallBold" themeColor="textSecondary" style={{ marginTop: Spacing.two }}>
+                {ROTULO_ETAPA[e]} · {visiveis.filter((q) => etapaDoPedido(q) === e).length}
+              </ThemedText>
+            ) : null}
+            <CartaoPedido
+              pedido={p}
+              entregadores={entregadores}
+              garcons={garcons}
+              token={token!}
+              aoMudar={carregar}
+            />
+          </View>
+        );
+      })}
     </Tela>
   );
 }

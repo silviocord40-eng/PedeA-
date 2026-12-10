@@ -46,8 +46,15 @@ export const statusPedido = pgEnum('status_pedido', [
   'cancelado',
 ]);
 export const statusCobranca = pgEnum('status_cobranca', ['pendente', 'paga', 'falhou', 'estornada']);
-/** pix e cartao (crédito) são pagos pelo app; dinheiro e debito, na entrega ou na retirada. */
-export const formaPagamento = pgEnum('forma_pagamento', ['pix', 'cartao', 'dinheiro', 'debito']);
+/** pix e cartao (crédito) são pagos pelo app; as outras, na entrega ou na retirada. */
+export const formaPagamento = pgEnum('forma_pagamento', [
+  'pix',
+  'cartao',
+  'dinheiro',
+  'debito',
+  'pix_entrega',
+  'credito_entrega',
+]);
 
 /** Qualquer pessoa que entra no app: cliente, equipe do restaurante, entregador ou admin. */
 export const usuarios = pgTable('usuarios', {
@@ -94,6 +101,8 @@ export const restaurantes = pgTable('restaurantes', {
   nome: text('nome').notNull(),
   cnpj: text('cnpj').notNull().unique(),
   telefone: text('telefone').notNull(),
+  /** WhatsApp da loja (+55...), usado no botão fixo de WhatsApp da página do restaurante. null = sem WhatsApp. */
+  whatsapp: text('whatsapp'),
   enderecoTexto: text('endereco_texto').notNull(),
   /** Imagens enviadas pelo app (caminho /imagens/<id>). */
   logoUrl: text('logo_url'),

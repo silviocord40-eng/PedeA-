@@ -213,7 +213,9 @@ function CartaoFidelidade({ meta, saldo }: { meta: number; saldo?: SaldoFidelida
   const progresso = saldo?.progresso ?? 0;
   const ganhos = saldo?.disponiveis ?? 0;
   const detalhe = ganhos
-    ? `Prêmio conquistado! Você tem ${ganhos} grátis para usar no próximo pedido deste produto.`
+    ? `Prêmio conquistado! Você completou ${meta} de ${meta} e tem ${ganhos} grátis para usar.${
+        progresso ? ` Já conta ${progresso} para o próximo.` : ''
+      }`
     : saldo
       ? progresso
         ? `Você já comprou ${progresso} de ${meta}. Faltam ${meta - progresso} para ganhar 1 grátis.`

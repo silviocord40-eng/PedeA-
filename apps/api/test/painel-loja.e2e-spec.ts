@@ -87,6 +87,24 @@ describe('painel: dados da loja, horários, cardápio e profissionais', () => {
       .expect(400);
   });
 
+  it('a loja salva o WhatsApp e o cliente vê no link', async () => {
+    const { dono, slug } = await loja('27955550012', 'Zap Burguer', '11.222.333/0001-81');
+    const sem = await http().get(`/lojas/link/${slug}`).expect(200);
+    expect(sem.body.restaurante.whatsapp).toBeNull();
+    await http().patch('/restaurantes/meu').set('Authorization', dono).send({ whatsapp: '123' }).expect(400);
+    const r = await http()
+      .patch('/restaurantes/meu')
+      .set('Authorization', dono)
+      .send({ whatsapp: '(27) 99888-7766' })
+      .expect(200);
+    expect(r.body.whatsapp).toBe('+5527998887766');
+    const publico = await http().get(`/lojas/link/${slug}`).expect(200);
+    expect(publico.body.restaurante.whatsapp).toBe('+5527998887766');
+    await http().patch('/restaurantes/meu').set('Authorization', dono).send({ whatsapp: '' }).expect(200);
+    const apagado = await http().get(`/lojas/link/${slug}`).expect(200);
+    expect(apagado.body.restaurante.whatsapp).toBeNull();
+  });
+
   it('o produto tem tempo de preparo e o profissional tem endereço e descrição da função', async () => {
     const { dono, slug } = await loja('27955550012', 'Casa do Peixe', '11.444.777/0001-61');
     const item = await http()

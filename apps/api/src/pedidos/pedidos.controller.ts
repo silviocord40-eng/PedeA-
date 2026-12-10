@@ -74,7 +74,7 @@ export class ClientePedidosController {
   criar(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Body() corpo: unknown) {
     const forma = textoObrigatorio(corpo, 'formaPagamento', 'a forma de pagamento');
     if (!(FORMAS_PAGAMENTO as readonly string[]).includes(forma)) {
-      throw new BadRequestException('Forma de pagamento deve ser pix, cartao, dinheiro ou debito.');
+      throw new BadRequestException(`Forma de pagamento deve ser uma destas: ${FORMAS_PAGAMENTO.join(', ')}.`);
     }
     return this.pedidos.criarDelivery(
       u,
