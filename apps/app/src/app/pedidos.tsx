@@ -2,6 +2,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable } from 'react-native';
 
+import { podeAvaliar } from '@/components/avaliar-pedido';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { useTheme } from '@/hooks/use-theme';
@@ -50,6 +51,13 @@ export default function MeusPedidos() {
                 <ThemedText type="smallBold" style={{ color: tema.primary, letterSpacing: 2 }}>
                   {p.codigoEntrega}
                 </ThemedText>
+              </ThemedText>
+            ) : null}
+            {podeAvaliar(p) ? (
+              <ThemedText type="small" style={{ color: tema.primary }}>
+                {p.avaliacaoNota !== null && p.avaliacaoNota !== undefined
+                  ? `Sua avaliação: ${p.avaliacaoNota}/10`
+                  : 'Toque para avaliar o pedido (0 a 10)'}
               </ThemedText>
             ) : null}
           </Cartao>

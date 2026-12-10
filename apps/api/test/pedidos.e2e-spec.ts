@@ -152,6 +152,8 @@ describe('pedidos', () => {
 
     const visto = await http().get(`/pedidos/${pedidoId}`).set('Authorization', cliente).expect(200);
     expect(visto.body.status).toBe('pronto');
+    // Antes de chegar, ainda não dá para avaliar.
+    await http().post(`/pedidos/${pedidoId}/avaliacao`).set('Authorization', cliente).send({ nota: 10 }).expect(400);
     expect(visto.body.codigoEntrega).toMatch(/^\d{4}$/);
     expect(visto.body.entregador).toBeNull();
 
@@ -218,6 +220,23 @@ describe('pedidos', () => {
       'em_rota',
       'entregue',
     ]);
+    expect(fim.body.avaliacaoNota).toBeNull();
+
+    // Depois que chega, o cliente avalia de 0 a 10, com uma observação, uma vez só.
+    await http().post(`/pedidos/${pedidoId}/avaliacao`).set('Authorization', cliente).send({ nota: 11 }).expect(400);
+    await http().post(`/pedidos/${pedidoId}/avaliacao`).set('Authorization', cliente).send({ nota: -1 }).expect(400);
+    await http().post(`/pedidos/${pedidoId}/avaliacao`).set('Authorization', estranho).send({ nota: 0 }).expect(404);
+    const avaliado = await http()
+      .post(`/pedidos/${pedidoId}/avaliacao`)
+      .set('Authorization', cliente)
+      .send({ nota: 9, observacao: '  Chegou quentinho  ' })
+      .expect(200);
+    expect(avaliado.body).toMatchObject({ avaliacaoNota: 9, avaliacaoObservacao: 'Chegou quentinho' });
+    expect(avaliado.body.avaliadoEm).toBeTruthy();
+    await http().post(`/pedidos/${pedidoId}/avaliacao`).set('Authorization', cliente).send({ nota: 3 }).expect(400);
+    // A loja vê a avaliação no painel.
+    const todos = await http().get('/restaurantes/meu/pedidos?todos=sim').set('Authorization', loja.dono).expect(200);
+    expect(todos.body[0]).toMatchObject({ avaliacaoNota: 9, avaliacaoObservacao: 'Chegou quentinho' });
   });
 
   it('entregadores: cadastro com moto, edição, telefone repetido e remoção', async () => {

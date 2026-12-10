@@ -275,6 +275,12 @@ function CartaoPedido({
         </ThemedText>
       ))}
       {pedido.observacao ? <ThemedText type="small">Obs.: {pedido.observacao}</ThemedText> : null}
+      {pedido.avaliacaoNota !== null && pedido.avaliacaoNota !== undefined ? (
+        <ThemedText type="small" style={{ fontWeight: 700 }}>
+          Avaliação do cliente: {pedido.avaliacaoNota}/10
+          {pedido.avaliacaoObservacao ? ` · “${pedido.avaliacaoObservacao}”` : ''}
+        </ThemedText>
+      ) : null}
       {resumoPagamento(pedido) ? (
         <ThemedText type="small" style={pagaNaEntrega(pedido.formaPagamento) ? { fontWeight: 700 } : undefined}>
           {resumoPagamento(pedido)}

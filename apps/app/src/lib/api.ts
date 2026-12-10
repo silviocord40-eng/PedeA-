@@ -364,8 +364,14 @@ export interface Pedido {
   distanciaEntregaMetros?: number | null;
   totalCentavos: number;
   observacao: string | null;
+  /** Avaliação do cliente depois que o pedido chega: nota de 0 a 10 e observação opcional. */
+  avaliacaoNota?: number | null;
+  avaliacaoObservacao?: string | null;
+  avaliadoEm?: string | null;
   criadoEm: string;
   codigoEntrega?: string;
+  /** Pedido de antes de uma sessão só com o celular: vem com os dados pessoais escondidos. */
+  mascarado?: boolean;
   entregador?: Entregador | null;
   /** Garçom que atendeu (pedidos de mesa). */
   garcom?: { id: string; nome: string } | null;

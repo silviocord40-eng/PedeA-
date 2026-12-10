@@ -344,6 +344,28 @@ export class PedidosService {
     return this.detalhe(pedido.id);
   }
 
+  /** O cliente avalia o pedido uma vez, depois que ele chega (entregue ou retirado). */
+  async avaliarComoCliente(
+    cliente: Usuario,
+    pedidoId: string,
+    avaliacao: { nota: number; observacao: string | null },
+    acesso: Acesso = ACESSO_COMPLETO,
+  ) {
+    const pedido = await this.buscar(pedidoId);
+    if (pedido.clienteId !== cliente.id) throw new NotFoundException('Pedido não encontrado.');
+    if (this.antigoParaSessao(pedido, cliente, acesso)) {
+      throw new ForbiddenException('Para avaliar este pedido, entre com o código por SMS ou com a senha.');
+    }
+    if (pedido.status !== 'entregue') throw new BadRequestException('Dá para avaliar o pedido depois que ele chegar.');
+    const [atualizado] = await this.db
+      .update(pedidos)
+      .set({ avaliacaoNota: avaliacao.nota, avaliacaoObservacao: avaliacao.observacao, avaliadoEm: new Date() })
+      .where(and(eq(pedidos.id, pedido.id), isNull(pedidos.avaliacaoNota)))
+      .returning({ id: pedidos.id });
+    if (!atualizado) throw new BadRequestException('Este pedido já foi avaliado.');
+    return this.doCliente(cliente, pedido.id, acesso);
+  }
+
   private async mudarStatus(
     pedido: Pedido,
     para: StatusPedido,

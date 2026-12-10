@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 
 import { AcompanharPedido } from '@/components/acompanhar-pedido';
+import { AvaliarPedido } from '@/components/avaliar-pedido';
 import { Miniatura } from '@/components/campo-foto';
 import { MapaEntregador } from '@/components/mapa-entregador';
 import { linkDaPosicao } from '@/components/mapa-url';
@@ -70,6 +71,8 @@ export default function PedidoTela() {
         {pedido.restaurante ? `${pedido.restaurante} · ` : ''}
         {formatarData(pedido.criadoEm)}
       </ThemedText>
+
+      <AvaliarPedido pedido={pedido} token={token} aoAvaliar={setPedido} />
 
       {pedido.codigoEntrega && !aguardando && !encerrado && pedido.status !== 'entregue' ? (
         <View
