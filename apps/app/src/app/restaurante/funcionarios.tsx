@@ -332,7 +332,7 @@ export default function FuncionariosTela() {
       <ThemedText type="subtitle">Profissionais</ThemedText>
       <ThemedText themeColor="textSecondary">
         Sua equipe e a função de cada um. Use a chave para desabilitar alguém por um tempo: ele não entra no painel, mas
-        continua nos relatórios. O que cada função acessa no painel fica em Minha loja.
+        continua nos relatórios. O que cada função acessa no painel fica no ícone Funções e acessos.
       </ThemedText>
 
       {editando ? null : formulario}
