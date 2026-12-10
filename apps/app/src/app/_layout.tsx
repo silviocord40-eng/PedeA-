@@ -34,6 +34,7 @@ export default function Layout() {
                 <Stack.Screen name="restaurante/clientes" options={{ title: 'Clientes' }} />
                 <Stack.Screen name="restaurante/despesas" options={{ title: 'Despesas' }} />
                 <Stack.Screen name="restaurante/fornecedores" options={{ title: 'Fornecedores' }} />
+                <Stack.Screen name="restaurante/documentos" options={{ title: 'Documentação' }} />
                 <Stack.Screen name="restaurante/metricas" options={{ title: 'Relatórios gerenciais' }} />
                 <Stack.Screen name="loja/[id]" options={{ title: 'Cardápio' }} />
                 <Stack.Screen name="carrinho" options={{ title: 'Carrinho' }} />
