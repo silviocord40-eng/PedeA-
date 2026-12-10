@@ -116,4 +116,67 @@ describe('login com celular e senha', () => {
       .send({ telefone: '27900000009', codigo: '123456', senha: 'nova1234' })
       .expect(404);
   });
+
+  it('trocar senha logado: confere a atual, trava após 5 erros e conta sem senha cria a primeira', async () => {
+    const c = await codigo('27966660004');
+    const r = await http()
+      .post('/auth/cadastrar')
+      .send({
+        nome: 'Lia',
+        telefone: '27966660004',
+        senha: 'segredo1',
+        codigo: c,
+      })
+      .expect(201);
+    const auth = `Bearer ${r.body.token}`;
+
+    await http().post('/auth/trocar-senha').send({ senhaAtual: 'segredo1', novaSenha: 'nova1234' }).expect(401);
+    await http().post('/auth/trocar-senha').set('Authorization', auth).send({ novaSenha: 'nova1234' }).expect(400);
+    await http()
+      .post('/auth/trocar-senha')
+      .set('Authorization', auth)
+      .send({ senhaAtual: 'segredo1', novaSenha: '123' })
+      .expect(400);
+    const errada = await http()
+      .post('/auth/trocar-senha')
+      .set('Authorization', auth)
+      .send({ senhaAtual: 'errada', novaSenha: 'nova1234' })
+      .expect(401);
+    expect(errada.body.message).toBe('A senha atual está errada.');
+    const ok = await http()
+      .post('/auth/trocar-senha')
+      .set('Authorization', auth)
+      .send({ senhaAtual: 'segredo1', novaSenha: 'nova1234' })
+      .expect(200);
+    expect(ok.body.temSenha).toBe(true);
+    expect(JSON.stringify(ok.body)).not.toMatch(/senhaHash|nova1234/);
+    await http().post('/auth/login').send({ telefone: '27966660004', senha: 'segredo1' }).expect(401);
+    await http().post('/auth/login').send({ telefone: '27966660004', senha: 'nova1234' }).expect(200);
+
+    for (let i = 0; i < 5; i++) {
+      await http()
+        .post('/auth/trocar-senha')
+        .set('Authorization', auth)
+        .send({ senhaAtual: 'errada', novaSenha: 'outra123' })
+        .expect(401);
+    }
+    await http()
+      .post('/auth/trocar-senha')
+      .set('Authorization', auth)
+      .send({ senhaAtual: 'nova1234', novaSenha: 'outra123' })
+      .expect(429);
+
+    // Conta antiga, só com SMS: cria a primeira senha sem informar a atual.
+    const c2 = await codigo('27966660005');
+    const antigo = await http()
+      .post('/auth/entrar')
+      .send({ telefone: '27966660005', codigo: c2, nome: 'Antigo' })
+      .expect(200);
+    await http()
+      .post('/auth/trocar-senha')
+      .set('Authorization', `Bearer ${antigo.body.token}`)
+      .send({ novaSenha: 'primeira1' })
+      .expect(200);
+    await http().post('/auth/login').send({ telefone: '27966660005', senha: 'primeira1' }).expect(200);
+  });
 });

@@ -277,24 +277,7 @@ export class AuthService {
     if (!usuario.senhaHash) {
       throw new UnauthorizedException('Sua conta ainda não tem senha. Toque em "Esqueci minha senha" para criar uma.');
     }
-    if (usuario.senhaTravadaAte && usuario.senhaTravadaAte > new Date()) {
-      throw new HttpException(
-        'Muitas tentativas erradas. Espere 15 minutos ou use "Esqueci minha senha".',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-    if (!(await senhaConfere(senha, usuario.senhaHash))) {
-      const tentativas = usuario.tentativasSenha + 1;
-      await this.db
-        .update(usuarios)
-        .set(
-          tentativas >= MAX_ERROS_SENHA
-            ? { tentativasSenha: 0, senhaTravadaAte: new Date(Date.now() + TRAVA_SENHA_MS) }
-            : { tentativasSenha: tentativas },
-        )
-        .where(eq(usuarios.id, usuario.id));
-      throw erro;
-    }
+    await this.conferirSenha(usuario as Usuario & { senhaHash: string }, senha, erro);
     const [ok] = await this.db
       .update(usuarios)
       .set({ tentativasSenha: 0, senhaTravadaAte: null })
@@ -316,5 +299,59 @@ export class AuthService {
       .where(eq(usuarios.id, usuario.id))
       .returning();
     return this.sessao(await this.ajustarPapel(atualizado!));
+  }
+
+  /**
+   * Confere a senha. Depois de 5 erros seguidos, trava por 15 minutos (vale para o login e para trocar a senha).
+   * Senha certa zera os erros.
+   */
+  private async conferirSenha(usuario: Usuario & { senhaHash: string }, senha: string, erro: HttpException) {
+    if (usuario.senhaTravadaAte && usuario.senhaTravadaAte > new Date()) {
+      throw new HttpException(
+        'Muitas tentativas erradas. Espere 15 minutos ou use "Esqueci minha senha".',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (!(await senhaConfere(senha, usuario.senhaHash))) {
+      const tentativas = usuario.tentativasSenha + 1;
+      await this.db
+        .update(usuarios)
+        .set(
+          tentativas >= MAX_ERROS_SENHA
+            ? {
+                tentativasSenha: 0,
+                senhaTravadaAte: new Date(Date.now() + TRAVA_SENHA_MS),
+              }
+            : { tentativasSenha: tentativas },
+        )
+        .where(eq(usuarios.id, usuario.id));
+      throw erro;
+    }
+  }
+
+  /**
+   * Trocar senha, já logado: confere a senha atual e grava a nova.
+   * Conta antiga, ainda sem senha, cria a primeira sem informar a atual (a sessão já foi aberta com o código por SMS).
+   */
+  async trocarSenha(usuario: Usuario, senhaAtual: string | undefined, novaSenha: string) {
+    const senha = senhaValida(novaSenha);
+    if (usuario.senhaHash) {
+      if (!senhaAtual) throw new BadRequestException('Informe a senha atual.');
+      await this.conferirSenha(
+        usuario as Usuario & { senhaHash: string },
+        senhaAtual,
+        new UnauthorizedException('A senha atual está errada.'),
+      );
+    }
+    const [atualizado] = await this.db
+      .update(usuarios)
+      .set({
+        senhaHash: await gerarHashSenha(senha),
+        tentativasSenha: 0,
+        senhaTravadaAte: null,
+      })
+      .where(eq(usuarios.id, usuario.id))
+      .returning();
+    return publicarUsuario(atualizado!);
   }
 }

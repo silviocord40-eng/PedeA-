@@ -195,7 +195,8 @@ export function Pilulas<T extends string>({
 const estilos = StyleSheet.create({
   pilulas: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   pilula: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },
-  rolagem: { flexGrow: 1, alignItems: 'center', padding: Spacing.four },
+  // Embaixo sobra espaço para o botão fixo do WhatsApp não cobrir o fim da tela.
+  rolagem: { flexGrow: 1, alignItems: 'center', padding: Spacing.four, paddingBottom: 96 },
   conteudo: { width: '100%', maxWidth: Math.min(MaxContentWidth, 480), gap: Spacing.three },
   rodape: { alignItems: 'center', paddingHorizontal: Spacing.four, paddingVertical: Spacing.three, borderTopWidth: 1 },
   campo: { borderWidth: 1, borderRadius: 12, paddingHorizontal: Spacing.three, paddingVertical: 12, fontSize: 16 },
