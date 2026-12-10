@@ -27,27 +27,12 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   fromDriver: (v) => (Buffer.isBuffer(v) ? v : Buffer.from(v as Uint8Array)),
 });
 
-const criadoEm = () =>
-  timestamp('criado_em', { withTimezone: true }).notNull().defaultNow();
+const criadoEm = () => timestamp('criado_em', { withTimezone: true }).notNull().defaultNow();
 
 /** funcionario: profissional do restaurante com acesso ao painel, conforme a função. */
-export const papelUsuario = pgEnum('papel_usuario', [
-  'cliente',
-  'restaurante',
-  'entregador',
-  'admin',
-  'funcionario',
-]);
-export const situacaoCadastro = pgEnum('situacao_cadastro', [
-  'pendente',
-  'aprovado',
-  'recusado',
-]);
-export const modoPedido = pgEnum('modo_pedido', [
-  'delivery',
-  'mesa',
-  'retirada',
-]);
+export const papelUsuario = pgEnum('papel_usuario', ['cliente', 'restaurante', 'entregador', 'admin', 'funcionario']);
+export const situacaoCadastro = pgEnum('situacao_cadastro', ['pendente', 'aprovado', 'recusado']);
+export const modoPedido = pgEnum('modo_pedido', ['delivery', 'mesa', 'retirada']);
 export const statusPedido = pgEnum('status_pedido', [
   'aguardando_pagamento',
   'pago',
@@ -61,12 +46,7 @@ export const statusPedido = pgEnum('status_pedido', [
   'servido',
   'cancelado',
 ]);
-export const statusCobranca = pgEnum('status_cobranca', [
-  'pendente',
-  'paga',
-  'falhou',
-  'estornada',
-]);
+export const statusCobranca = pgEnum('status_cobranca', ['pendente', 'paga', 'falhou', 'estornada']);
 /** pix e cartao (crédito) são pagos pelo app; as outras, na entrega ou na retirada. */
 export const formaPagamento = pgEnum('forma_pagamento', [
   'pix',
@@ -76,19 +56,9 @@ export const formaPagamento = pgEnum('forma_pagamento', [
   'pix_entrega',
   'credito_entrega',
 ]);
-export const situacaoComanda = pgEnum('situacao_comanda', [
-  'aberta',
-  'fechada',
-  'cancelada',
-]);
+export const situacaoComanda = pgEnum('situacao_comanda', ['aberta', 'fechada', 'cancelada']);
 /** Como o caixa recebeu a comanda; "app" = já pago pelo app (Pix ou crédito online). */
-export const formaRecebimento = pgEnum('forma_recebimento', [
-  'dinheiro',
-  'debito',
-  'credito',
-  'pix',
-  'app',
-]);
+export const formaRecebimento = pgEnum('forma_recebimento', ['dinheiro', 'debito', 'credito', 'pix', 'app']);
 
 /** Qualquer pessoa que entra no app: cliente, equipe do restaurante, entregador ou admin. */
 export const usuarios = pgTable('usuarios', {
@@ -170,9 +140,7 @@ export const restaurantes = pgTable('restaurantes', {
   taxaEntregaCentavos: integer('taxa_entrega_centavos').notNull().default(0),
   /** Cobrança por distância: valor de cada km a mais. null = taxa fixa (regras em @pedeai/shared). */
   taxaPorKmCentavos: integer('taxa_por_km_centavos'),
-  distanciaInclusaMetros: integer('distancia_inclusa_metros')
-    .notNull()
-    .default(0),
+  distanciaInclusaMetros: integer('distancia_inclusa_metros').notNull().default(0),
   /** Pedidos a partir deste valor (produtos, já com descontos) não pagam entrega. null = sem entrega grátis. */
   entregaGratisAcimaCentavos: integer('entrega_gratis_acima_centavos'),
   /** Distância máxima de entrega; null = sem limite. */
@@ -201,9 +169,7 @@ export const assinaturas = pgTable('assinaturas', {
     .notNull()
     .unique()
     .references(() => restaurantes.id, { onDelete: 'cascade' }),
-  testeIniciadoEm: timestamp('teste_iniciado_em', {
-    withTimezone: true,
-  }).notNull(),
+  testeIniciadoEm: timestamp('teste_iniciado_em', { withTimezone: true }).notNull(),
   pagoAte: timestamp('pago_ate', { withTimezone: true }),
   assinaturaGatewayId: text('assinatura_gateway_id'),
   criadoEm: criadoEm(),
@@ -243,12 +209,7 @@ export const entregadores = pgTable(
     ativo: boolean('ativo').notNull().default(true),
     criadoEm: criadoEm(),
   },
-  (t) => [
-    uniqueIndex('entregador_restaurante_telefone').on(
-      t.restauranteId,
-      t.telefone,
-    ),
-  ],
+  (t) => [uniqueIndex('entregador_restaurante_telefone').on(t.restauranteId, t.telefone)],
 );
 
 /**
@@ -301,9 +262,7 @@ export const mesas = pgTable(
     codigoQr: text('codigo_qr').notNull().unique(),
     ativa: boolean('ativa').notNull().default(true),
     /** Garçom responsável pela mesa: os pedidos dela contam para a comissão dele. */
-    garcomId: uuid('garcom_id').references(() => funcionarios.id, {
-      onDelete: 'set null',
-    }),
+    garcomId: uuid('garcom_id').references(() => funcionarios.id, { onDelete: 'set null' }),
   },
   (t) => [uniqueIndex('mesa_restaurante_numero').on(t.restauranteId, t.numero)],
 );
@@ -314,9 +273,7 @@ export const contasMesa = pgTable('contas_mesa', {
   mesaId: uuid('mesa_id')
     .notNull()
     .references(() => mesas.id),
-  abertaEm: timestamp('aberta_em', { withTimezone: true })
-    .notNull()
-    .defaultNow(),
+  abertaEm: timestamp('aberta_em', { withTimezone: true }).notNull().defaultNow(),
   pagaEm: timestamp('paga_em', { withTimezone: true }),
   /** O cliente pediu, pelo QR Code, para fechar a comanda; e como prefere pagar (opcional). */
   fechamentoPedidoEm: timestamp('fechamento_pedido_em', { withTimezone: true }),
@@ -341,9 +298,7 @@ export const itensCardapio = pgTable(
     restauranteId: uuid('restaurante_id')
       .notNull()
       .references(() => restaurantes.id, { onDelete: 'cascade' }),
-    categoriaId: uuid('categoria_id').references(() => categorias.id, {
-      onDelete: 'set null',
-    }),
+    categoriaId: uuid('categoria_id').references(() => categorias.id, { onDelete: 'set null' }),
     nome: text('nome').notNull(),
     descricao: text('descricao'),
     precoCentavos: integer('preco_centavos').notNull(),
@@ -415,9 +370,7 @@ export const pedidos = pgTable(
     /** Nome que o cliente da mesa informa (não precisa de conta para pedir na mesa). */
     nomeCliente: text('nome_cliente'),
     /** Garçom que atendeu o pedido da mesa e a comissão dele naquele momento (pontos-base: 1000 = 10%). */
-    garcomId: uuid('garcom_id').references(() => funcionarios.id, {
-      onDelete: 'set null',
-    }),
+    garcomId: uuid('garcom_id').references(() => funcionarios.id, { onDelete: 'set null' }),
     comissaoPontosBase: integer('comissao_pontos_base'),
     subtotalCentavos: integer('subtotal_centavos').notNull(),
     totalCentavos: integer('total_centavos').notNull(),
@@ -436,9 +389,7 @@ export const itensPedido = pgTable('itens_pedido', {
   pedidoId: uuid('pedido_id')
     .notNull()
     .references(() => pedidos.id, { onDelete: 'cascade' }),
-  itemId: uuid('item_id').references(() => itensCardapio.id, {
-    onDelete: 'set null',
-  }),
+  itemId: uuid('item_id').references(() => itensCardapio.id, { onDelete: 'set null' }),
   /** Nome e preço copiados no momento do pedido, para o histórico não mudar se o cardápio mudar. */
   nome: text('nome').notNull(),
   precoUnitarioCentavos: integer('preco_unitario_centavos').notNull(),
@@ -465,27 +416,17 @@ export const caixas = pgTable(
     restauranteId: uuid('restaurante_id')
       .notNull()
       .references(() => restaurantes.id, { onDelete: 'cascade' }),
-    valorInicialCentavos: integer('valor_inicial_centavos')
-      .notNull()
-      .default(0),
-    abertoPor: uuid('aberto_por').references(() => usuarios.id, {
-      onDelete: 'set null',
-    }),
-    abertoEm: timestamp('aberto_em', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
-    fechadoPor: uuid('fechado_por').references(() => usuarios.id, {
-      onDelete: 'set null',
-    }),
+    valorInicialCentavos: integer('valor_inicial_centavos').notNull().default(0),
+    abertoPor: uuid('aberto_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    abertoEm: timestamp('aberto_em', { withTimezone: true }).notNull().defaultNow(),
+    fechadoPor: uuid('fechado_por').references(() => usuarios.id, { onDelete: 'set null' }),
     fechadoEm: timestamp('fechado_em', { withTimezone: true }),
     esperado: jsonb('esperado').$type<ValoresPorForma>(),
     contado: jsonb('contado').$type<ValoresPorForma>(),
     observacao: text('observacao'),
   },
   (t) => [
-    uniqueIndex('caixa_aberto_por_restaurante')
-      .on(t.restauranteId)
-      .where(sql`${t.fechadoEm} is null`),
+    uniqueIndex('caixa_aberto_por_restaurante').on(t.restauranteId).where(sql`${t.fechadoEm} is null`),
     index('caixa_restaurante_aberto_em').on(t.restauranteId, t.abertoEm),
   ],
 );
@@ -515,22 +456,13 @@ export const comandas = pgTable(
     forma: formaRecebimento('forma'),
     recebidoCentavos: integer('recebido_centavos'),
     trocoCentavos: integer('troco_centavos'),
-    fechadaPor: uuid('fechada_por').references(() => usuarios.id, {
-      onDelete: 'set null',
-    }),
+    fechadaPor: uuid('fechada_por').references(() => usuarios.id, { onDelete: 'set null' }),
     /** Caixa (turno) em que a comanda foi recebida. */
-    caixaId: uuid('caixa_id').references(() => caixas.id, {
-      onDelete: 'set null',
-    }),
-    abertaEm: timestamp('aberta_em', { withTimezone: true })
-      .notNull()
-      .defaultNow(),
+    caixaId: uuid('caixa_id').references(() => caixas.id, { onDelete: 'set null' }),
+    abertaEm: timestamp('aberta_em', { withTimezone: true }).notNull().defaultNow(),
     fechadaEm: timestamp('fechada_em', { withTimezone: true }),
   },
-  (t) => [
-    index('comanda_restaurante_dia').on(t.restauranteId, t.dia),
-    index('comanda_restaurante_situacao').on(t.restauranteId, t.situacao),
-  ],
+  (t) => [index('comanda_restaurante_dia').on(t.restauranteId, t.dia), index('comanda_restaurante_situacao').on(t.restauranteId, t.situacao)],
 );
 
 /** Histórico de cada mudança de status: quem mudou e quando. */
