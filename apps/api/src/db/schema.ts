@@ -438,9 +438,30 @@ export const despesas = pgTable(
     categoria: text('categoria').notNull(),
     valorCentavos: integer('valor_centavos').notNull(),
     tipo: text('tipo').$type<'fixa' | 'avulsa'>().notNull(),
+    /** Compra de fornecedor: quem vendeu e o número da nota fiscal. */
+    fornecedorId: uuid('fornecedor_id').references(() => fornecedores.id),
+    numeroNf: text('numero_nf'),
     data: text('data').notNull(),
     fimMes: text('fim_mes'),
     criadoEm: criadoEm(),
   },
   (t) => [index('despesa_restaurante').on(t.restauranteId)],
+);
+
+/** Fornecedores do restaurante. Removido = ativo false (continua nas despesas antigas). */
+export const fornecedores = pgTable(
+  'fornecedores',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    nome: text('nome').notNull(),
+    /** Só os 14 dígitos. */
+    cnpj: text('cnpj').notNull(),
+    telefone: text('telefone'),
+    ativo: boolean('ativo').notNull().default(true),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('fornecedor_restaurante').on(t.restauranteId)],
 );

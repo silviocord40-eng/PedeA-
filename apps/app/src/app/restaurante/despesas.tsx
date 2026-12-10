@@ -6,7 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type CategoriaDespesa, type Despesa, ErroApi, ROTULO_DESPESA } from '@/lib/api';
+import { api, type CategoriaDespesa, type Despesa, ErroApi, type Fornecedor, ROTULO_DESPESA } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
@@ -67,6 +67,8 @@ const VAZIO = {
   descricao: '',
   valor: '',
   dia: '',
+  fornecedorId: null as string | null,
+  numeroNf: '',
 };
 
 /** Despesas do restaurante, mês a mês. Entram no lucro líquido dos relatórios gerenciais. */
@@ -76,6 +78,7 @@ export default function DespesasTela() {
   const [mes, setMes] = useState(hojeLocal().slice(0, 7));
   const [dados, setDados] = useState<{ totalCentavos: number; despesas: Despesa[] } | null>(null);
   const [form, setForm] = useState({ ...VAZIO, dia: diaBr(hojeLocal()) });
+  const [fornecedores, setFornecedores] = useState<Fornecedor[]>([]);
   const [editando, setEditando] = useState<string | null>(null);
   const [apagando, setApagando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -93,6 +96,13 @@ export default function DespesasTela() {
   useEffect(() => {
     carregar();
   }, [carregar]);
+
+  useEffect(() => {
+    if (token)
+      api<Fornecedor[]>('/restaurantes/meu/fornecedores', { token })
+        .then(setFornecedores)
+        .catch(() => {});
+  }, [token]);
 
   const valor = lerValor(form.valor);
   const dia = lerDia(form.dia);
@@ -120,10 +130,16 @@ export default function DespesasTela() {
 
   async function salvar() {
     const corpo = {
-      descricao: form.descricao.trim() || ROTULO_DESPESA[form.categoria!],
+      descricao:
+        form.descricao.trim() ||
+        (form.fornecedorId
+          ? `Compra ${fornecedores.find((f) => f.id === form.fornecedorId)?.nome ?? ''}`.trim()
+          : ROTULO_DESPESA[form.categoria!]),
       categoria: form.categoria,
       valorCentavos: valor,
       tipo: form.tipo,
+      fornecedorId: form.fornecedorId,
+      numeroNf: form.numeroNf.trim() || null,
       // A fixa começa no mês que está na tela (ou mantém o início, ao editar).
       data:
         form.tipo === 'avulsa'
@@ -151,7 +167,13 @@ export default function DespesasTela() {
       descricao: d.descricao,
       valor: (d.valorCentavos / 100).toFixed(2).replace('.', ','),
       dia: d.tipo === 'avulsa' ? diaBr(d.data) : diaBr(hojeLocal()),
+      fornecedorId: d.fornecedorId,
+      numeroNf: d.numeroNf ?? '',
     });
+    // Fornecedor removido da lista: mostra na escolha para não perder a ligação.
+    if (d.fornecedor && !fornecedores.some((f) => f.id === d.fornecedor!.id)) {
+      setFornecedores((l) => [...l, d.fornecedor!]);
+    }
   }
 
   const fixas = dados?.despesas.filter((d) => d.tipo === 'fixa') ?? [];
@@ -224,12 +246,51 @@ export default function DespesasTela() {
         </View>
         <Campo
           rotulo="Descrição (opcional)"
-          placeholder={form.categoria ? ROTULO_DESPESA[form.categoria] : 'Ex.: Conta de luz de dezembro'}
+          placeholder={
+            form.fornecedorId
+              ? `Compra ${fornecedores.find((f) => f.id === form.fornecedorId)?.nome ?? ''}`
+              : form.categoria
+                ? ROTULO_DESPESA[form.categoria]
+                : 'Ex.: Conta de luz de dezembro'
+          }
           value={form.descricao}
           onChangeText={(descricao) => setForm((f) => ({ ...f, descricao }))}
         />
+        <View style={{ gap: Spacing.one }}>
+          <ThemedText type="smallBold">Fornecedor (opcional)</ThemedText>
+          {fornecedores.length ? (
+            <Pilulas
+              opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...fornecedores.map((f) => ({ valor: f.id, rotulo: f.nome }))]}
+              valor={form.fornecedorId ?? ''}
+              aoEscolher={(id) =>
+                setForm((f) => ({
+                  ...f,
+                  fornecedorId: id || null,
+                  categoria: f.categoria ?? (id ? 'fornecedores' : null),
+                }))
+              }
+            />
+          ) : null}
+          <Pressable accessibilityRole="link" onPress={() => router.push('/restaurante/fornecedores')}>
+            <ThemedText type="small" style={{ color: tema.primary }}>
+              {fornecedores.length ? 'Cadastrar outro fornecedor' : 'Cadastrar fornecedores'}
+            </ThemedText>
+          </Pressable>
+        </View>
         <Campo
-          rotulo={form.tipo === 'fixa' ? 'Valor por mês (R$)' : 'Valor (R$)'}
+          rotulo="Número da NF (opcional)"
+          placeholder="Ex.: 000123"
+          value={form.numeroNf}
+          onChangeText={(numeroNf) => setForm((f) => ({ ...f, numeroNf }))}
+        />
+        <Campo
+          rotulo={
+            form.fornecedorId || form.numeroNf.trim()
+              ? 'Valor da NF (R$)'
+              : form.tipo === 'fixa'
+                ? 'Valor por mês (R$)'
+                : 'Valor (R$)'
+          }
           placeholder="Ex.: 3.500,00"
           keyboardType="decimal-pad"
           value={form.valor}
@@ -282,6 +343,16 @@ export default function DespesasTela() {
                         ? `todo mês desde ${mesBr(d.data)}${d.fimMes ? ` até ${mesBr(d.fimMes)}` : ''}`
                         : diaBr(d.data)}
                     </ThemedText>
+                    {d.fornecedor || d.numeroNf ? (
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {[
+                          d.fornecedor ? `${d.fornecedor.nome} (CNPJ ${d.fornecedor.cnpj})` : null,
+                          d.numeroNf ? `NF ${d.numeroNf}` : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </ThemedText>
+                    ) : null}
                   </View>
                   <ThemedText type="smallBold">{formatarPreco(d.valorCentavos)}</ThemedText>
                 </View>

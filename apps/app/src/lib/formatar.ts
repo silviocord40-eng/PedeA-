@@ -6,6 +6,17 @@ export function mascaraCelular(valor: string): string {
   return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
 }
 
+/** Telefone fixo ou celular: (27) 3333-4444 ou (27) 99999-9999. */
+export function mascaraTelefone(valor: string): string {
+  const d = valor.replace(/\D/g, '').slice(0, 11);
+  if (d.length < 11) {
+    if (d.length <= 2) return d.length ? `(${d}` : '';
+    if (d.length <= 6) return `(${d.slice(0, 2)}) ${d.slice(2)}`;
+    return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  }
+  return mascaraCelular(d);
+}
+
 /** Aplica a máscara 00.000.000/0000-00 enquanto a pessoa digita. */
 export function mascaraCnpj(valor: string): string {
   const d = valor.replace(/\D/g, '').slice(0, 14);
