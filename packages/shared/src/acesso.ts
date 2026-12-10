@@ -3,7 +3,16 @@
  * O dono escolhe por função; sem escolha, valem os acessos padrão abaixo.
  * Cadastro de profissionais e permissões é só do dono.
  */
-export const AREAS = ['pedidos', 'mesas', 'cardapio', 'entregadores', 'clientes', 'relatorios', 'loja'] as const;
+export const AREAS = [
+  'pedidos',
+  'mesas',
+  'cardapio',
+  'entregadores',
+  'entregas',
+  'clientes',
+  'relatorios',
+  'loja',
+] as const;
 export type Area = (typeof AREAS)[number];
 
 export const ROTULO_AREA: Record<Area, string> = {
@@ -11,6 +20,8 @@ export const ROTULO_AREA: Record<Area, string> = {
   mesas: 'Mesas e QR Code',
   cardapio: 'Cardápio',
   entregadores: 'Entregadores',
+  /** As entregas que o restaurante escolheu para o próprio profissional fazer. */
+  entregas: 'Minhas entregas',
   clientes: 'Clientes',
   relatorios: 'Relatórios gerenciais',
   loja: 'Minha loja (dados, horários, abrir e fechar)',
@@ -34,8 +45,9 @@ export const PERMISSOES_PADRAO: Record<Cargo, readonly Area[]> = {
   caixa: ['pedidos', 'mesas', 'relatorios'],
   cozinheiro: ['pedidos'],
   auxiliar_cozinha: ['pedidos'],
-  entregador: ['pedidos', 'entregadores'],
-  gerente: AREAS,
+  entregador: ['pedidos', 'entregadores', 'entregas'],
+  // O gerente vê tudo do painel, menos a tela de quem faz as entregas.
+  gerente: AREAS.filter((a) => a !== 'entregas'),
   outro: ['pedidos'],
 };
 

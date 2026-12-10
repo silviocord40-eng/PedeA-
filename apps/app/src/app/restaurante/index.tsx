@@ -24,7 +24,8 @@ type Estado =
 export default function MeuRestauranteTela() {
   const { token } = useExigirLogin();
   const [estado, setEstado] = useState<Estado>({ tipo: 'carregando' });
-  const souEntregador = estado.tipo === 'ok' && estado.restaurante.acesso.cargo === 'entregador';
+  const souEntregador =
+    estado.tipo === 'ok' && !estado.restaurante.acesso.dono && estado.restaurante.acesso.areas.includes('entregas');
   const entregasPendentes = useEntregasPendentes(souEntregador ? token : null);
 
   useFocusEffect(
@@ -75,8 +76,8 @@ export default function MeuRestauranteTela() {
   const aprovado = restaurante.situacao === 'aprovado';
   const { acesso } = restaurante;
   const atalhos = [
-    // Quem tem a função Entregador vê primeiro as entregas dele.
-    ...(acesso.cargo === 'entregador' ? [MINHAS_ENTREGAS] : []),
+    // Com o acesso "Minhas entregas" (padrão da função Entregador), as entregas dele vêm primeiro.
+    ...(!acesso.dono && acesso.areas.includes('entregas') ? [MINHAS_ENTREGAS] : []),
     ...ATALHOS.filter((a) => (a.area ? acesso.areas.includes(a.area) : acesso.dono)),
   ];
   return (
@@ -209,7 +210,7 @@ const MINHAS_ENTREGAS: Atalho = {
   titulo: 'Minhas entregas',
   dica: 'As entregas escolhidas para você',
   rota: '/entregador',
-  area: null,
+  area: 'entregas',
 };
 
 function Atalho({ icone, cor, titulo, dica, rota, selo }: Atalho & { selo?: number }) {
