@@ -387,6 +387,7 @@ function Historico({ pedidos }: { pedidos: Pedido[] }) {
           </ThemedText>
           <ThemedText type="small" style={{ color: tema.primary }}>
             {ROTULO_STATUS[p.status]}
+            {p.codigoEntrega ? ` · código de entrega ${p.codigoEntrega}` : ''}
           </ThemedText>
         </Pressable>
       ))}

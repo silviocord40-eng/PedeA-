@@ -4,12 +4,14 @@ import { ActivityIndicator, Pressable } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Cartao, Erro, Tela } from '@/components/ui';
+import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Pedido, ROTULO_STATUS } from '@/lib/api';
 import { formatarData, formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
 export default function MeusPedidos() {
   const { token } = useExigirLogin('cliente');
+  const tema = useTheme();
   const [lista, setLista] = useState<Pedido[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
@@ -41,6 +43,14 @@ export default function MeusPedidos() {
             <ThemedText type="small" themeColor="textSecondary">
               {formatarData(p.criadoEm)} · {formatarPreco(p.totalCentavos)}
             </ThemedText>
+            {p.codigoEntrega ? (
+              <ThemedText type="small">
+                Código de entrega:{' '}
+                <ThemedText type="smallBold" style={{ color: tema.primary, letterSpacing: 2 }}>
+                  {p.codigoEntrega}
+                </ThemedText>
+              </ThemedText>
+            ) : null}
           </Cartao>
         </Pressable>
       ))}
