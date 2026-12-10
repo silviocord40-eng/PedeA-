@@ -39,6 +39,19 @@ function lerItens(corpo: unknown): ItemSolicitado[] {
   });
 }
 
+/**
+ * Programa de fidelidade: ids dos produtos em que o cliente quer usar o brinde agora.
+ * Ausente = usa todos os brindes que couberem no pedido; [] = guarda os brindes para depois.
+ */
+function lerUsarBrindes(corpo: unknown): string[] | undefined {
+  const lista = (corpo as Record<string, unknown> | null | undefined)?.usarBrindes;
+  if (lista === undefined || lista === null) return undefined;
+  if (!Array.isArray(lista) || lista.some((id) => typeof id !== 'string')) {
+    throw new BadRequestException('usarBrindes deve ser uma lista de ids de produtos.');
+  }
+  return lista as string[];
+}
+
 const STATUS_DO_RESTAURANTE: StatusPedido[] = [
   'aceito',
   'recusado',
@@ -78,6 +91,7 @@ export class ClientePedidosController {
         trocoParaCentavos: inteiroAnulavel(corpo, 'trocoParaCentavos', 'O troco', 1),
         observacao: textoOpcional(corpo, 'observacao'),
         usarEnderecoSalvo: (corpo as Record<string, unknown> | null)?.usarEnderecoSalvo === true,
+        usarBrindes: lerUsarBrindes(corpo),
       },
       acesso,
     );

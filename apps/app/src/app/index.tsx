@@ -40,6 +40,7 @@ export default function Inicio() {
             <Botao titulo="Minhas entregas" variante="secundario" onPress={() => router.push('/entregador')} />
           )}
           <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} />
+          <Botao titulo="Minha fidelidade" variante="secundario" onPress={() => router.push('/fidelidade')} />
           <Botao titulo="Sair" variante="secundario" onPress={sair} />
         </>
       ) : (

@@ -32,6 +32,8 @@ export default function CarrinhoTela() {
   const [loja, setLoja] = useState<Loja | null>(null);
   const [precoBase, setPrecoBase] = useState<Record<string, number>>({});
   const fidelidade = useFidelidade(carrinho.restauranteId);
+  // Para cada produto com brinde, o cliente responde se usa agora ou guarda para depois.
+  const [usoBrinde, setUsoBrinde] = useState<Record<string, 'usar' | 'guardar'>>({});
   const [tipo, setTipo] = useState<'entrega' | 'retirada'>('entrega');
   const [nome, setNome] = useState('');
   const [endereco, setEndereco] = useState<EnderecoEscolhido>({ endereco: '', latitude: null, longitude: null });
@@ -156,8 +158,15 @@ export default function CarrinhoTela() {
   const taxa = retirada ? 0 : (cotada?.taxaEntregaCentavos ?? loja?.taxaEntregaCentavos ?? 0);
   // Por distância, sem o ponto no mapa a taxa ainda não é conhecida (com o endereço salvo, sai ao confirmar).
   const taxaPendente = !retirada && porDistancia && !cotada;
-  // Brindes do programa de fidelidade: o servidor aplica sozinho; aqui só mostramos o desconto.
-  const brindes = descontoDosBrindes(carrinho.linhas, fidelidade, precoBase);
+  // Brindes do programa de fidelidade que cabem neste pedido; só valem os que o cliente escolheu usar.
+  const brindesPossiveis = descontoDosBrindes(carrinho.linhas, fidelidade, precoBase).itens;
+  const brindesSemResposta = brindesPossiveis.filter((b) => !usoBrinde[b.itemId]);
+  const usarBrindes = brindesPossiveis.filter((b) => usoBrinde[b.itemId] === 'usar').map((b) => b.itemId);
+  const brindes = descontoDosBrindes(
+    carrinho.linhas,
+    Object.fromEntries(Object.entries(fidelidade).filter(([id]) => usarBrindes.includes(id))),
+    precoBase,
+  );
   const total = carrinho.subtotalCentavos - brindes.centavos + taxa;
   const trocoCentavos = troco.trim() ? lerPreco(troco) : null;
   const trocoInvalido = forma === 'dinheiro' && !!troco.trim() && (trocoCentavos === null || trocoCentavos < total);
@@ -196,6 +205,7 @@ export default function CarrinhoTela() {
           trocoParaCentavos: forma === 'dinheiro' ? trocoCentavos : undefined,
           observacao: observacao || undefined,
           itens: carrinho.linhas.map((l) => ({ itemId: l.itemId, quantidade: l.quantidade, adicionais: l.adicionais })),
+          usarBrindes,
         },
       });
       carrinho.limpar();
@@ -376,6 +386,17 @@ export default function CarrinhoTela() {
         onChangeText={setObservacao}
       />
 
+      {brindesPossiveis.map((b) => (
+        <PerguntaBrinde
+          key={b.itemId}
+          nome={b.nome}
+          quantidade={b.quantidade}
+          valorCentavos={b.quantidade * (precoBase[b.itemId] ?? 0)}
+          escolha={usoBrinde[b.itemId] ?? null}
+          aoEscolher={(v) => setUsoBrinde((u) => ({ ...u, [b.itemId]: v }))}
+        />
+      ))}
+
       <View style={{ gap: Spacing.one }}>
         <ThemedText type="smallBold">Pagamento</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
@@ -416,15 +437,68 @@ export default function CarrinhoTela() {
         />
       ) : null}
 
+      {brindesSemResposta.length ? (
+        <ThemedText type="small" style={{ color: tema.danger }}>
+          Responda se quer usar seu brinde de {brindesSemResposta.map((b) => b.nome).join(', ')} para fechar o pedido.
+        </ThemedText>
+      ) : null}
       <Erro mensagem={erro} />
       <Botao
         titulo={token ? `Fechar pedido · ${formatarPreco(total)}` : 'Informe seu celular para fechar o pedido'}
         onPress={finalizar}
         carregando={enviando}
-        desativado={!token || !nomeOk || !enderecoOk || trocoInvalido || !!foraDaArea}
+        desativado={!token || !nomeOk || !enderecoOk || trocoInvalido || !!foraDaArea || brindesSemResposta.length > 0}
       />
       <Botao titulo="Continuar escolhendo" variante="secundario" onPress={continuar} />
     </Tela>
+  );
+}
+
+/** Programa de fidelidade: o cliente tem brinde neste produto e escolhe se usa agora ou guarda. */
+function PerguntaBrinde({
+  nome,
+  quantidade,
+  valorCentavos,
+  escolha,
+  aoEscolher,
+}: {
+  nome: string;
+  quantidade: number;
+  valorCentavos: number;
+  escolha: 'usar' | 'guardar' | null;
+  aoEscolher: (v: 'usar' | 'guardar') => void;
+}) {
+  const tema = useTheme();
+  return (
+    <View
+      style={{
+        borderWidth: 2,
+        borderColor: tema.success,
+        backgroundColor: tema.success + '14',
+        borderRadius: 16,
+        padding: Spacing.three,
+        gap: Spacing.two,
+      }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+        <Ionicons name="gift" size={28} color={tema.success} />
+        <View style={{ flex: 1 }}>
+          <ThemedText type="smallBold" style={{ color: tema.success }}>
+            Você tem {quantidade === 1 ? 'um brinde' : `${quantidade} brindes`} de fidelidade!
+          </ThemedText>
+          <ThemedText type="small">
+            {quantidade}× {nome} grátis neste pedido (economia de {formatarPreco(valorCentavos)}). Quer usar agora?
+          </ThemedText>
+        </View>
+      </View>
+      <Pilulas
+        opcoes={[
+          { valor: 'usar' as const, rotulo: 'Sim, usar agora' },
+          { valor: 'guardar' as const, rotulo: 'Não, guardar para depois' },
+        ]}
+        valor={escolha}
+        aoEscolher={aoEscolher}
+      />
+    </View>
   );
 }
 

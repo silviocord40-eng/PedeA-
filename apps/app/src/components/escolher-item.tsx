@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Miniatura } from '@/components/campo-foto';
+import { ProgressoFidelidade } from '@/components/progresso-fidelidade';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -212,14 +213,12 @@ function CartaoFidelidade({ meta, saldo }: { meta: number; saldo?: SaldoFidelida
   const progresso = saldo?.progresso ?? 0;
   const ganhos = saldo?.disponiveis ?? 0;
   const detalhe = ganhos
-    ? `Você ganhou ${ganhos} grátis! Entra sozinho no próximo pedido deste produto.`
+    ? `Prêmio conquistado! Você tem ${ganhos} grátis para usar no próximo pedido deste produto.`
     : saldo
       ? progresso
         ? `Você já comprou ${progresso} de ${meta}. Faltam ${meta - progresso} para ganhar 1 grátis.`
         : `Cada unidade que você comprar conta. Na ${meta + 1}ª, é por conta da casa.`
       : 'Entre com seu celular no pedido para juntar suas compras.';
-  // Até 12, um carimbo por unidade; acima disso, uma barra.
-  const carimbos = saldo && meta <= 12;
   return (
     <View
       accessibilityLabel={`Programa de fidelidade: ${textoFidelidade(meta)}. ${detalhe}`}
@@ -230,40 +229,7 @@ function CartaoFidelidade({ meta, saldo }: { meta: number; saldo?: SaldoFidelida
           {textoFidelidade(meta)}
         </ThemedText>
       </View>
-      {carimbos ? (
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-          {Array.from({ length: meta }, (_, n) => (
-            <View
-              key={n}
-              style={[
-                estilos.carimbo,
-                { borderColor: tema.success, backgroundColor: n < progresso ? tema.success : 'transparent' },
-              ]}>
-              {n < progresso ? <Ionicons name="checkmark" size={14} color="#ffffff" /> : null}
-            </View>
-          ))}
-          <View
-            style={[
-              estilos.carimbo,
-              ganhos
-                ? { borderColor: tema.success, backgroundColor: tema.success }
-                : { borderColor: tema.success, borderStyle: 'dashed' },
-            ]}>
-            <Ionicons name="gift" size={13} color={ganhos ? '#ffffff' : tema.success} />
-          </View>
-        </View>
-      ) : saldo ? (
-        <View style={[estilos.barra, { backgroundColor: tema.success + '33' }]}>
-          <View
-            style={{
-              width: `${(progresso / meta) * 100}%`,
-              height: '100%',
-              backgroundColor: tema.success,
-              borderRadius: 4,
-            }}
-          />
-        </View>
-      ) : null}
+      {saldo ? <ProgressoFidelidade meta={meta} progresso={progresso} ganhos={ganhos} /> : null}
       <ThemedText type="small" style={ganhos ? { color: tema.success, fontWeight: 700 } : undefined}>
         {detalhe}
       </ThemedText>
@@ -313,13 +279,5 @@ const estilos = StyleSheet.create({
   },
   textoEtiqueta: { color: '#ffffff', fontWeight: 700, fontSize: 12, lineHeight: 16 },
   fidelidade: { borderWidth: 1, borderRadius: 12, padding: Spacing.two, gap: Spacing.one },
-  carimbo: {
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  barra: { height: 8, borderRadius: 4, overflow: 'hidden' },
+
 });

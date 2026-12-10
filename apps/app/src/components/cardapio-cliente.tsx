@@ -92,7 +92,7 @@ function AvisoFidelidade({
       ))}
       <ThemedText type="small" themeColor="textSecondary">
         {ganhos
-          ? 'Seu brinde entra sozinho no pedido: é só escolher o produto.'
+          ? 'Você tem prêmio para usar! Escolha o produto e confirme o brinde no carrinho.'
           : 'Valem os pedidos de entrega e retirada. Procure o selo Fidelidade nos produtos.'}
       </ThemedText>
     </View>

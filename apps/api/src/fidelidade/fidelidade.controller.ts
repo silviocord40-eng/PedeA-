@@ -36,3 +36,16 @@ export class FidelidadeClienteController {
     return this.fidelidade.doCliente(loja.id, u.id);
   }
 }
+
+/** Cliente: "Minha fidelidade", os programas de todas as lojas em que ele participa. */
+@Controller('fidelidade')
+@UseGuards(AutenticadoGuard)
+@LiberadoSoTelefone()
+export class MinhaFidelidadeClienteController {
+  constructor(private readonly fidelidade: FidelidadeService) {}
+
+  @Get()
+  listar(@UsuarioAtual() u: Usuario) {
+    return this.fidelidade.todosDoCliente(u.id);
+  }
+}
