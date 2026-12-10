@@ -245,6 +245,13 @@ export class MesaPublicaController {
     return this.pedidos.paginaDaMesa(codigo);
   }
 
+  /** O cliente pede para fechar a comanda. Ex.: { "forma": "pix" } (opcional: dinheiro, debito, credito ou pix). */
+  @Post(':codigo/fechar-comanda')
+  @HttpCode(200)
+  fecharComanda(@Param('codigo') codigo: string, @Body() corpo: unknown) {
+    return this.pedidos.pedirFechamento(codigo, lerForma(corpo) ?? null);
+  }
+
   @Post(':codigo/pedidos')
   pedir(@Param('codigo') codigo: string, @Body() corpo: unknown) {
     return this.pedidos.criarNaMesa(codigo, {

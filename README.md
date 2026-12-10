@@ -86,6 +86,7 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `POST /restaurantes/meu/caixa/fechar` | Caixa | Fecha com a contagem: `contado.dinheiro` (obrigatório), `debito`, `credito`, `pix` e `observacao`; guarda o esperado, o contado e a diferença |
 | `GET /mesas/:codigo` | Público | Página do QR Code: restaurante, mesa e conta |
 | `POST /mesas/:codigo/pedidos` | Público | Pedido feito na mesa, sem login |
+| `POST /mesas/:codigo/fechar-comanda` | Público | O cliente pede para fechar a comanda (opcional `forma`: dinheiro, debito, credito, pix); o restaurante é avisado. `GET /mesas/:codigo` traz `conta.itens` com tudo o que a mesa consumiu |
 | `POST /pagamentos/simulado/:id/confirmar` | Dev | Simula o pagamento enquanto o gateway real não está ligado |
 
 O token vai no cabeçalho `Authorization: Bearer <token>`. Admins são os celulares listados em `ADMIN_TELEFONES`.

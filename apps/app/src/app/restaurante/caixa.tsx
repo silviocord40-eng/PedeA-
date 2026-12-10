@@ -273,6 +273,12 @@ function CartaoComanda({
         {c.dia !== hoje() ? ` · aberta em ${new Date(`${c.dia}T12:00:00Z`).toLocaleDateString('pt-BR')}` : ''} às{' '}
         {hora(c.abertaEm)}
       </ThemedText>
+      {c.situacao === 'aberta' && c.fechamentoPedidoEm ? (
+        <ThemedText type="smallBold" style={{ color: tema.danger }}>
+          A mesa pediu para fechar a comanda às {hora(c.fechamentoPedidoEm)}
+          {c.formaSugerida ? ` · vai pagar com ${ROTULO_FORMA_RECEBIMENTO[c.formaSugerida]}` : ''}
+        </ThemedText>
+      ) : null}
       {p.garcom ? (
         <ThemedText type="small" themeColor="textSecondary">
           Garçom: {p.garcom}

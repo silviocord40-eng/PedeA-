@@ -183,6 +183,13 @@
       "when": 1796912526501,
       "tag": "0025_fechamento_caixa",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796914046848,
+      "tag": "0026_mesa_pede_fechamento",
+      "breakpoints": true
     }
   ]
 }

@@ -412,7 +412,12 @@ export interface Pagamento {
 export interface ContaMesa {
   id: string;
   abertaEm: string;
+  /** O cliente pediu pelo QR Code para fechar a comanda, e como prefere pagar. */
+  fechamentoPedidoEm: string | null;
+  formaPreferida: FormaRecebimento | null;
   pedidos: Pedido[];
+  /** Tudo o que a mesa consumiu, somado por item (sem os pedidos cancelados). */
+  itens: { nome: string; adicionais: string | null; quantidade: number; precoUnitarioCentavos: number; totalCentavos: number }[];
   totalCentavos: number;
 }
 
@@ -641,6 +646,8 @@ export interface Comanda {
   abertaEm: string;
   fechadaEm: string | null;
   fechadaPorNome: string | null;
+  /** Mesa: o cliente pediu pelo QR Code para fechar a comanda. */
+  fechamentoPedidoEm: string | null;
   pedido: {
     id: string;
     numero: string;

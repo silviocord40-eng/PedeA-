@@ -51,6 +51,27 @@ export class NotificacoesService {
     this.avisos.emitir(pedido.restauranteId, pedido.id);
   }
 
+  /** O cliente da mesa pediu, pelo QR Code, para fechar a comanda: atualiza os painéis e avisa o dono. */
+  aoPedirFechamento(dados: { restauranteId: string; pedidoId: string; mesa: string; totalCentavos: number; forma: string | null }) {
+    this.avisos.emitir(dados.restauranteId, dados.pedidoId);
+    this.db
+      .select({ donoId: restaurantes.donoId })
+      .from(restaurantes)
+      .where(eq(restaurantes.id, dados.restauranteId))
+      .then(([loja]) =>
+        loja
+          ? this.enviarPara([loja.donoId], {
+              titulo: `Mesa ${dados.mesa} pediu para fechar a comanda`,
+              corpo: `Total: R$ ${(dados.totalCentavos / 100).toFixed(2).replace('.', ',')}${
+                dados.forma ? ` · vai pagar com ${ROTULO_FORMA[dados.forma] ?? dados.forma}` : ''
+              }`,
+              dados: { tela: 'restaurante/caixa' },
+            })
+          : undefined,
+      )
+      .catch((e) => this.logger.warn(`Falha ao notificar: ${e}`));
+  }
+
   /** Chamado depois de cada mudança de status (e quando nasce um pedido de mesa). */
   aoMudarStatus(pedido: Pedido, para: StatusPedido) {
     this.avisos.emitir(pedido.restauranteId, pedido.id);
@@ -123,3 +144,5 @@ export class NotificacoesService {
       );
   }
 }
+
+const ROTULO_FORMA: Record<string, string> = { dinheiro: 'dinheiro', debito: 'débito', credito: 'crédito', pix: 'Pix' };

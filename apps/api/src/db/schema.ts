@@ -265,6 +265,9 @@ export const contasMesa = pgTable('contas_mesa', {
     .references(() => mesas.id),
   abertaEm: timestamp('aberta_em', { withTimezone: true }).notNull().defaultNow(),
   pagaEm: timestamp('paga_em', { withTimezone: true }),
+  /** O cliente pediu, pelo QR Code, para fechar a comanda; e como prefere pagar (opcional). */
+  fechamentoPedidoEm: timestamp('fechamento_pedido_em', { withTimezone: true }),
+  formaPreferida: formaRecebimento('forma_preferida'),
 });
 
 export const categorias = pgTable('categorias', {
