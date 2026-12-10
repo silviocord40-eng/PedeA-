@@ -5,6 +5,7 @@ describe('acessos por função', () => {
   it('usa o padrão quando o dono não escolheu', () => {
     expect(areasDoCargo('garcom')).toEqual(['pedidos', 'mesas']);
     expect(areasDoCargo('gerente')).toContain('relatorios');
+    expect(areasDoCargo('caixa')).toContain('caixa');
     expect(areasDoCargo('entregador')).toEqual(['pedidos', 'entregadores', 'entregas']);
   });
 

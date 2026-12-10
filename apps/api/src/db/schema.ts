@@ -55,6 +55,9 @@ export const formaPagamento = pgEnum('forma_pagamento', [
   'pix_entrega',
   'credito_entrega',
 ]);
+export const situacaoComanda = pgEnum('situacao_comanda', ['aberta', 'fechada', 'cancelada']);
+/** Como o caixa recebeu a comanda; "app" = já pago pelo app (Pix ou crédito online). */
+export const formaRecebimento = pgEnum('forma_recebimento', ['dinheiro', 'debito', 'credito', 'pix', 'app']);
 
 /** Qualquer pessoa que entra no app: cliente, equipe do restaurante, entregador ou admin. */
 export const usuarios = pgTable('usuarios', {
@@ -142,6 +145,9 @@ export const restaurantes = pgTable('restaurantes', {
   longitude: doublePrecision('longitude'),
   /** Conta do restaurante no gateway, para receber o dinheiro dos pedidos de delivery. */
   contaGatewayId: text('conta_gateway_id'),
+  /** Numeração das comandas: recomeça em 1 a cada dia (dia local, AAAA-MM-DD). */
+  ultimaComanda: integer('ultima_comanda').notNull().default(0),
+  diaUltimaComanda: text('dia_ultima_comanda'),
   criadoEm: criadoEm(),
 });
 
@@ -381,6 +387,38 @@ export const itensPedido = pgTable('itens_pedido', {
   /** Brinde do programa de fidelidade: o item sai de graça (só os adicionais são cobrados). */
   brinde: boolean('brinde').notNull().default(false),
 });
+
+/**
+ * Comanda de um pedido, para o caixa fechar. Nasce quando o pedido chega ao restaurante
+ * (mesa, pagamento na entrega ou depois de pago pelo app) e é cancelada junto com o pedido.
+ */
+export const comandas = pgTable(
+  'comandas',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    pedidoId: uuid('pedido_id')
+      .notNull()
+      .unique()
+      .references(() => pedidos.id, { onDelete: 'cascade' }),
+    /** Número do dia: 1, 2, 3... */
+    numero: integer('numero').notNull(),
+    /** Dia local (AAAA-MM-DD) em que a comanda foi aberta. */
+    dia: text('dia').notNull(),
+    situacao: situacaoComanda('situacao').notNull().default('aberta'),
+    valorCentavos: integer('valor_centavos').notNull(),
+    /** Preenchidos no fechamento. null em forma = não informada (ex.: conta da mesa fechada sem escolher). */
+    forma: formaRecebimento('forma'),
+    recebidoCentavos: integer('recebido_centavos'),
+    trocoCentavos: integer('troco_centavos'),
+    fechadaPor: uuid('fechada_por').references(() => usuarios.id, { onDelete: 'set null' }),
+    abertaEm: timestamp('aberta_em', { withTimezone: true }).notNull().defaultNow(),
+    fechadaEm: timestamp('fechada_em', { withTimezone: true }),
+  },
+  (t) => [index('comanda_restaurante_dia').on(t.restauranteId, t.dia), index('comanda_restaurante_situacao').on(t.restauranteId, t.situacao)],
+);
 
 /** Histórico de cada mudança de status: quem mudou e quando. */
 export const historicoStatusPedido = pgTable('historico_status_pedido', {

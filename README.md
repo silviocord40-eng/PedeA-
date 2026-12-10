@@ -77,7 +77,10 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `GET/POST/PATCH/DELETE /restaurantes/meu/funcionarios` | Dono | Equipe com cargo, foto e comissão do garçom (em %) |
 | `PATCH /restaurantes/meu/mesas/:id` | Dono | Garçom padrão da mesa (`garcomId`) |
 | `POST /restaurantes/meu/pedidos/:id/garcom` | Dono | Troca o garçom de um pedido de mesa |
-| `POST /restaurantes/meu/mesas/:id/fechar-conta` | Dono | Fecha a conta depois do pagamento no caixa ou na maquininha |
+| `POST /restaurantes/meu/mesas/:id/fechar-conta` | Dono | Fecha a conta depois do pagamento no caixa ou na maquininha (opcional `{"forma": "debito"}` registra a forma nas comandas) |
+| `GET /restaurantes/meu/comandas?dia=AAAA-MM-DD` | Caixa | Comandas do dia (cada pedido ganha uma, numerada por dia), as abertas de dias anteriores e o resumo do caixa por forma de pagamento |
+| `POST /restaurantes/meu/comandas/:id/fechar` | Caixa | Fecha a comanda: `forma` (dinheiro, debito, credito, pix) e, no dinheiro, `recebidoCentavos` para o troco; pago pelo app fecha como `app`. A última comanda paga de uma mesa libera a mesa |
+| `POST /restaurantes/meu/comandas/:id/reabrir` | Caixa | Desfaz um fechamento feito por engano |
 | `GET /mesas/:codigo` | Público | Página do QR Code: restaurante, mesa e conta |
 | `POST /mesas/:codigo/pedidos` | Público | Pedido feito na mesa, sem login |
 | `POST /pagamentos/simulado/:id/confirmar` | Dev | Simula o pagamento enquanto o gateway real não está ligado |

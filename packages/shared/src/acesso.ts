@@ -6,6 +6,7 @@
 export const AREAS = [
   'pedidos',
   'mesas',
+  'caixa',
   'cardapio',
   'entregadores',
   'entregas',
@@ -18,6 +19,8 @@ export type Area = (typeof AREAS)[number];
 export const ROTULO_AREA: Record<Area, string> = {
   pedidos: 'Pedidos',
   mesas: 'Mesas e QR Code',
+  /** Comandas de cada pedido: o caixa recebe e fecha. */
+  caixa: 'Caixa (fechar comandas)',
   cardapio: 'Cardápio',
   entregadores: 'Entregadores',
   /** As entregas que o restaurante escolheu para o próprio profissional fazer. */
@@ -42,7 +45,7 @@ export type Cargo = (typeof CARGOS)[number];
 export const PERMISSOES_PADRAO: Record<Cargo, readonly Area[]> = {
   garcom: ['pedidos', 'mesas'],
   atendente: ['pedidos', 'mesas'],
-  caixa: ['pedidos', 'mesas', 'relatorios'],
+  caixa: ['pedidos', 'mesas', 'caixa', 'relatorios'],
   cozinheiro: ['pedidos'],
   auxiliar_cozinha: ['pedidos'],
   entregador: ['pedidos', 'entregadores', 'entregas'],

@@ -4,7 +4,7 @@ import { ActivityIndicator, Image, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
-import { api, ErroApi, type Funcionario, type Mesa, ROTULO_STATUS } from '@/lib/api';
+import { api, ErroApi, type FormaRecebimento, type Funcionario, type Mesa, ROTULO_FORMA_RECEBIMENTO, ROTULO_STATUS } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
@@ -17,6 +17,8 @@ export default function MesasTela() {
   const [verQr, setVerQr] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  /** Como cada mesa pagou, para registrar nas comandas ao fechar a conta. */
+  const [formas, setFormas] = useState<Record<string, FormaRecebimento>>({});
 
   const carregar = useCallback(async () => {
     if (!token) return;
@@ -112,14 +114,24 @@ export default function MesasTela() {
                   {formatarPreco(p.totalCentavos)}
                 </ThemedText>
               ))}
+              <ThemedText type="small" themeColor="textSecondary">
+                Como a mesa pagou?
+              </ThemedText>
+              <Pilulas
+                opcoes={FORMAS_MESA}
+                valor={formas[m.id] ?? null}
+                desativado={ocupado}
+                aoEscolher={(f) => setFormas({ ...formas, [m.id]: f })}
+              />
               <Botao
                 titulo="Conta paga, fechar mesa"
-                desativado={ocupado}
+                desativado={ocupado || !formas[m.id]}
                 onPress={() =>
                   acao(() =>
                     api(`/restaurantes/meu/mesas/${m.id}/fechar-conta`, {
                       metodo: 'POST',
                       token,
+                      corpo: { forma: formas[m.id] },
                     }),
                   )
                 }
@@ -174,3 +186,8 @@ export default function MesasTela() {
     </Tela>
   );
 }
+
+const FORMAS_MESA = (['dinheiro', 'debito', 'credito', 'pix'] as const).map((f) => ({
+  valor: f as FormaRecebimento,
+  rotulo: ROTULO_FORMA_RECEBIMENTO[f],
+}));
