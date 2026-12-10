@@ -89,7 +89,14 @@ export class ComandasService {
     const fim = new Date(inicio.getTime() + DIA_MS);
 
     const linhas = await this.db
-      .select({ comanda: comandas, pedido: pedidos, mesa: mesas.numero, fechadaPorNome: usuarios.nome })
+      .select({
+        comanda: comandas,
+        pedido: pedidos,
+        mesa: mesas.numero,
+        fechamentoPedidoEm: contasMesa.fechamentoPedidoEm,
+        formaPreferida: contasMesa.formaPreferida,
+        fechadaPorNome: usuarios.nome,
+      })
       .from(comandas)
       .innerJoin(pedidos, eq(pedidos.id, comandas.pedidoId))
       .leftJoin(contasMesa, eq(contasMesa.id, pedidos.contaMesaId))
@@ -122,9 +129,11 @@ export class ComandasService {
       : [];
     const garcons = await this.nomesGarcons(linhas.map((l) => l.pedido.garcomId));
 
-    const lista = linhas.map(({ comanda, pedido, mesa, fechadaPorNome }) => ({
+    const lista = linhas.map(({ comanda, pedido, mesa, fechamentoPedidoEm, formaPreferida, fechadaPorNome }) => ({
       ...this.publicar(comanda),
-      formaSugerida: formaSugerida(pedido.formaPagamento),
+      formaSugerida: formaSugerida(pedido.formaPagamento) ?? formaPreferida,
+      /** Mesa: o cliente pediu pelo QR Code para fechar a comanda. */
+      fechamentoPedidoEm,
       fechadaPorNome,
       pedido: {
         id: pedido.id,

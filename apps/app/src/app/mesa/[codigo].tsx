@@ -6,10 +6,19 @@ import { CardapioCliente } from '@/components/cardapio-cliente';
 import { type Escolha, resumoDaSelecao, type Selecao } from '@/components/escolher-item';
 import { CabecalhoLoja } from '@/components/cabecalho-loja';
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type CardapioPublico, type ContaMesa, ErroApi, type Loja, ROTULO_STATUS } from '@/lib/api';
+import {
+  api,
+  type CardapioPublico,
+  type ContaMesa,
+  ErroApi,
+  type FormaRecebimento,
+  type Loja,
+  ROTULO_FORMA_RECEBIMENTO,
+  ROTULO_STATUS,
+} from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { useIntervalo } from '@/lib/use-intervalo';
 import { useWhatsAppDaLoja } from '@/lib/whatsapp';
@@ -35,10 +44,14 @@ export default function MesaTela() {
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  /** A mesa já teve comanda nesta visita: quando ela some, é porque foi paga e fechada. */
+  const [teveConta, setTeveConta] = useState(false);
 
   const carregarConta = useCallback(async () => {
     try {
-      setPagina(await api<PaginaMesa>(`/mesas/${codigo}`));
+      const p = await api<PaginaMesa>(`/mesas/${codigo}`);
+      if (p.conta) setTeveConta(true);
+      setPagina(p);
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
@@ -48,6 +61,7 @@ export default function MesaTela() {
     api<PaginaMesa>(`/mesas/${codigo}`)
       .then(async (p) => {
         setPagina(p);
+        if (p.conta) setTeveConta(true);
         navegacao.setOptions({
           title: `${p.restaurante.nome} · Mesa ${p.mesa.numero}`,
         });
@@ -123,21 +137,21 @@ export default function MesaTela() {
       {!pagina.restaurante.aberto ? <Erro mensagem="O restaurante não está recebendo pedidos agora." /> : null}
 
       {pagina.conta ? (
+        <ComandaDaMesa
+          conta={pagina.conta}
+          codigo={codigo}
+          aoMudar={(p) => {
+            setPagina(p);
+            setAviso(null);
+          }}
+        />
+      ) : teveConta ? (
         <Cartao>
-          <ThemedText type="smallBold">Conta da mesa: {formatarPreco(pagina.conta.totalCentavos)}</ThemedText>
-          {pagina.conta.pedidos.map((p) => (
-            <View key={p.id}>
-              <ThemedText type="small">
-                #{p.numero}
-                {p.nomeCliente ? ` (${p.nomeCliente})` : ''} · {ROTULO_STATUS[p.status]}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {p.itens.map((i) => `${i.quantidade}× ${i.nome}`).join(', ')}
-              </ThemedText>
-            </View>
-          ))}
+          <ThemedText type="smallBold" style={{ color: tema.success }}>
+            Comanda fechada. Obrigado pela visita!
+          </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            Para pagar, chame o garçom ou vá ao caixa.
+            Se quiser pedir mais alguma coisa, é só escolher no cardápio abaixo.
           </ThemedText>
         </Cartao>
       ) : null}
@@ -189,5 +203,142 @@ export default function MesaTela() {
       ) : null}
       <Erro mensagem={erro} />
     </Tela>
+  );
+}
+
+const FORMAS: { valor: FormaRecebimento; rotulo: string }[] = (['pix', 'debito', 'credito', 'dinheiro'] as const).map(
+  (f) => ({ valor: f, rotulo: ROTULO_FORMA_RECEBIMENTO[f] }),
+);
+
+/**
+ * A comanda da mesa: tudo o que foi consumido, com quantidade e preço, e o botão para pedir o fechamento.
+ * O pagamento é no caixa ou na maquininha do garçom; o restaurante é avisado na hora.
+ */
+function ComandaDaMesa({
+  conta,
+  codigo,
+  aoMudar,
+}: {
+  conta: ContaMesa;
+  codigo: string;
+  aoMudar: (p: PaginaMesa) => void;
+}) {
+  const tema = useTheme();
+  const [fechando, setFechando] = useState(false);
+  const [forma, setForma] = useState<FormaRecebimento | null>(null);
+  const [verPedidos, setVerPedidos] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const emAndamento = conta.pedidos.filter((p) => !['servido', 'cancelado', 'recusado'].includes(p.status)).length;
+
+  async function pedirFechamento() {
+    setErro(null);
+    setEnviando(true);
+    try {
+      aoMudar(
+        await api<PaginaMesa>(`/mesas/${codigo}/fechar-comanda`, { metodo: 'POST', corpo: forma ? { forma } : {} }),
+      );
+      setFechando(false);
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Cartao>
+      <ThemedText type="smallBold">Sua comanda</ThemedText>
+      <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+        <ThemedText type="small" themeColor="textSecondary" style={{ width: 32 }}>
+          Qtd.
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={{ flex: 1 }}>
+          Item
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={{ width: 76, textAlign: 'right' }}>
+          Unitário
+        </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary" style={{ width: 84, textAlign: 'right' }}>
+          Total
+        </ThemedText>
+      </View>
+      {conta.itens.map((i, n) => (
+        <View key={n} style={{ flexDirection: 'row', gap: Spacing.two }}>
+          <ThemedText type="small" style={{ width: 32 }}>
+            {i.quantidade}×
+          </ThemedText>
+          <ThemedText type="small" style={{ flex: 1 }}>
+            {i.nome}
+            {i.adicionais ? ` (${i.adicionais})` : ''}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary" style={{ width: 76, textAlign: 'right' }}>
+            {formatarPreco(i.precoUnitarioCentavos)}
+          </ThemedText>
+          <ThemedText type="small" style={{ width: 84, textAlign: 'right' }}>
+            {formatarPreco(i.totalCentavos)}
+          </ThemedText>
+        </View>
+      ))}
+      <View style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: tema.border, paddingTop: Spacing.two }}>
+        <ThemedText type="smallBold" style={{ flex: 1 }}>
+          Total
+        </ThemedText>
+        <ThemedText type="smallBold">{formatarPreco(conta.totalCentavos)}</ThemedText>
+      </View>
+
+      <Pressable accessibilityRole="button" onPress={() => setVerPedidos(!verPedidos)}>
+        <ThemedText type="small" style={{ color: tema.primary }}>
+          {verPedidos ? 'Esconder os pedidos' : `Ver os ${conta.pedidos.length} pedidos e o andamento`}
+        </ThemedText>
+      </Pressable>
+      {verPedidos
+        ? conta.pedidos.map((p) => (
+            <View key={p.id}>
+              <ThemedText type="small">
+                #{p.numero}
+                {p.nomeCliente ? ` (${p.nomeCliente})` : ''} · {ROTULO_STATUS[p.status]} ·{' '}
+                {formatarPreco(p.totalCentavos)}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {p.itens.map((i) => `${i.quantidade}× ${i.nome}`).join(', ')}
+              </ThemedText>
+            </View>
+          ))
+        : null}
+
+      {conta.fechamentoPedidoEm ? (
+        <View style={{ gap: Spacing.one }}>
+          <ThemedText type="smallBold" style={{ color: tema.success }}>
+            Pedido de fechamento enviado!
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            O restaurante já sabe que você quer pagar
+            {conta.formaPreferida ? ` com ${ROTULO_FORMA_RECEBIMENTO[conta.formaPreferida]}` : ''}. O garçom traz a
+            maquininha, ou você paga no caixa.
+          </ThemedText>
+        </View>
+      ) : fechando ? (
+        <>
+          <ThemedText type="small">Como você vai pagar? (opcional)</ThemedText>
+          <Pilulas opcoes={FORMAS} valor={forma} aoEscolher={setForma} desativado={enviando} />
+          {emAndamento > 0 ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              {emAndamento === 1 ? 'Ainda há 1 pedido' : `Ainda há ${emAndamento} pedidos`} a caminho da mesa. Ele entra na
+              comanda do mesmo jeito.
+            </ThemedText>
+          ) : null}
+          <Erro mensagem={erro} />
+          <Botao
+            titulo={`Pedir para fechar · ${formatarPreco(conta.totalCentavos)}`}
+            carregando={enviando}
+            onPress={pedirFechamento}
+          />
+          <Botao titulo="Voltar" variante="secundario" desativado={enviando} onPress={() => setFechando(false)} />
+        </>
+      ) : (
+        <Botao titulo="Fechar comanda" onPress={() => setFechando(true)} />
+      )}
+    </Cartao>
   );
 }

@@ -260,6 +260,12 @@ export class PedidosService {
         .where(and(eq(contasMesa.mesaId, mesa.id), isNull(contasMesa.pagaEm)))
         .limit(1);
       if (!conta) [conta] = await tx.insert(contasMesa).values({ mesaId: mesa.id }).returning();
+      // Pediu mais depois de pedir para fechar: a comanda volta a ficar aberta para consumo.
+      else if (conta.fechamentoPedidoEm)
+        await tx
+          .update(contasMesa)
+          .set({ fechamentoPedidoEm: null, formaPreferida: null })
+          .where(eq(contasMesa.id, conta.id));
 
       const [p] = await tx
         .insert(pedidos)
@@ -700,12 +706,57 @@ export class PedidosService {
       .orderBy(asc(pedidos.criadoEm));
     const comItens = await this.comItens(lista);
     const validos = comItens.filter((p) => p.status !== 'cancelado' && p.status !== 'recusado');
+    // Tudo o que a mesa consumiu, somado por item (mesmo produto com os mesmos adicionais e preço numa linha só).
+    const itens = new Map<
+      string,
+      { nome: string; adicionais: string | null; quantidade: number; precoUnitarioCentavos: number; totalCentavos: number }
+    >();
+    for (const i of validos.flatMap((p) => p.itens)) {
+      const chave = `${i.nome}|${i.adicionais ?? ''}|${i.precoUnitarioCentavos}`;
+      const linha = itens.get(chave) ?? {
+        nome: i.nome,
+        adicionais: i.adicionais,
+        quantidade: 0,
+        precoUnitarioCentavos: i.precoUnitarioCentavos,
+        totalCentavos: 0,
+      };
+      linha.quantidade += i.quantidade;
+      linha.totalCentavos += i.precoUnitarioCentavos * i.quantidade;
+      itens.set(chave, linha);
+    }
     return {
       id: conta.id,
       abertaEm: conta.abertaEm,
+      fechamentoPedidoEm: conta.fechamentoPedidoEm,
+      formaPreferida: conta.formaPreferida,
       pedidos: comItens,
+      itens: [...itens.values()],
       totalCentavos: validos.reduce((t, p) => t + p.totalCentavos, 0),
     };
+  }
+
+  /**
+   * O cliente, pela página do QR Code, pede para fechar a comanda (e diz como prefere pagar).
+   * O restaurante é avisado; o pagamento continua no caixa ou na maquininha do garçom.
+   */
+  async pedirFechamento(codigoQr: string, forma: FormaRecebimento | null) {
+    if (forma === 'app') throw new BadRequestException('Na mesa, o pagamento é no caixa ou na maquininha.');
+    const { mesa } = await this.mesaPorCodigo(codigoQr);
+    const conta = await this.contaAberta(mesa.id);
+    if (!conta || conta.pedidos.length === 0) throw new BadRequestException('Esta mesa ainda não tem pedidos.');
+    if (conta.totalCentavos === 0) throw new BadRequestException('Não há nada a pagar nesta mesa.');
+    await this.db
+      .update(contasMesa)
+      .set({ fechamentoPedidoEm: new Date(), formaPreferida: forma })
+      .where(eq(contasMesa.id, conta.id));
+    this.notificacoes.aoPedirFechamento({
+      restauranteId: mesa.restauranteId,
+      pedidoId: conta.pedidos.at(-1)!.id,
+      mesa: mesa.numero,
+      totalCentavos: conta.totalCentavos,
+      forma,
+    });
+    return this.paginaDaMesa(codigoQr);
   }
 
   async listarMesas(restauranteId: string) {

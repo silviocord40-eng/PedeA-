@@ -284,4 +284,37 @@ describe('comanda de cada pedido para o caixa', () => {
     const novo = await http().post('/restaurantes/meu/caixa/abrir').set('Authorization', dono).send({}).expect(201);
     expect(novo.body.esperado).toMatchObject({ dinheiro: 0, credito: 3000, comandas: 1 });
   });
+
+  it('mesa: o cliente vê tudo o que consumiu e pede para fechar a comanda pelo QR Code', async () => {
+    const { dono, itemId, daComanda } = await preparar();
+    const mesa = await http().post('/restaurantes/meu/mesas').set('Authorization', dono).send({ numero: '9' }).expect(201);
+    const codigo = mesa.body.link.split('/').at(-1);
+    await http().post(`/mesas/${codigo}/fechar-comanda`).send({}).expect(400); // sem pedidos ainda
+
+    const a = await http().post(`/mesas/${codigo}/pedidos`).send({ nome: 'Ana', itens: [{ itemId, quantidade: 2 }] }).expect(201);
+    await http().post(`/mesas/${codigo}/pedidos`).send({ nome: 'Bia', itens: [{ itemId }] }).expect(201);
+
+    const pagina = await http().get(`/mesas/${codigo}`).expect(200);
+    expect(pagina.body.conta).toMatchObject({
+      totalCentavos: 7500,
+      fechamentoPedidoEm: null,
+      itens: [{ nome: 'X-Burguer', quantidade: 3, precoUnitarioCentavos: 2500, totalCentavos: 7500 }],
+    });
+
+    await http().post(`/mesas/${codigo}/fechar-comanda`).send({ forma: 'app' }).expect(400);
+    const pediu = await http().post(`/mesas/${codigo}/fechar-comanda`).send({ forma: 'pix' }).expect(200);
+    expect(pediu.body.conta.fechamentoPedidoEm).toBeTruthy();
+    expect(pediu.body.conta.formaPreferida).toBe('pix');
+
+    // O caixa vê o pedido de fechamento e a forma já vem escolhida.
+    const comanda = await daComanda(a.body.id);
+    expect(comanda.formaSugerida).toBe('pix');
+    expect((comanda as unknown as { fechamentoPedidoEm: string }).fechamentoPedidoEm).toBeTruthy();
+    const mesas = await http().get('/restaurantes/meu/mesas').set('Authorization', dono).expect(200);
+    expect(mesas.body[0].conta.fechamentoPedidoEm).toBeTruthy();
+
+    // Pediu mais depois: a comanda volta a ficar aberta para consumo.
+    await http().post(`/mesas/${codigo}/pedidos`).send({ itens: [{ itemId }] }).expect(201);
+    expect((await http().get(`/mesas/${codigo}`).expect(200)).body.conta.fechamentoPedidoEm).toBeNull();
+  });
 });
