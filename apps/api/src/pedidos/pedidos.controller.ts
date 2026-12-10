@@ -16,7 +16,7 @@ import { FORMAS_PAGAMENTO, type StatusPedido } from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
-import { inteiroAnulavel, pontoOpcional, textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import { inteiroAnulavel, inteiroObrigatorio, pontoOpcional, textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import type { FormaPagamento } from '../pagamentos/gateway.js';
 import { PedidosService } from './pedidos.service.js';
 import type { ItemSolicitado } from './precificar.js';
@@ -110,6 +110,16 @@ export class ClientePedidosController {
   @Get(':id/pagamento')
   pagamento(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Param('id') id: string) {
     return this.pedidos.pagamentoDoPedido(u, id, acesso);
+  }
+
+  /** Ex.: { "nota": 9, "observacao": "Chegou quentinho" }. Nota de 0 a 10; só depois que o pedido chega. */
+  @Post(':id/avaliacao')
+  @HttpCode(200)
+  avaliar(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Param('id') id: string, @Body() corpo: unknown) {
+    const nota = inteiroObrigatorio(corpo, 'nota', 'A nota');
+    if (nota > 10) throw new BadRequestException('A nota vai de 0 a 10.');
+    const observacao = textoOpcional(corpo, 'observacao')?.slice(0, 500) || null;
+    return this.pedidos.avaliarComoCliente(u, id, { nota, observacao }, acesso);
   }
 
   @Post(':id/cancelar')

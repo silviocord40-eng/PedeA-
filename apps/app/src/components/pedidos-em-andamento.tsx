@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { View } from 'react-native';
 
+import { podeAvaliar } from '@/components/avaliar-pedido';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -27,7 +28,12 @@ export function PedidosEmAndamento({ restauranteId }: { restauranteId: string })
     }
     try {
       const lista = await api<Pedido[]>('/pedidos', { token });
-      setPedidos(lista.filter((p) => p.restauranteId === restauranteId && !STATUS_FINAIS.includes(p.status)));
+      setPedidos(
+        lista.filter(
+          (p) =>
+            p.restauranteId === restauranteId && (!STATUS_FINAIS.includes(p.status) || faltaAvaliar(p)),
+        ),
+      );
     } catch {
       // Sem a lista, a página da loja continua normal.
     }
@@ -36,12 +42,27 @@ export function PedidosEmAndamento({ restauranteId }: { restauranteId: string })
   useEffect(() => {
     carregar();
   }, [carregar]);
-  useIntervalo(carregar, 10000, pedidos.length > 0);
+  // Só confere de novo enquanto há pedido em andamento (o que só espera avaliação não muda sozinho).
+  useIntervalo(carregar, 10000, pedidos.some((p) => !STATUS_FINAIS.includes(p.status)));
 
   if (pedidos.length === 0) return null;
   return (
     <>
       {pedidos.map((p) => {
+        if (STATUS_FINAIS.includes(p.status)) {
+          return (
+            <Cartao key={p.id}>
+              <ThemedText type="smallBold">Seu pedido #{p.numero} chegou</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Que nota de 0 a 10 você dá para ele? Sua avaliação ajuda a loja a melhorar.
+              </ThemedText>
+              <Botao
+                titulo="Avaliar pedido"
+                onPress={() => router.push({ pathname: '/pedido/[id]', params: { id: p.id } })}
+              />
+            </Cartao>
+          );
+        }
         const pagar = p.status === 'aguardando_pagamento';
         const naEntrega = pagaNaEntrega(p.formaPagamento);
         return (
@@ -76,4 +97,9 @@ export function PedidosEmAndamento({ restauranteId }: { restauranteId: string })
       })}
     </>
   );
+}
+
+/** Pedido entregue nos últimos 2 dias que o cliente ainda não avaliou. */
+function faltaAvaliar(p: Pedido) {
+  return podeAvaliar(p) && p.avaliacaoNota == null && Date.now() - new Date(p.criadoEm).getTime() < 2 * 24 * 3600 * 1000;
 }

@@ -355,6 +355,10 @@ export const pedidos = pgTable(
     subtotalCentavos: integer('subtotal_centavos').notNull(),
     totalCentavos: integer('total_centavos').notNull(),
     observacao: text('observacao'),
+    /** Avaliação do cliente depois que o pedido chega: nota de 0 a 10 e um comentário opcional. */
+    avaliacaoNota: integer('avaliacao_nota'),
+    avaliacaoObservacao: text('avaliacao_observacao'),
+    avaliadoEm: timestamp('avaliado_em', { withTimezone: true }),
     criadoEm: criadoEm(),
   },
   (t) => [index('pedido_restaurante_status').on(t.restauranteId, t.status)],
