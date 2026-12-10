@@ -117,6 +117,9 @@ describe('pagamento na entrega (dinheiro e débito)', () => {
   it('pagaNaEntrega', () => {
     expect(pagaNaEntrega('dinheiro')).toBe(true);
     expect(pagaNaEntrega('debito')).toBe(true);
+    expect(pagaNaEntrega('pix_entrega')).toBe(true);
+    expect(pagaNaEntrega('credito_entrega')).toBe(true);
+    expect(pagaNaEntrega('cartao')).toBe(false);
     expect(pagaNaEntrega('pix')).toBe(false);
     expect(pagaNaEntrega(null)).toBe(false);
   });

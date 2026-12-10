@@ -114,4 +114,12 @@ describe('pagamento na entrega: dinheiro e débito', () => {
     const pix = await pedir({ formaPagamento: 'pix' }).expect(201);
     expect(pix.body.status).toBe('aguardando_pagamento');
   });
+
+  it('Pix e crédito também podem ser pagos na entrega, sem cobrança pelo app', async () => {
+    const { pedir } = await preparar();
+    for (const forma of ['pix_entrega', 'credito_entrega']) {
+      const p = await pedir({ formaPagamento: forma, trocoParaCentavos: 5000 }).expect(201);
+      expect(p.body).toMatchObject({ status: 'recebido', formaPagamento: forma, trocoParaCentavos: null, pagamento: null });
+    }
+  });
 });
