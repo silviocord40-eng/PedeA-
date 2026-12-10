@@ -17,8 +17,8 @@ import {
   pagaNaEntrega,
   resumoPagamento,
 } from '@/lib/api';
-import { verNoMapa } from '@/lib/mapa';
-import { formatarData, formatarPreco } from '@/lib/formatar';
+import { abrirMapa, ligar } from '@/lib/mapa';
+import { formatarData, formatarPreco, mascaraCelular } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
 
@@ -178,13 +178,38 @@ function CartaoPedido({
           {resumoPagamento(pedido)}
         </ThemedText>
       ) : null}
+      {pedido.modo !== 'mesa' && pedido.nomeCliente ? (
+        <ThemedText type="small">
+          Cliente: {pedido.nomeCliente}
+          {pedido.telefoneCliente ? ` · ${mascaraCelular(pedido.telefoneCliente.replace('+55', ''))}` : ''}
+        </ThemedText>
+      ) : null}
       {pedido.enderecoEntrega ? (
         <View style={{ gap: Spacing.one }}>
           <ThemedText type="small" themeColor="textSecondary">
             Entregar em: {pedido.enderecoEntrega}
+            {pedido.complementoEntrega ? ` · ${pedido.complementoEntrega}` : ''}
           </ThemedText>
-          <Botao titulo="Abrir no Maps" variante="secundario" onPress={() => verNoMapa(pedido.enderecoEntrega!)} />
+          {pedido.latitudeEntrega != null ? (
+            <ThemedText type="small" style={{ color: tema.success }}>
+              ✓ Local marcado no mapa pelo cliente
+            </ThemedText>
+          ) : null}
+          <Botao
+            titulo="Abrir no Maps"
+            variante="secundario"
+            onPress={() =>
+              abrirMapa(pedido.enderecoEntrega!, {
+                latitude: pedido.latitudeEntrega,
+                longitude: pedido.longitudeEntrega,
+              })
+            }
+          />
         </View>
+      ) : null}
+
+      {pedido.modo !== 'mesa' && pedido.telefoneCliente ? (
+        <Botao titulo="Ligar para o cliente" variante="secundario" onPress={() => ligar(pedido.telefoneCliente!)} />
       ) : null}
 
       {pedido.modo === 'mesa' && garcons.length > 0 ? (

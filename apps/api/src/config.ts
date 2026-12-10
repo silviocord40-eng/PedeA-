@@ -19,6 +19,8 @@ export interface Config {
   modoDemo: boolean;
   /** Token de acesso do Expo, se a conta exigir push com segurança extra. */
   expoAccessToken?: string;
+  /** Chave do Google Maps (Places e Geocoding) para buscar endereços. Sem ela, o cliente digita o endereço. */
+  googleMapsApiKey?: string;
 }
 
 export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -49,6 +51,7 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
     push: env.PUSH === 'expo' ? 'expo' : 'console',
     modoDemo: env.MODO_DEMO === 'sim',
     expoAccessToken: env.EXPO_ACCESS_TOKEN || undefined,
+    googleMapsApiKey: env.GOOGLE_MAPS_API_KEY || undefined,
   };
 }
 

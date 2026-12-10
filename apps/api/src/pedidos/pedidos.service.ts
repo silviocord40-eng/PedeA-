@@ -39,6 +39,7 @@ import {
   pagamentos,
   pedidos,
   restaurantes,
+  usuarios,
 } from '../db/schema.js';
 import { type FormaPagamento, GatewayPagamento } from '../pagamentos/gateway.js';
 import { type ItemSolicitado, precificar } from './precificar.js';
@@ -72,6 +73,12 @@ export class PedidosService {
       /** Retirar na loja: sem endereço e sem taxa de entrega. */
       retirada?: boolean;
       endereco: string | null;
+      /** Apartamento, bloco, referência. */
+      complemento?: string | null;
+      /** Ponto exato escolhido no mapa. */
+      ponto?: { latitude: number; longitude: number } | null;
+      /** Nome completo do cliente; fica salvo no cadastro dele. */
+      nome?: string;
       formaPagamento: FormaPagamento;
       /** Só para dinheiro: o valor da nota com que o cliente vai pagar. */
       trocoParaCentavos?: number | null;
@@ -105,6 +112,10 @@ export class PedidosService {
           ? dados.endereco
           : `${dados.endereco}, ${loja.cidade} - ${loja.uf}`;
 
+    if (dados.nome !== undefined && dados.nome.length < 3) throw new BadRequestException('Informe seu nome completo.');
+    const ponto = retirada ? null : (dados.ponto ?? null);
+    const complemento = retirada ? null : dados.complemento?.trim() || null;
+
     const pedido = await this.db.transaction(async (tx) => {
       const [p] = await tx
         .insert(pedidos)
@@ -113,7 +124,12 @@ export class PedidosService {
           clienteId: cliente.id,
           modo,
           status: statusInicial(modo, dados.formaPagamento),
+          nomeCliente: dados.nome ?? cliente.nome,
+          telefoneCliente: cliente.telefone,
           enderecoEntrega: endereco,
+          complementoEntrega: complemento,
+          latitudeEntrega: ponto?.latitude ?? null,
+          longitudeEntrega: ponto?.longitude ?? null,
           formaPagamento: dados.formaPagamento,
           trocoParaCentavos: troco,
           codigoEntrega: retirada ? null : gerarCodigoEntrega(),
@@ -127,6 +143,19 @@ export class PedidosService {
       await tx
         .insert(historicoStatusPedido)
         .values({ pedidoId: p.id, para: p.status, ator: 'cliente', usuarioId: cliente.id });
+      // O cadastro do cliente guarda o nome e o último endereço: no próximo pedido, já vem preenchido.
+      const cadastro = {
+        ...(dados.nome ? { nome: dados.nome } : {}),
+        ...(retirada || !dados.endereco
+          ? {}
+          : {
+              endereco: dados.endereco,
+              complemento,
+              latitude: ponto?.latitude ?? null,
+              longitude: ponto?.longitude ?? null,
+            }),
+      };
+      if (Object.keys(cadastro).length) await tx.update(usuarios).set(cadastro).where(eq(usuarios.id, cliente.id));
       return p;
     });
 

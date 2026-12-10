@@ -63,6 +63,25 @@ export class AuthService {
     private readonly sms: EnviadorSms,
   ) {}
 
+  async atualizarPerfil(
+    id: string,
+    dados: {
+      nome?: string;
+      endereco?: string | null;
+      complemento?: string | null;
+      latitude?: number | null;
+      longitude?: number | null;
+    },
+  ): Promise<Usuario> {
+    if (dados.nome !== undefined && dados.nome.length < 3) throw new BadRequestException('Informe seu nome completo.');
+    const mudancas = Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined));
+    if (Object.keys(mudancas).length === 0) {
+      return (await this.db.select().from(usuarios).where(eq(usuarios.id, id)))[0]!;
+    }
+    const [u] = await this.db.update(usuarios).set(mudancas).where(eq(usuarios.id, id)).returning();
+    return u!;
+  }
+
   private telefoneValido(entrada: string): string {
     const telefone = normalizarTelefone(entrada);
     if (!telefone) throw new BadRequestException('Informe um celular válido com DDD.');
@@ -104,7 +123,8 @@ export class AuthService {
   }
 
   /** Confere o código recebido por SMS e o marca como usado. */
-  private async conferirCodigo(telefone: string, codigo: string) {
+  /** Confere o código e o marca como usado. `consumir: false` só confere (o código continua valendo). */
+  private async conferirCodigo(telefone: string, codigo: string, consumir = true) {
     const [registro] = await this.db
       .select()
       .from(codigosLogin)
@@ -128,7 +148,9 @@ export class AuthService {
         .where(eq(codigosLogin.id, registro.id));
       throw new UnauthorizedException('Código incorreto.');
     }
-    await this.db.update(codigosLogin).set({ usadoEm: new Date() }).where(eq(codigosLogin.id, registro.id));
+    if (consumir) {
+      await this.db.update(codigosLogin).set({ usadoEm: new Date() }).where(eq(codigosLogin.id, registro.id));
+    }
   }
 
   private async buscarPorTelefone(telefone: string): Promise<Usuario | undefined> {
@@ -151,8 +173,9 @@ export class AuthService {
   /** Entrar só com o código por SMS (contas antigas). Cria o usuário no primeiro acesso. */
   async entrar(entrada: string, codigo: string, nome?: string) {
     const telefone = this.telefoneValido(entrada);
-    await this.conferirCodigo(telefone, codigo);
     let usuario = await this.buscarPorTelefone(telefone);
+    // Primeiro acesso sem nome: confere o código, mas não o gasta, para o app pedir o nome e mandar de novo.
+    await this.conferirCodigo(telefone, codigo, !!usuario || !!nome);
     if (!usuario) {
       if (!nome) throw new BadRequestException('Primeiro acesso: informe seu nome.');
       [usuario] = await this.db
