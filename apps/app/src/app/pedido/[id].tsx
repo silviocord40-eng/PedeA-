@@ -11,7 +11,7 @@ import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Pagamento, type Pedido, ROTULO_STATUS, STATUS_FINAIS, pagaNaEntrega } from '@/lib/api';
-import { formatarData, formatarPreco } from '@/lib/formatar';
+import { formatarData, formatarDistancia, formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
 
@@ -234,7 +234,8 @@ export default function PedidoTela() {
         ))}
         {pedido.taxaEntregaCentavos ? (
           <ThemedText type="small" themeColor="textSecondary">
-            Entrega {formatarPreco(pedido.taxaEntregaCentavos)}
+            Entrega{pedido.distanciaEntregaMetros ? ` (${formatarDistancia(pedido.distanciaEntregaMetros)})` : ''}{' '}
+            {formatarPreco(pedido.taxaEntregaCentavos)}
           </ThemedText>
         ) : null}
         <ThemedText type="smallBold">Total {formatarPreco(pedido.totalCentavos)}</ThemedText>

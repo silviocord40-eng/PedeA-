@@ -49,9 +49,10 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `POST/PATCH/DELETE /restaurantes/meu/itens[/:id]` | Dono | Itens; `{"disponivel": false}` pausa um item |
 | `POST /restaurantes/meu/itens/:id/grupos` | Dono | Cria um grupo de adicionais com suas opções |
 | `PUT/DELETE /restaurantes/meu/grupos/:id` | Dono | Substitui ou apaga um grupo de adicionais |
-| `PATCH /restaurantes/meu` | Dono | Abrir/fechar a loja, aceitar delivery, taxa de entrega |
+| `PATCH /restaurantes/meu` | Dono | Abrir/fechar a loja, aceitar delivery, taxa de entrega (fixa ou por distância: `local`, `taxaPorKmCentavos`, `distanciaInclusaMetros`, `raioEntregaMetros`) |
 | `GET /lojas` | Público | Lojas aprovadas e em dia, abertas primeiro |
 | `GET /lojas/:id/cardapio` | Público | Cardápio que o cliente vê: só loja aprovada e em dia, só itens disponíveis |
+| `GET /lojas/:id/taxa-entrega?latitude=&longitude=` | Público | Taxa de entrega até o ponto do cliente, pela distância da loja (409 fora da área de entrega) |
 
 | `POST /pedidos` | Cliente | Pedido de delivery: o preço é calculado no servidor e a cobrança Pix/cartão é criada |
 | `GET /pedidos`, `GET /pedidos/:id` | Cliente | Meus pedidos; o detalhe mostra o código de entrega e o histórico |

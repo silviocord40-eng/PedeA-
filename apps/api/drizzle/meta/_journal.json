@@ -131,8 +131,15 @@
     {
       "idx": 18,
       "version": "7",
-      "when": 1796901008438,
-      "tag": "0018_fidelidade",
+      "when": 1796900791805,
+      "tag": "0018_taxa_por_distancia",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796902201990,
+      "tag": "0019_fidelidade",
       "breakpoints": true
     }
   ]

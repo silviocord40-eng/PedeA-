@@ -1,5 +1,5 @@
 {
-  "id": "3308840c-ac6d-400e-9ee9-c697dc8d52c1",
+  "id": "1c41e7ac-407f-4290-9dba-3c5a35d175b8",
   "prevId": "ef8d7135-16b0-465f-89f4-58f7ce7b2f43",
   "version": "7",
   "dialect": "postgresql",
@@ -1360,12 +1360,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "fidelidade_meta": {
-          "name": "fidelidade_meta",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "disponivel": {
           "name": "disponivel",
           "type": "boolean",
@@ -1490,13 +1484,6 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
-        },
-        "brinde": {
-          "name": "brinde",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {},
@@ -1867,6 +1854,12 @@
           "notNull": true,
           "default": 0
         },
+        "distancia_entrega_metros": {
+          "name": "distancia_entrega_metros",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
         "pagamento_gateway_id": {
           "name": "pagamento_gateway_id",
           "type": "text",
@@ -2195,9 +2188,34 @@
           "notNull": true,
           "default": 0
         },
+        "taxa_por_km_centavos": {
+          "name": "taxa_por_km_centavos",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "distancia_inclusa_metros": {
+          "name": "distancia_inclusa_metros",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
         "raio_entrega_metros": {
           "name": "raio_entrega_metros",
           "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "latitude": {
+          "name": "latitude",
+          "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "longitude": {
+          "name": "longitude",
+          "type": "double precision",
           "primaryKey": false,
           "notNull": false
         },

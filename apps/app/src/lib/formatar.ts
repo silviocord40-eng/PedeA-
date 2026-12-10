@@ -43,6 +43,25 @@ export function lerPreco(texto: string): number | null {
   return Number(reais) * 100 + Number(centavos.padEnd(2, '0'));
 }
 
+/** 847 → "850 m"; 3420 → "3,4 km". Mesma regra de formatarDistancia em @pedeai/shared. */
+export function formatarDistancia(metros: number): string {
+  if (metros < 1000) return `${Math.round(metros / 10) * 10} m`;
+  const km = Math.round(metros / 100) / 10;
+  return `${km.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km`;
+}
+
+/** "2,5" (km) → 2500 metros. Devolve null se não for um número válido. */
+export function lerKm(texto: string): number | null {
+  const limpo = texto.replace(/km|\s/gi, '').replace(',', '.');
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(limpo)) return null;
+  return Math.round(Number(limpo) * 1000);
+}
+
+/** 2500 → "2,5", para preencher campos de km. */
+export function kmParaCampo(metros: number): string {
+  return String(Math.round(metros / 100) / 10).replace('.', ',');
+}
+
 /** 2590 → "25,90", para preencher campos de preço. */
 export function precoParaCampo(centavos: number): string {
   return (centavos / 100).toFixed(2).replace('.', ',');

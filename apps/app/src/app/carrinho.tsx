@@ -18,10 +18,11 @@ import {
   type Loja,
   type Pedido,
   ROTULO_STATUS,
+  textoTaxaEntrega,
 } from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
 import { descontoDosBrindes, useFidelidade } from '@/lib/fidelidade';
-import { formatarData, formatarPreco, lerPreco, mascaraCelular } from '@/lib/formatar';
+import { formatarData, formatarDistancia, formatarPreco, lerPreco, mascaraCelular } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 
 export default function CarrinhoTela() {
@@ -106,6 +107,28 @@ export default function CarrinhoTela() {
     return () => clearTimeout(espera);
   }, [token, usuario, nome, endereco, complemento]);
 
+  // Loja que cobra por distância (ou tem raio de entrega): a taxa sai do ponto escolhido no mapa.
+  const porDistancia = !!loja?.taxaPorDistancia;
+  const medeDistancia = porDistancia || !!loja?.raioEntregaMetros;
+  const [cotacao, setCotacao] = useState<
+    { taxaEntregaCentavos: number; distanciaMetros: number | null } | { erro: string } | null
+  >(null);
+  const { latitude, longitude } = endereco;
+  useEffect(() => {
+    setCotacao(null);
+    if (!medeDistancia || tipo === 'retirada' || usarSalvo || latitude == null || longitude == null) return;
+    let cancelado = false;
+    const q = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
+    api<{ taxaEntregaCentavos: number; distanciaMetros: number | null }>(
+      `/lojas/${carrinho.restauranteId}/taxa-entrega?${q}`,
+    )
+      .then((c) => !cancelado && setCotacao(c))
+      .catch((e) => !cancelado && setCotacao({ erro: e instanceof ErroApi ? e.message : 'Não deu para calcular.' }));
+    return () => {
+      cancelado = true;
+    };
+  }, [medeDistancia, tipo, usarSalvo, latitude, longitude, carrinho.restauranteId]);
+
   // Pedidos que o cliente já fez nesta loja.
   const [historico, setHistorico] = useState<Pedido[] | null>(null);
   useEffect(() => {
@@ -128,7 +151,11 @@ export default function CarrinhoTela() {
   }
 
   const retirada = tipo === 'retirada';
-  const taxa = retirada ? 0 : (loja?.taxaEntregaCentavos ?? 0);
+  const cotada = cotacao && 'taxaEntregaCentavos' in cotacao ? cotacao : null;
+  const foraDaArea = !retirada && cotacao && 'erro' in cotacao ? cotacao.erro : null;
+  const taxa = retirada ? 0 : (cotada?.taxaEntregaCentavos ?? loja?.taxaEntregaCentavos ?? 0);
+  // Por distância, sem o ponto no mapa a taxa ainda não é conhecida (com o endereço salvo, sai ao confirmar).
+  const taxaPendente = !retirada && porDistancia && !cotada;
   // Brindes do programa de fidelidade: o servidor aplica sozinho; aqui só mostramos o desconto.
   const brindes = descontoDosBrindes(carrinho.linhas, fidelidade, precoBase);
   const total = carrinho.subtotalCentavos - brindes.centavos + taxa;
@@ -215,15 +242,31 @@ export default function CarrinhoTela() {
         ) : null}
         <View style={estilos.linha}>
           <ThemedText type="small" style={{ flex: 1 }}>
-            {retirada ? 'Retirada na loja' : 'Taxa de entrega'}
+            {retirada
+              ? 'Retirada na loja'
+              : cotada?.distanciaMetros
+                ? `Taxa de entrega (${formatarDistancia(cotada.distanciaMetros)})`
+                : 'Taxa de entrega'}
           </ThemedText>
-          <ThemedText type="small">{retirada ? 'Sem taxa' : taxa ? formatarPreco(taxa) : 'Grátis'}</ThemedText>
+          <ThemedText type="small">
+            {retirada
+              ? 'Sem taxa'
+              : taxaPendente
+                ? usarSalvo
+                  ? 'Pela distância'
+                  : 'Escolha o endereço'
+                : taxa
+                  ? formatarPreco(taxa)
+                  : 'Grátis'}
+          </ThemedText>
         </View>
         <View style={estilos.linha}>
           <ThemedText type="smallBold" style={{ flex: 1 }}>
             Total
           </ThemedText>
-          <ThemedText type="smallBold">{formatarPreco(total)}</ThemedText>
+          <ThemedText type="smallBold">
+            {taxaPendente ? `${formatarPreco(total)} + entrega` : formatarPreco(total)}
+          </ThemedText>
         </View>
       </Cartao>
 
@@ -241,8 +284,8 @@ export default function CarrinhoTela() {
           <ThemedText type="small" themeColor="textSecondary">
             {retirada
               ? `Fica pronto em ${faixaDeTempo(loja.tempoRetirada)}. Retire em: ${loja.endereco}`
-              : `Chega em ${faixaDeTempo(loja.tempoEntrega)} · taxa de entrega ${
-                  loja.taxaEntregaCentavos ? formatarPreco(loja.taxaEntregaCentavos) : 'grátis'
+              : `Chega em ${faixaDeTempo(loja.tempoEntrega)} · taxa de entrega ${textoTaxaEntrega(loja)}${
+                  loja.raioEntregaMetros ? ` · entrega até ${formatarDistancia(loja.raioEntregaMetros)}` : ''
                 }`}
           </ThemedText>
         ) : null}
@@ -308,6 +351,7 @@ export default function CarrinhoTela() {
                   cidade={loja?.cidade}
                   uf={loja?.uf}
                 />
+                {foraDaArea ? <Erro mensagem={foraDaArea} /> : null}
                 <Campo
                   rotulo="Complemento (opcional)"
                   placeholder="Apto, bloco, ponto de referência"
@@ -377,7 +421,7 @@ export default function CarrinhoTela() {
         titulo={token ? `Fechar pedido · ${formatarPreco(total)}` : 'Informe seu celular para fechar o pedido'}
         onPress={finalizar}
         carregando={enviando}
-        desativado={!token || !nomeOk || !enderecoOk || trocoInvalido}
+        desativado={!token || !nomeOk || !enderecoOk || trocoInvalido || !!foraDaArea}
       />
       <Botao titulo="Continuar escolhendo" variante="secundario" onPress={continuar} />
     </Tela>

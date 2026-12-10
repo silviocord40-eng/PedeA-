@@ -1,3 +1,5 @@
+import { formatarDistancia, formatarPreco } from '@/lib/formatar';
+
 /** Endereço da API. Em desenvolvimento no celular, use o IP do computador (ex.: http://192.168.0.10:3000). */
 const URL_CONFIGURADA = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 /** "/api" quer dizer: a API está no mesmo endereço do app (publicação num serviço só). */
@@ -155,10 +157,20 @@ export interface MeuRestaurante {
   cnpj: string;
   telefone: string;
   enderecoTexto: string;
+  cidade: string;
+  uf: string;
   situacao: 'pendente' | 'aprovado' | 'recusado';
   aberto: boolean;
   aceitaDelivery: boolean;
+  /** Taxa fixa ou, cobrando por distância, a taxa base que cobre `distanciaInclusaMetros`. */
   taxaEntregaCentavos: number;
+  /** null = taxa fixa. */
+  taxaPorKmCentavos: number | null;
+  distanciaInclusaMetros: number;
+  raioEntregaMetros: number | null;
+  /** Ponto da loja no mapa, de onde a distância é medida. */
+  latitude: number | null;
+  longitude: number | null;
   logoUrl: string | null;
   fotoUrl: string | null;
   /** O restaurante paga comissão aos garçons nos pedidos de mesa. */
@@ -264,6 +276,9 @@ export interface Loja {
   aberto: boolean;
   aceitaDelivery: boolean;
   taxaEntregaCentavos: number;
+  /** Cobrança por distância: a taxa acima cobre os primeiros `inclusaMetros`. null = taxa fixa. */
+  taxaPorDistancia?: { porKmCentavos: number; inclusaMetros: number } | null;
+  raioEntregaMetros?: number | null;
   /** Link de pedidos: /r/<slug>. */
   slug: string;
   aceitaRetirada: boolean;
@@ -314,6 +329,8 @@ export interface Pedido {
   longitudeEntrega?: number | null;
   subtotalCentavos: number;
   taxaEntregaCentavos: number;
+  /** Distância da entrega, quando a loja cobra por distância. */
+  distanciaEntregaMetros?: number | null;
   totalCentavos: number;
   observacao: string | null;
   criadoEm: string;
@@ -543,4 +560,13 @@ export interface Funcionario {
 
 export function nomeDoCargo(f: Pick<Funcionario, 'cargo' | 'cargoDescricao'>) {
   return f.cargo === 'outro' ? (f.cargoDescricao ?? 'Outro') : ROTULO_CARGO[f.cargo];
+}
+
+/** "R$ 5,00" ou "a partir de R$ 5,00 (+ R$ 1,50 por km depois de 2 km)". */
+export function textoTaxaEntrega(loja: Pick<Loja, 'taxaEntregaCentavos' | 'taxaPorDistancia'>): string {
+  const base = loja.taxaEntregaCentavos ? formatarPreco(loja.taxaEntregaCentavos) : 'grátis';
+  const d = loja.taxaPorDistancia;
+  if (!d) return base;
+  const depois = d.inclusaMetros ? ` depois de ${formatarDistancia(d.inclusaMetros)}` : '';
+  return `${base} + ${formatarPreco(d.porKmCentavos)} por km${depois}`;
 }

@@ -16,7 +16,9 @@ import type { Usuario } from '../auth/auth.service.js';
 import {
   booleanoOpcional,
   fotoAnulavel,
+  inteiroAnulavel,
   inteiroOpcional,
+  pontoOpcional,
   textoAnulavel,
   textoObrigatorio,
   textoOpcional,
@@ -24,6 +26,14 @@ import {
 import { AREAS, type Area, CARGOS, type PermissoesCargos } from '@pedeai/shared';
 import { lerHorarios } from '../comum/horarios.js';
 import { RestaurantesService } from './restaurantes.service.js';
+
+/** { "local": { "latitude": -20.33, "longitude": -40.29 } } marca a loja no mapa; { "local": null } desmarca. */
+function lerLocal(corpo: unknown): { latitude?: number | null; longitude?: number | null } {
+  const c = corpo as Record<string, unknown> | null | undefined;
+  if (!c || !('local' in c)) return {};
+  const ponto = pontoOpcional(c.local);
+  return { latitude: ponto?.latitude ?? null, longitude: ponto?.longitude ?? null };
+}
 
 @Controller('restaurantes')
 @UseGuards(AutenticadoGuard)
@@ -83,6 +93,10 @@ export class RestaurantesController {
       aberto: booleanoOpcional(corpo, 'aberto'),
       aceitaDelivery: booleanoOpcional(corpo, 'aceitaDelivery'),
       taxaEntregaCentavos: inteiroOpcional(corpo, 'taxaEntregaCentavos', 'A taxa de entrega'),
+      taxaPorKmCentavos: inteiroAnulavel(corpo, 'taxaPorKmCentavos', 'O valor por km'),
+      distanciaInclusaMetros: inteiroOpcional(corpo, 'distanciaInclusaMetros', 'A distância incluída na taxa'),
+      raioEntregaMetros: inteiroAnulavel(corpo, 'raioEntregaMetros', 'A distância máxima de entrega', 100),
+      ...lerLocal(corpo),
       logoUrl: fotoAnulavel(corpo, 'logoUrl'),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
       comissaoGarcons: booleanoOpcional(corpo, 'comissaoGarcons'),
