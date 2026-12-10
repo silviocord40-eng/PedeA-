@@ -14,6 +14,7 @@ import { api, type CardapioPublico, ErroApi, faixaDeTempo, resumoHorarios, texto
 import { useCarrinho } from '@/lib/carrinho';
 import { useFidelidade } from '@/lib/fidelidade';
 import { formatarPreco } from '@/lib/formatar';
+import { useWhatsAppDaLoja } from '@/lib/whatsapp';
 
 /**
  * Página do restaurante para o cliente final: é o que abre pelo link que o restaurante
@@ -27,6 +28,7 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
   const [erro, setErro] = useState<string | null>(null);
   const [selecao, setSelecao] = useState<Selecao>({});
   const fidelidade = useFidelidade(dados?.restaurante.id);
+  useWhatsAppDaLoja(dados?.restaurante);
 
   useEffect(() => {
     api<CardapioPublico>(caminho)

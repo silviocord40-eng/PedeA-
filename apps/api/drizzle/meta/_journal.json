@@ -141,6 +141,13 @@
       "when": 1796902201990,
       "tag": "0019_fidelidade",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796903682615,
+      "tag": "0020_whatsapp_loja",
+      "breakpoints": true
     }
   ]
 }

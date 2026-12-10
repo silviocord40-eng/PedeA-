@@ -12,6 +12,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, type CardapioPublico, type ContaMesa, ErroApi, type Loja, ROTULO_STATUS } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { useIntervalo } from '@/lib/use-intervalo';
+import { useWhatsAppDaLoja } from '@/lib/whatsapp';
 
 interface PaginaMesa {
   restaurante: Loja;
@@ -26,6 +27,7 @@ export default function MesaTela() {
   const tema = useTheme();
   const [pagina, setPagina] = useState<PaginaMesa | null>(null);
   const [cardapio, setCardapio] = useState<CardapioPublico | null>(null);
+  useWhatsAppDaLoja(cardapio?.restaurante);
   const [linhas, setLinhas] = useState<(Escolha & { chave: number })[]>([]);
   const [selecao, setSelecao] = useState<Selecao>({});
   const [nome, setNome] = useState('');

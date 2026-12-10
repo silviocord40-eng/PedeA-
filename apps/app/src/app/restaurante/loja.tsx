@@ -95,11 +95,16 @@ function DadosLoja({ restaurante, aoMudar }: Props) {
   const [nome, setNome] = useState(restaurante.nome);
   const [endereco, setEndereco] = useState(restaurante.enderecoTexto);
   const [descricao, setDescricao] = useState(restaurante.descricao ?? '');
+  const whatsappSalvo = mascaraCelular((restaurante.whatsapp ?? '').replace('+55', ''));
+  const [whatsapp, setWhatsapp] = useState(whatsappSalvo);
   const { salvar, erro, ocupado, salvo } = useSalvarLoja(aoMudar);
+  const digitosWhatsapp = whatsapp.replace(/\D/g, '').length;
+  const whatsappOk = digitosWhatsapp === 0 || digitosWhatsapp >= 10;
   const mudou =
     nome.trim() !== restaurante.nome ||
     endereco.trim() !== restaurante.enderecoTexto ||
-    descricao.trim() !== (restaurante.descricao ?? '');
+    descricao.trim() !== (restaurante.descricao ?? '') ||
+    whatsapp !== whatsappSalvo;
   return (
     <Cartao>
       <ThemedText type="smallBold">Dados da loja</ThemedText>
@@ -113,12 +118,32 @@ function DadosLoja({ restaurante, aoMudar }: Props) {
         multiline
         dica="Aparece no topo do cardápio que o cliente abre pelo link."
       />
+      <Campo
+        rotulo="WhatsApp da loja"
+        placeholder="(27) 99999-9999"
+        keyboardType="phone-pad"
+        autoComplete="tel"
+        value={whatsapp}
+        onChangeText={(t) => setWhatsapp(mascaraCelular(t))}
+        dica={
+          whatsappOk
+            ? 'O botão verde de WhatsApp do seu cardápio abre uma conversa com este número. Vazio, ele fala com a equipe do PedeAí.'
+            : 'Informe o número com DDD.'
+        }
+      />
       <Erro mensagem={erro} />
       <Botao
         titulo={salvo ? 'Salvo!' : 'Salvar dados da loja'}
         carregando={ocupado}
-        desativado={!mudou || !nome.trim() || !endereco.trim()}
-        onPress={() => salvar({ nome: nome.trim(), endereco: endereco.trim(), descricao: descricao.trim() || null })}
+        desativado={!mudou || !nome.trim() || !endereco.trim() || !whatsappOk}
+        onPress={() =>
+          salvar({
+            nome: nome.trim(),
+            endereco: endereco.trim(),
+            descricao: descricao.trim() || null,
+            whatsapp: whatsapp.trim() || null,
+          })
+        }
       />
     </Cartao>
   );

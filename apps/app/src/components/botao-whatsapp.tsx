@@ -4,24 +4,24 @@ import { Linking, Pressable, StyleSheet } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Spacing } from '@/constants/theme';
-import { linkWhatsAppPedeAi } from '@/lib/suporte';
+import { useDestinoWhatsApp } from '@/lib/whatsapp';
 
 const VERDE_WHATSAPP = '#25D366';
 /** Telas com barra fixa embaixo (carrinho do cardápio): o botão sobe para não cobri-la. */
 const COM_RODAPE = ['/r/', '/loja/', '/mesa/'];
 
-/** Botão fixo, no canto da tela, para falar com a equipe do PedeAí pelo WhatsApp. */
+/** Botão fixo, no canto da tela, para falar pelo WhatsApp com a loja aberta ou com a equipe do PedeAí. */
 export function BotaoWhatsApp() {
   const pathname = usePathname();
   const margens = useSafeAreaInsets();
-  const link = linkWhatsAppPedeAi();
+  const { link, rotulo } = useDestinoWhatsApp();
   if (!link) return null;
   const sobe = COM_RODAPE.some((p) => pathname.startsWith(p)) ? 88 : 0;
 
   return (
     <Pressable
       accessibilityRole="link"
-      accessibilityLabel="Falar com a equipe do PedeAí pelo WhatsApp"
+      accessibilityLabel={rotulo}
       onPress={() => Linking.openURL(link)}
       style={({ pressed }) => [
         estilos.botao,
