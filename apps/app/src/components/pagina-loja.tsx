@@ -6,6 +6,7 @@ import { BotaoAtalho } from '@/components/botao-atalho';
 import { CabecalhoLoja } from '@/components/cabecalho-loja';
 import { CardapioCliente } from '@/components/cardapio-cliente';
 import { resumoDaSelecao, type Selecao } from '@/components/escolher-item';
+import { PedidosEmAndamento } from '@/components/pedidos-em-andamento';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { useSessao } from '@/lib/sessao';
@@ -83,6 +84,7 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
           {r.endereco}
         </ThemedText>
       </CabecalhoLoja>
+      <PedidosEmAndamento restauranteId={r.id} />
       {r.descricao ? <ThemedText type="small">{r.descricao}</ThemedText> : null}
       {r.horarios?.length ? (
         <Cartao>
