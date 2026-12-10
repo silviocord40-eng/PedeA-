@@ -28,6 +28,7 @@ export default function Layout() {
                 <Stack.Screen name="fidelidade" options={{ title: 'Minha fidelidade' }} />
                 <Stack.Screen name="restaurante/pedidos" options={{ title: 'Pedidos' }} />
                 <Stack.Screen name="restaurante/mesas" options={{ title: 'Mesas' }} />
+                <Stack.Screen name="restaurante/caixa" options={{ title: 'Caixa' }} />
                 <Stack.Screen name="restaurante/loja" options={{ title: 'Minha loja' }} />
                 <Stack.Screen name="restaurante/funcionarios" options={{ title: 'Profissionais' }} />
                 <Stack.Screen name="restaurante/clientes" options={{ title: 'Clientes' }} />

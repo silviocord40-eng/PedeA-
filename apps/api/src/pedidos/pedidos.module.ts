@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AuthModule } from '../auth/auth.module.js';
 import { CardapioModule } from '../cardapio/cardapio.module.js';
+import { ComandasModule } from '../comandas/comandas.module.js';
 import { FidelidadeModule } from '../fidelidade/fidelidade.module.js';
 import { EnderecosModule } from '../enderecos/enderecos.module.js';
 import { FuncionariosModule } from '../funcionarios/funcionarios.module.js';
@@ -20,6 +21,7 @@ import { PedidosService } from './pedidos.service.js';
   imports: [
     AuthModule,
     CardapioModule,
+    ComandasModule,
     EnderecosModule,
     FidelidadeModule,
     EntregadoresModule,

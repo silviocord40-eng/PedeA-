@@ -375,6 +375,8 @@ export interface Pedido {
   entregador?: Entregador | null;
   /** Garçom que atendeu (pedidos de mesa). */
   garcom?: { id: string; nome: string } | null;
+  /** Comanda do pedido para o caixa (só no painel do restaurante). */
+  comanda?: { id: string; numero: number; situacao: SituacaoComanda } | null;
   itens: {
     nome: string;
     quantidade: number;
@@ -548,10 +550,12 @@ export interface Metricas {
 }
 
 /** Partes do painel que o dono libera para cada função (mesma lista de @pedeai/shared). */
-export type Area = 'pedidos' | 'mesas' | 'cardapio' | 'entregadores' | 'entregas' | 'clientes' | 'relatorios' | 'loja';
+export type Area =
+  'pedidos' | 'mesas' | 'caixa' | 'cardapio' | 'entregadores' | 'entregas' | 'clientes' | 'relatorios' | 'loja';
 export const ROTULO_AREA: Record<Area, string> = {
   pedidos: 'Pedidos',
   mesas: 'Mesas e QR Code',
+  caixa: 'Caixa (fechar comandas)',
   cardapio: 'Cardápio',
   entregadores: 'Entregadores',
   entregas: 'Minhas entregas',
@@ -610,4 +614,61 @@ export function textoTaxaEntrega(
   return loja.entregaGratisAcimaCentavos
     ? `${taxa} · grátis a partir de ${formatarPreco(loja.entregaGratisAcimaCentavos)}`
     : taxa;
+}
+
+/** Comandas: cada pedido que chega ganha uma, numerada por dia; o caixa fecha (mesmas regras de @pedeai/shared). */
+export type SituacaoComanda = 'aberta' | 'fechada' | 'cancelada';
+export type FormaRecebimento = 'dinheiro' | 'debito' | 'credito' | 'pix' | 'app';
+export const ROTULO_FORMA_RECEBIMENTO: Record<FormaRecebimento, string> = {
+  dinheiro: 'Dinheiro',
+  debito: 'Débito',
+  credito: 'Crédito',
+  pix: 'Pix',
+  app: 'Pago pelo app',
+};
+
+export interface Comanda {
+  id: string;
+  pedidoId: string;
+  numero: number;
+  dia: string;
+  situacao: SituacaoComanda;
+  valorCentavos: number;
+  forma: FormaRecebimento | null;
+  formaSugerida: FormaRecebimento | null;
+  recebidoCentavos: number | null;
+  trocoCentavos: number | null;
+  abertaEm: string;
+  fechadaEm: string | null;
+  fechadaPorNome: string | null;
+  pedido: {
+    id: string;
+    numero: string;
+    modo: Pedido['modo'];
+    status: StatusPedido;
+    nomeCliente: string | null;
+    telefoneCliente: string | null;
+    mesa: string | null;
+    garcom: string | null;
+    formaPagamento: FormaPagamento | null;
+    trocoParaCentavos: number | null;
+    subtotalCentavos: number;
+    taxaEntregaCentavos: number;
+    totalCentavos: number;
+    observacao: string | null;
+    criadoEm: string;
+    itens: Pedido['itens'];
+  };
+}
+
+export interface Caixa {
+  dia: string;
+  comandas: Comanda[];
+  resumo: {
+    abertas: { quantidade: number; totalCentavos: number };
+    fechadas: { quantidade: number; totalCentavos: number };
+    canceladas: number;
+    porForma: Partial<Record<FormaRecebimento | 'nao_informada', { quantidade: number; totalCentavos: number }>>;
+    trocoCentavos: number;
+  };
 }

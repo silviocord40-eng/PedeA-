@@ -11,6 +11,7 @@ import {
 import {
   type Ator,
   entregaGratis,
+  type FormaRecebimento,
   exigeEstorno,
   formatarPreco,
   pagaNaEntrega,
@@ -25,6 +26,7 @@ import { and, asc, desc, eq, gte, inArray, isNull, notInArray } from 'drizzle-or
 import QRCode from 'qrcode';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
+import { ComandasService } from '../comandas/comandas.service.js';
 import { idValido } from '../comum/validar.js';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
@@ -63,6 +65,7 @@ export class PedidosService {
     private readonly funcionariosService: FuncionariosService,
     private readonly fidelidade: FidelidadeService,
     private readonly enderecos: EnderecosService,
+    private readonly comandas: ComandasService,
   ) {}
 
   // ---------- Criação ----------
@@ -192,6 +195,9 @@ export class PedidosService {
       await tx
         .insert(historicoStatusPedido)
         .values({ pedidoId: p.id, para: p.status, ator: 'cliente', usuarioId: cliente.id });
+      // Pago na entrega: o pedido já chega ao restaurante, com a comanda para o caixa.
+      // Pago pelo app: a comanda abre quando o pagamento for confirmado.
+      if (p.status !== 'aguardando_pagamento') await this.comandas.abrir(tx, p);
       // O cadastro do cliente guarda o nome e o último endereço: no próximo pedido, já vem preenchido.
       // Só com o celular, o pedido não troca o que já estava salvo (só completa o que faltava).
       const cadastro = {
@@ -272,6 +278,7 @@ export class PedidosService {
         .returning();
       await tx.insert(itensPedido).values(linhas.map((l) => ({ ...l, pedidoId: p.id })));
       await tx.insert(historicoStatusPedido).values({ pedidoId: p.id, para: p.status, ator: 'cliente' });
+      await this.comandas.abrir(tx, p);
       return p;
     });
     this.notificacoes.aoMudarStatus(pedido, 'recebido');
@@ -391,6 +398,8 @@ export class PedidosService {
     await this.db
       .insert(historicoStatusPedido)
       .values({ pedidoId: pedido.id, de: pedido.status, para, ator, usuarioId: usuarioId ?? null });
+    if (para === 'pago') await this.comandas.abrir(this.db, atualizado);
+    if (para === 'recusado' || para === 'cancelado') await this.comandas.cancelarDoPedido(pedido.id);
     this.notificacoes.aoMudarStatus(atualizado, para);
 
     if (exigeEstorno(pedido.modo, pedido.status, para) && pedido.pagamentoGatewayId) {
@@ -530,7 +539,11 @@ export class PedidosService {
       .where(and(...condicoes))
       .orderBy(ativos ? asc(pedidos.criadoEm) : desc(pedidos.criadoEm))
       .limit(100);
-    return this.comItens(lista);
+    const [comItens, doPedido] = await Promise.all([
+      this.comItens(lista),
+      this.comandas.dosPedidos(lista.map((p) => p.id)),
+    ]);
+    return comItens.map((p) => ({ ...p, comanda: doPedido.get(p.id) ?? null }));
   }
 
   async detalhe(pedidoId: string, opcoes: { comCodigoEntrega?: boolean } = {}) {
@@ -773,8 +786,11 @@ export class PedidosService {
     await this.db.update(mesas).set({ ativa: false }).where(eq(mesas.id, mesa.id));
   }
 
-  /** O garçom recebeu no caixa ou na maquininha: fecha a conta da mesa. */
-  async fecharConta(restauranteId: string, mesaId: string) {
+  /**
+   * O garçom recebeu no caixa ou na maquininha: fecha a conta da mesa e as comandas abertas dela
+   * (com a forma de pagamento, se informada).
+   */
+  async fecharConta(restauranteId: string, mesaId: string, usuarioId: string, forma: FormaRecebimento | null = null) {
     const mesa = await this.mesaDoRestaurante(restauranteId, mesaId);
     const conta = await this.contaAberta(mesa.id);
     if (!conta) throw new BadRequestException('Esta mesa não tem conta aberta.');
@@ -782,6 +798,7 @@ export class PedidosService {
     if (pendentes.length) {
       throw new ConflictException('Ainda há pedidos desta mesa em andamento. Marque-os como servidos ou cancele.');
     }
+    await this.comandas.fecharDaConta(conta.id, usuarioId, forma);
     await this.db.update(contasMesa).set({ pagaEm: new Date() }).where(eq(contasMesa.id, conta.id));
     return { ...conta, pagaEm: new Date() };
   }

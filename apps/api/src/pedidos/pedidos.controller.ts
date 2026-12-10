@@ -18,6 +18,7 @@ import { FORMAS_PAGAMENTO, type StatusPedido } from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
+import { lerForma } from '../comandas/comandas.controller.js';
 import { inteiroAnulavel, inteiroObrigatorio, pontoOpcional, textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import type { FormaPagamento } from '../pagamentos/gateway.js';
 import { AvisosPedidos } from '../notificacoes/avisos-pedidos.js';
@@ -227,8 +228,10 @@ export class RestaurantePedidosController {
 
   @Post('mesas/:id/fechar-conta')
   @HttpCode(200)
-  async fecharConta(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    return this.pedidos.fecharConta(await this.cardapio.restauranteDoDono(u.id, 'mesas'), id);
+  async fecharConta(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    // Opcional: { "forma": "debito" } registra como a mesa pagou nas comandas.
+    const forma = lerForma(corpo) ?? null;
+    return this.pedidos.fecharConta(await this.cardapio.restauranteDoDono(u.id, 'mesas', 'caixa'), id, u.id, forma);
   }
 }
 

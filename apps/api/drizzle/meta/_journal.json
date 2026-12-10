@@ -169,6 +169,13 @@
       "when": 1796908785425,
       "tag": "0023_avaliacao_pedido",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796911505658,
+      "tag": "0024_comandas",
+      "breakpoints": true
     }
   ]
 }

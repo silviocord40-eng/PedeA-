@@ -253,7 +253,7 @@ function CartaoPedido({
     <Cartao>
       <View style={estilos.topo}>
         <ThemedText type="smallBold" style={{ flex: 1 }}>
-          #{pedido.numero} ·{' '}
+          {pedido.comanda ? `Comanda ${pedido.comanda.numero} · ` : ''}#{pedido.numero} ·{' '}
           {pedido.modo === 'mesa'
             ? `Mesa${pedido.nomeCliente ? ` (${pedido.nomeCliente})` : ''}`
             : pedido.modo === 'retirada'

@@ -139,6 +139,14 @@ const ATALHOS: Atalho[] = [
     area: 'pedidos',
   },
   {
+    icone: 'cash-outline',
+    cor: '#087F5B',
+    titulo: 'Caixa',
+    dica: 'Comandas para receber e fechar',
+    rota: '/restaurante/caixa',
+    area: 'caixa',
+  },
+  {
     icone: 'restaurant-outline',
     cor: '#D6336C',
     titulo: 'Cardápio',
