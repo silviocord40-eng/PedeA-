@@ -32,6 +32,8 @@ const VAZIO = {
   fotoUrl: null as string | null,
   senha: '',
   temAcesso: false,
+  marcaMoto: '',
+  modeloMoto: '',
 };
 
 const CARGOS = Object.entries(ROTULO_CARGO).map(([valor, rotulo]) => ({ valor: valor as Cargo, rotulo }));
@@ -91,11 +93,13 @@ export default function FuncionariosTela() {
   }
 
   const garcom = form.cargo === 'garcom';
+  const entregador = form.cargo === 'entregador';
   const comissao = lerComissao(form.comissao);
   const completo =
     form.nome.trim() &&
     form.cargo &&
     (form.cargo !== 'outro' || form.cargoDescricao.trim()) &&
+    (entregador ? form.telefone.replace(/\D/g, '').length === 11 : true) &&
     (!form.telefone || form.telefone.replace(/\D/g, '').length === 11) &&
     (!garcom || !comComissao || comissao !== undefined) &&
     (!form.senha || (form.senha.length >= 6 && form.telefone.replace(/\D/g, '').length === 11));
@@ -117,6 +121,9 @@ export default function FuncionariosTela() {
           // Com a comissão desligada, o valor guardado não muda.
           ...(garcom && comComissao ? { comissaoPercentual: comissao ?? null } : {}),
           fotoUrl: form.fotoUrl,
+          ...(entregador
+            ? { marcaMoto: form.marcaMoto.trim() || null, modeloMoto: form.modeloMoto.trim() || null }
+            : {}),
           ...(form.senha ? { senha: form.senha } : {}),
         },
       });
@@ -179,6 +186,8 @@ export default function FuncionariosTela() {
       fotoUrl: f.fotoUrl,
       senha: '',
       temAcesso: !!f.temAcesso,
+      marcaMoto: f.marcaMoto ?? '',
+      modeloMoto: f.modeloMoto ?? '',
     });
   }
 
@@ -208,11 +217,12 @@ export default function FuncionariosTela() {
         autoCapitalize="words"
       />
       <Campo
-        rotulo="Celular (opcional)"
+        rotulo={entregador ? 'Celular' : 'Celular (opcional)'}
         placeholder="(27) 99999-0000"
         keyboardType="phone-pad"
         value={form.telefone}
         onChangeText={(t) => setForm((f) => ({ ...f, telefone: mascaraCelular(t) }))}
+        dica={entregador ? 'O entregador entra no app de entregas com este celular.' : undefined}
       />
       <Campo
         rotulo="Endereço (opcional)"
@@ -239,6 +249,23 @@ export default function FuncionariosTela() {
         onChangeText={(funcaoDescricao) => setForm((f) => ({ ...f, funcaoDescricao }))}
         multiline
       />
+      {entregador ? (
+        <>
+          <Campo
+            rotulo="Marca da moto (opcional)"
+            placeholder="Ex.: Honda"
+            value={form.marcaMoto}
+            onChangeText={(marcaMoto) => setForm((f) => ({ ...f, marcaMoto }))}
+          />
+          <Campo
+            rotulo="Modelo da moto (opcional)"
+            placeholder="Ex.: CG 160"
+            value={form.modeloMoto}
+            onChangeText={(modeloMoto) => setForm((f) => ({ ...f, modeloMoto }))}
+            dica="O cliente vê a moto quando o pedido sai para entrega."
+          />
+        </>
+      ) : null}
       {garcom ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
           <View style={{ flex: 1, gap: Spacing.half }}>
@@ -348,6 +375,9 @@ export default function FuncionariosTela() {
                   {nomeDoCargo(f)}
                   {comComissao && f.cargo === 'garcom' && f.comissaoPercentual
                     ? ` · comissão ${formatarComissao(f.comissaoPercentual)}`
+                    : ''}
+                  {f.cargo === 'entregador' && (f.marcaMoto || f.modeloMoto)
+                    ? ` · ${[f.marcaMoto, f.modeloMoto].filter(Boolean).join(' ')}`
                     : ''}
                 </ThemedText>
                 {f.temAcesso && f.habilitado !== false ? (

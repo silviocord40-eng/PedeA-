@@ -503,6 +503,9 @@ export interface Funcionario {
   temAcesso?: boolean;
   /** Desabilitado: continua nos relatórios, mas não entra no painel nem é escolhido como garçom. */
   habilitado?: boolean;
+  /** Só para entregador. */
+  marcaMoto?: string | null;
+  modeloMoto?: string | null;
 }
 
 export function nomeDoCargo(f: Pick<Funcionario, 'cargo' | 'cargoDescricao'>) {
