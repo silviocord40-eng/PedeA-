@@ -464,12 +464,13 @@ export interface Metricas {
 }
 
 /** Partes do painel que o dono libera para cada função (mesma lista de @pedeai/shared). */
-export type Area = 'pedidos' | 'mesas' | 'cardapio' | 'entregadores' | 'clientes' | 'relatorios' | 'loja';
+export type Area = 'pedidos' | 'mesas' | 'cardapio' | 'entregadores' | 'entregas' | 'clientes' | 'relatorios' | 'loja';
 export const ROTULO_AREA: Record<Area, string> = {
   pedidos: 'Pedidos',
   mesas: 'Mesas e QR Code',
   cardapio: 'Cardápio',
   entregadores: 'Entregadores',
+  entregas: 'Minhas entregas',
   clientes: 'Clientes',
   relatorios: 'Relatórios gerenciais',
   loja: 'Minha loja (dados, horários, abrir e fechar)',
