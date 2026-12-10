@@ -62,6 +62,8 @@ export interface Usuario {
   papel: Papel;
   /** false em contas antigas, criadas só com o código por SMS. */
   temSenha?: boolean;
+  /** Já informou o CPF num pagamento pelo app (fica salvo para os próximos). */
+  temCpf?: boolean;
   /** Cadastro do cliente: último endereço de entrega e o ponto no mapa. */
   endereco?: string | null;
   complemento?: string | null;
@@ -317,6 +319,10 @@ export interface Loja {
   /** WhatsApp da loja; null = o botão fixo fala com a equipe do PedeAí. */
   whatsapp?: string | null;
   horarios: Horario[];
+  /** Pix e cartão pelo app: só lojas com conta de recebimento (o dinheiro vai direto para elas). */
+  pagamentoOnline?: boolean;
+  /** O pagamento pelo app pede o CPF de quem paga. */
+  cpfNoPagamentoOnline?: boolean;
 }
 
 /** "40–60 min" */
@@ -397,6 +403,17 @@ export interface Entregador {
   fotoUrl: string | null;
   /** Só vem para o cliente com o pedido em rota. */
   localizacao?: { latitude: number; longitude: number; em: string } | null;
+}
+
+/** Conta de recebimento do restaurante: para onde vai o dinheiro dos pedidos pagos pelo app. */
+export interface Recebimento {
+  ativo: boolean;
+  gateway: string;
+  /** false = pagamentos simulados (teste): Pix e cartão funcionam sem conta. */
+  exigeConta: boolean;
+  contaId: string | null;
+  email: string | null;
+  conectadaEm: string | null;
 }
 
 export interface Pagamento {

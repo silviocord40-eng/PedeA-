@@ -203,6 +203,14 @@ const ATALHOS: Atalho[] = [
     area: 'loja',
   },
   {
+    icone: 'card-outline',
+    cor: '#1971C2',
+    titulo: 'Receber pelo app',
+    dica: 'Pix e cartão direto na sua conta',
+    rota: '/restaurante/recebimento',
+    area: null,
+  },
+  {
     icone: 'bar-chart-outline',
     cor: '#2F9E44',
     titulo: 'Relatórios gerenciais',

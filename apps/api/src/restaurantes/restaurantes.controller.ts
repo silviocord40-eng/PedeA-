@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   HttpCode,
@@ -17,6 +18,7 @@ import {
   booleanoOpcional,
   fotoAnulavel,
   inteiroAnulavel,
+  inteiroObrigatorio,
   inteiroOpcional,
   pontoOpcional,
   textoAnulavel,
@@ -25,6 +27,7 @@ import {
 } from '../comum/validar.js';
 import { AREAS, type Area, CARGOS, normalizarTelefone, type PermissoesCargos } from '@pedeai/shared';
 import { lerHorarios } from '../comum/horarios.js';
+import { RecebimentoService } from './recebimento.service.js';
 import { RestaurantesService } from './restaurantes.service.js';
 
 /** { "local": { "latitude": -20.33, "longitude": -40.29 } } marca a loja no mapa; { "local": null } desmarca. */
@@ -38,7 +41,10 @@ function lerLocal(corpo: unknown): { latitude?: number | null; longitude?: numbe
 @Controller('restaurantes')
 @UseGuards(AutenticadoGuard)
 export class RestaurantesController {
-  constructor(private readonly restaurantes: RestaurantesService) {}
+  constructor(
+    private readonly restaurantes: RestaurantesService,
+    private readonly recebimento: RecebimentoService,
+  ) {}
 
   @Post()
   cadastrar(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
@@ -85,6 +91,47 @@ export class RestaurantesController {
   @Get('meu/link')
   async link(@UsuarioAtual() usuario: Usuario) {
     return this.restaurantes.linkDePedidos(await this.donoPara(usuario, 'loja', false));
+  }
+
+  /** Receber pelo app: se a loja já tem conta de recebimento no gateway (Pix e cartão vão direto para ela). */
+  @Get('meu/recebimento')
+  async verRecebimento(@UsuarioAtual() usuario: Usuario) {
+    return this.recebimento.situacao(await this.meuId(usuario, false));
+  }
+
+  /**
+   * Abre a conta de recebimento: { email, faturamentoMensalCentavos, cep, endereco, numero, bairro, complemento?,
+   * cpfCnpj? (padrão: CNPJ da loja), celular?, tipoEmpresa (CNPJ: MEI, LIMITED, INDIVIDUAL, ASSOCIATION),
+   * nascimento (CPF: AAAA-MM-DD) }. Ou, para quem já tem conta no gateway: { contaId }. Só o dono.
+   */
+  @Post('meu/recebimento')
+  async abrirRecebimento(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
+    const id = await this.meuId(usuario, true);
+    const contaId = textoOpcional(corpo, 'contaId');
+    if (contaId) return this.recebimento.usarContaExistente(id, contaId);
+    return this.recebimento.abrirConta(id, {
+      email: textoObrigatorio(corpo, 'email', 'o e-mail para a conta de recebimento'),
+      cpfCnpj: textoOpcional(corpo, 'cpfCnpj'),
+      celular: textoOpcional(corpo, 'celular'),
+      faturamentoMensalCentavos: inteiroObrigatorio(corpo, 'faturamentoMensalCentavos', 'O faturamento mensal', 1),
+      cep: textoObrigatorio(corpo, 'cep', 'o CEP'),
+      endereco: textoObrigatorio(corpo, 'endereco', 'a rua'),
+      numero: textoObrigatorio(corpo, 'numero', 'o número'),
+      complemento: textoOpcional(corpo, 'complemento'),
+      bairro: textoObrigatorio(corpo, 'bairro', 'o bairro'),
+      nascimento: textoOpcional(corpo, 'nascimento'),
+      tipoEmpresa: textoOpcional(corpo, 'tipoEmpresa'),
+    });
+  }
+
+  /** Para de receber pelo app (para trocar de conta). Só o dono. */
+  @Delete('meu/recebimento')
+  async desconectarRecebimento(@UsuarioAtual() usuario: Usuario) {
+    return this.recebimento.desconectar(await this.meuId(usuario, true));
+  }
+
+  private async meuId(usuario: Usuario, soDono: boolean): Promise<string> {
+    return (await this.restaurantes.doDono(await this.donoPara(usuario, 'loja', soDono))).id;
   }
 
   /** Ex.: { "aberto": true } abre a loja para pedidos. */

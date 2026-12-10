@@ -120,9 +120,17 @@ export default function PedidoTela() {
             </>
           ) : (
             <ThemedText type="small" themeColor="textSecondary">
-              Pague com cartão na página de pagamento.
+              Pague com cartão na página segura de pagamento. O pedido vai para o restaurante assim que o cartão for
+              aprovado.
             </ThemedText>
           )}
+          {pagamento.urlPagamento && !pagamento.simulado ? (
+            <Botao
+              titulo={pagamento.pixCopiaECola ? 'Ver QR Code do Pix' : 'Pagar com cartão'}
+              variante={pagamento.pixCopiaECola ? 'secundario' : 'primario'}
+              onPress={() => Linking.openURL(pagamento.urlPagamento!)}
+            />
+          ) : null}
           {pagamento.simulado ? (
             <Botao
               titulo="Simular pagamento (teste)"

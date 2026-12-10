@@ -27,7 +27,22 @@ pnpm app         # app no celular (Expo Go ou build de desenvolvimento)
 
 A API funciona sem instalar nada além do Node: por padrão ela usa um PostgreSQL embutido (PGlite), salvo em `apps/api/.pglite`, e aplica as migrações sozinha. Para usar um PostgreSQL de verdade, copie `apps/api/.env.example` para `apps/api/.env` e ajuste `DATABASE_URL`.
 
-Enquanto não houver provedor de SMS, o código de login aparece no terminal da API. Enquanto o gateway de pagamento não for contratado, os pagamentos são simulados: nada é cobrado, e `POST /pagamentos/simulado/:id/confirmar` faz o papel do cliente pagando.
+Enquanto não houver provedor de SMS, o código de login aparece no terminal da API. Sem `GATEWAY_PAGAMENTO=asaas`, os pagamentos são simulados: nada é cobrado, e `POST /pagamentos/simulado/:id/confirmar` faz o papel do cliente pagando.
+
+## Pagamento pelo app
+
+O cliente paga o delivery ou a retirada com Pix ou cartão pelo app, e o dinheiro vai direto para a conta do restaurante, pelo [Asaas](https://docs.asaas.com) com split de pagamento:
+
+1. O dono abre **Receber pelo app** no painel e preenche os dados. O PedeAí cria uma subconta do restaurante no Asaas (`POST /restaurantes/meu/recebimento`), e o Asaas manda um e-mail para ele ativar a conta, enviar os documentos e cadastrar a conta bancária da loja. Quem já tem conta no Asaas pode informar o walletId dela.
+2. Cada cobrança é criada na conta do PedeAí com split de 100% do valor líquido para a carteira do restaurante. O PedeAí não fica com nada do pedido; só a tarifa do Asaas é descontada.
+3. O Asaas avisa pelo webhook quando o Pix cai ou o cartão é aprovado, e o pedido vai para o restaurante. Cancelamento depois de pago estorna a cobrança, e o estorno desfaz o repasse.
+4. Loja sem conta de recebimento só aceita pagamento na entrega ou na retirada. O cliente informa o CPF no primeiro pagamento pelo app (o Asaas exige) e ele fica salvo.
+
+Para ligar:
+
+1. Abra a conta do PedeAí no Asaas (precisa de CNPJ) e ligue o split em Integrações. Comece pelo sandbox (`api-sandbox.asaas.com`).
+2. Configure `GATEWAY_PAGAMENTO=asaas`, `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN` e `ASAAS_AMBIENTE` (`sandbox` ou `producao`).
+3. No Asaas, em Integrações > Webhooks, cadastre `https://<seu-endereço>/api/pagamentos/asaas/webhook` (sem o `/api` rodando localmente), com o mesmo token de `ASAAS_WEBHOOK_TOKEN` e os eventos `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED`.
 
 ## API
 
@@ -88,6 +103,9 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `POST /mesas/:codigo/pedidos` | Público | Pedido feito na mesa, sem login |
 | `POST /mesas/:codigo/fechar-comanda` | Público | O cliente pede para fechar a comanda (opcional `forma`: dinheiro, debito, credito, pix); o restaurante é avisado. `GET /mesas/:codigo` traz `conta.itens` com tudo o que a mesa consumiu |
 | `POST /pagamentos/simulado/:id/confirmar` | Dev | Simula o pagamento enquanto o gateway real não está ligado |
+| `POST /pagamentos/asaas/webhook` | Asaas | Pix pago ou cartão aprovado: libera o pedido (confere o cabeçalho `asaas-access-token`) |
+| `GET/POST/DELETE /restaurantes/meu/recebimento` | Dono | Conta de recebimento do restaurante no Asaas: abre a subconta, usa uma conta existente (`contaId`) ou desliga |
+| `POST /pedidos` com `cpf` | Cliente | CPF de quem paga pelo app (pedido só no primeiro pagamento; fica salvo) |
 
 O token vai no cabeçalho `Authorization: Bearer <token>`. Admins são os celulares listados em `ADMIN_TELEFONES`.
 
