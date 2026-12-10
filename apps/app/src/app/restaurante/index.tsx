@@ -141,7 +141,7 @@ const ATALHOS: Atalho[] = [
     icone: 'people-outline',
     cor: '#7048E8',
     titulo: 'Profissionais',
-    dica: 'Equipe, senhas e acessos',
+    dica: 'Equipe, entregadores e acessos',
     rota: '/restaurante/funcionarios',
     area: null,
   },
@@ -192,14 +192,6 @@ const ATALHOS: Atalho[] = [
     dica: 'Pedidos na mesa',
     rota: '/restaurante/mesas',
     area: 'mesas',
-  },
-  {
-    icone: 'bicycle-outline',
-    cor: '#F08C00',
-    titulo: 'Entregadores',
-    dica: 'Quem leva os pedidos',
-    rota: '/restaurante/entregadores',
-    area: 'entregadores',
   },
 ];
 

@@ -120,6 +120,13 @@
       "when": 1796867420716,
       "tag": "0016_fornecedores",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796872443917,
+      "tag": "0017_entregadores_na_equipe",
+      "breakpoints": true
     }
   ]
 }

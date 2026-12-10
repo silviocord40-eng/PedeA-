@@ -43,6 +43,8 @@ export class FuncionariosController {
       endereco: textoAnulavel(corpo, 'endereco') ?? null,
       comissaoPercentual: lerComissao(corpo) ?? null,
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl') ?? null,
+      marcaMoto: textoAnulavel(corpo, 'marcaMoto') ?? null,
+      modeloMoto: textoAnulavel(corpo, 'modeloMoto') ?? null,
     };
     return this.funcionarios.criar(await this.cardapio.restauranteDoDono(u.id), dados, textoOpcional(corpo, 'senha'));
   }
@@ -59,6 +61,8 @@ export class FuncionariosController {
       comissaoPercentual: lerComissao(corpo),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
       habilitado: booleanoOpcional(corpo, 'habilitado'),
+      marcaMoto: textoAnulavel(corpo, 'marcaMoto'),
+      modeloMoto: textoAnulavel(corpo, 'modeloMoto'),
     };
     const mudancas = Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined));
     // Quem deixa de ser garçom perde a comissão.

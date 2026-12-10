@@ -234,12 +234,12 @@ function CartaoPedido({
           {entregadores.length === 0 ? (
             <>
               <ThemedText type="small" themeColor="textSecondary">
-                Cadastre seus entregadores para despachar pedidos.
+                Cadastre seus entregadores em Profissionais, com a função Entregador, para despachar pedidos.
               </ThemedText>
               <Botao
                 titulo="Cadastrar entregador"
                 variante="secundario"
-                onPress={() => router.push('/restaurante/entregadores')}
+                onPress={() => router.push('/restaurante/funcionarios')}
               />
             </>
           ) : (

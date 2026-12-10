@@ -176,7 +176,10 @@ export const entregadores = pgTable(
   (t) => [uniqueIndex('entregador_restaurante_telefone').on(t.restauranteId, t.telefone)],
 );
 
-/** Equipe do restaurante (garçons, cozinha, caixa...). Entregadores têm cadastro próprio. */
+/**
+ * Equipe do restaurante (garçons, cozinha, caixa, entregadores...). Quem tem o cargo de entregador
+ * ganha também um registro em "entregadores", usado para despachar os pedidos e no app do entregador.
+ */
 export const funcionarios = pgTable(
   'funcionarios',
   {
@@ -202,6 +205,8 @@ export const funcionarios = pgTable(
       .references(() => usuarios.id),
     /** Desabilitado: continua cadastrado e nos relatórios, mas não entra no painel nem é escolhido como garçom. */
     habilitado: boolean('habilitado').notNull().default(true),
+    /** Registro de entregador ligado a este profissional (cargo entregador). */
+    entregadorId: uuid('entregador_id').references(() => entregadores.id),
     /** false = removido: some da equipe e dos relatórios. */
     ativo: boolean('ativo').notNull().default(true),
     criadoEm: criadoEm(),

@@ -256,4 +256,46 @@ describe('funcionários, garçom da mesa e comissão', () => {
       .send({ itens: [{ itemId: suco.body.id, quantidade: 1 }] })
       .expect(201);
   });
+
+  it('profissional com cargo de entregador aparece para despachar e sai quando desabilitado', async () => {
+    const { dono } = await loja();
+    const url = '/restaurantes/meu/funcionarios';
+    await http().post(url).set('Authorization', dono).send({ nome: 'Beto', cargo: 'entregador' }).expect(400);
+    const beto = await http()
+      .post(url)
+      .set('Authorization', dono)
+      .send({ nome: 'Beto', cargo: 'entregador', telefone: '27955550001', marcaMoto: 'Honda', modeloMoto: 'CG 160' })
+      .expect(201);
+    expect(beto.body).toMatchObject({ cargo: 'entregador', marcaMoto: 'Honda', modeloMoto: 'CG 160' });
+    let lista = (await http().get('/restaurantes/meu/entregadores').set('Authorization', dono).expect(200)).body;
+    expect(lista).toEqual([expect.objectContaining({ nome: 'Beto', telefone: '+5527955550001', marcaMoto: 'Honda' })]);
+
+    // Mesmo celular em outro entregador da equipe não pode.
+    await http()
+      .post(url)
+      .set('Authorization', dono)
+      .send({ nome: 'Outro', cargo: 'entregador', telefone: '27955550001' })
+      .expect(409);
+
+    // Editar o nome e a moto chega na lista de despacho.
+    await http()
+      .patch(`${url}/${beto.body.id}`)
+      .set('Authorization', dono)
+      .send({ nome: 'Roberto', modeloMoto: 'Fan 150' })
+      .expect(200);
+    lista = (await http().get('/restaurantes/meu/entregadores').set('Authorization', dono).expect(200)).body;
+    expect(lista[0]).toMatchObject({ nome: 'Roberto', marcaMoto: 'Honda', modeloMoto: 'Fan 150' });
+
+    await http().patch(`${url}/${beto.body.id}`).set('Authorization', dono).send({ habilitado: false }).expect(200);
+    expect((await http().get('/restaurantes/meu/entregadores').set('Authorization', dono)).body).toEqual([]);
+    await http().patch(`${url}/${beto.body.id}`).set('Authorization', dono).send({ habilitado: true }).expect(200);
+    expect((await http().get('/restaurantes/meu/entregadores').set('Authorization', dono)).body).toHaveLength(1);
+
+    // Virou garçom: sai da lista de entregadores.
+    await http().patch(`${url}/${beto.body.id}`).set('Authorization', dono).send({ cargo: 'garcom' }).expect(200);
+    expect((await http().get('/restaurantes/meu/entregadores').set('Authorization', dono)).body).toEqual([]);
+    await http().patch(`${url}/${beto.body.id}`).set('Authorization', dono).send({ cargo: 'entregador' }).expect(200);
+    await http().delete(`${url}/${beto.body.id}`).set('Authorization', dono).expect(204);
+    expect((await http().get('/restaurantes/meu/entregadores').set('Authorization', dono)).body).toEqual([]);
+  });
 });

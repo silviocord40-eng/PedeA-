@@ -1,10 +1,10 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { CARGOS, type Cargo, normalizarTelefone } from '@pedeai/shared';
 import { gerarHashSenha, senhaValida } from '../auth/auth.service.js';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, ne } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
 import { DB, type Db } from '../db/db.js';
-import { funcionarios, usuarios } from '../db/schema.js';
+import { entregadores, funcionarios, usuarios } from '../db/schema.js';
 
 export { CARGOS, type Cargo };
 
@@ -24,9 +24,13 @@ export interface DadosFuncionario {
   fotoUrl: string | null;
   /** false = desabilitado: não entra no painel nem é escolhido como garçom. */
   habilitado?: boolean;
+  /** Só para entregador: a moto aparece para o cliente quando o pedido sai. */
+  marcaMoto?: string | null;
+  modeloMoto?: string | null;
 }
 
 type Funcionario = typeof funcionarios.$inferSelect;
+type Entregador = typeof entregadores.$inferSelect;
 
 /** Equipe do restaurante: cargos e comissão dos garçons. */
 @Injectable()
@@ -35,27 +39,30 @@ export class FuncionariosService {
 
   async listar(restauranteId: string) {
     const lista = await this.db
-      .select()
+      .select({ f: funcionarios, e: entregadores })
       .from(funcionarios)
+      .leftJoin(entregadores, eq(entregadores.id, funcionarios.entregadorId))
       .where(and(eq(funcionarios.restauranteId, restauranteId), eq(funcionarios.ativo, true)))
       .orderBy(asc(funcionarios.nome));
-    return lista.map(publicarFuncionario);
+    return lista.map(({ f, e }) => publicarFuncionario(f, e));
   }
 
   async criar(restauranteId: string, dados: DadosFuncionario, senha?: string) {
     const valores = paraBanco(dados);
+    if (valores.cargo === 'entregador') await this.celularDeEntregadorLivre(restauranteId, valores.telefone!, null);
     const usuarioId = senha ? await this.contaDeAcesso(valores.nome, valores.telefone, senha, null) : null;
     const [f] = await this.db
       .insert(funcionarios)
       .values({ restauranteId, ...valores, usuarioId })
       .returning();
-    return publicarFuncionario(f!);
+    return publicarFuncionario(f!, await this.sincronizarEntregador(f!, dados));
   }
 
   async atualizar(restauranteId: string, id: string, mudancas: Partial<DadosFuncionario>, senha?: string | null) {
     const registro = await this.doRestaurante(restauranteId, id);
     const dados = { ...publicarFuncionario(registro), ...mudancas } as DadosFuncionario;
     const valores = paraBanco(dados);
+    if (valores.cargo === 'entregador') await this.celularDeEntregadorLivre(restauranteId, valores.telefone!, registro);
     let usuarioId = registro.usuarioId;
     if (senha === null) {
       // Tirar o acesso: a conta continua existindo, mas sem senha e sem ligação com o restaurante.
@@ -70,7 +77,7 @@ export class FuncionariosService {
       .set({ ...valores, usuarioId, ...(mudancas.habilitado === undefined ? {} : { habilitado: mudancas.habilitado }) })
       .where(eq(funcionarios.id, id))
       .returning();
-    return publicarFuncionario(f!);
+    return publicarFuncionario(f!, await this.sincronizarEntregador(f!, mudancas));
   }
 
   async remover(restauranteId: string, id: string) {
@@ -78,7 +85,78 @@ export class FuncionariosService {
     // Mantém o registro para o histórico de comissões, mas tira o acesso ao painel.
     if (f.usuarioId)
       await this.db.update(usuarios).set({ senhaHash: null, papel: 'cliente' }).where(eq(usuarios.id, f.usuarioId));
-    await this.db.update(funcionarios).set({ ativo: false, usuarioId: null }).where(eq(funcionarios.id, id));
+    const [removido] = await this.db
+      .update(funcionarios)
+      .set({ ativo: false, usuarioId: null })
+      .where(eq(funcionarios.id, id))
+      .returning();
+    await this.sincronizarEntregador(removido!, {});
+  }
+
+  /** Não deixa dois profissionais da loja serem entregadores com o mesmo celular. */
+  private async celularDeEntregadorLivre(restauranteId: string, telefone: string, atual: Funcionario | null) {
+    const [outro] = await this.db
+      .select({ id: funcionarios.id })
+      .from(funcionarios)
+      .innerJoin(entregadores, eq(entregadores.id, funcionarios.entregadorId))
+      .where(
+        and(
+          eq(funcionarios.restauranteId, restauranteId),
+          eq(funcionarios.ativo, true),
+          eq(entregadores.telefone, telefone),
+          ...(atual ? [ne(funcionarios.id, atual.id)] : []),
+        ),
+      )
+      .limit(1);
+    if (outro) throw new ConflictException('Já existe um entregador com este celular na equipe.');
+  }
+
+  /**
+   * Quem tem o cargo de entregador, habilitado, aparece para despachar os pedidos e entra no app do entregador.
+   * Mudou de cargo, foi desabilitado ou removido: sai da lista, mas o registro fica para o histórico dos pedidos.
+   */
+  private async sincronizarEntregador(f: Funcionario, moto: Pick<DadosFuncionario, 'marcaMoto' | 'modeloMoto'>) {
+    const ligado = f.entregadorId
+      ? (await this.db.select().from(entregadores).where(eq(entregadores.id, f.entregadorId)))[0]
+      : undefined;
+    if (!(f.ativo && f.habilitado && f.cargo === 'entregador' && f.telefone)) {
+      if (ligado?.ativo) await this.db.update(entregadores).set({ ativo: false }).where(eq(entregadores.id, ligado.id));
+      return ligado ?? null;
+    }
+    const dados = {
+      nome: f.nome,
+      telefone: f.telefone,
+      fotoUrl: f.fotoUrl,
+      ativo: true,
+      ...(moto.marcaMoto !== undefined ? { marcaMoto: moto.marcaMoto?.trim() || null } : {}),
+      ...(moto.modeloMoto !== undefined ? { modeloMoto: moto.modeloMoto?.trim() || null } : {}),
+    };
+    // Um entregador antigo com o mesmo celular (da tela que existia antes) é reaproveitado.
+    const [mesmoCelular] = await this.db
+      .select()
+      .from(entregadores)
+      .where(and(eq(entregadores.restauranteId, f.restauranteId), eq(entregadores.telefone, f.telefone)))
+      .limit(1);
+    let registro: Entregador | undefined;
+    if (mesmoCelular && mesmoCelular.id !== ligado?.id) {
+      if (ligado?.ativo) await this.db.update(entregadores).set({ ativo: false }).where(eq(entregadores.id, ligado.id));
+      [registro] = await this.db
+        .update(entregadores)
+        .set(dados)
+        .where(eq(entregadores.id, mesmoCelular.id))
+        .returning();
+    } else if (ligado) {
+      [registro] = await this.db.update(entregadores).set(dados).where(eq(entregadores.id, ligado.id)).returning();
+    } else {
+      [registro] = await this.db
+        .insert(entregadores)
+        .values({ restauranteId: f.restauranteId, ...dados })
+        .returning();
+    }
+    if (registro!.id !== f.entregadorId) {
+      await this.db.update(funcionarios).set({ entregadorId: registro!.id }).where(eq(funcionarios.id, f.id));
+    }
+    return registro!;
   }
 
   /**
@@ -157,6 +235,9 @@ function paraBanco(d: DadosFuncionario) {
     if (!telefone) throw new BadRequestException('Telefone inválido. Use o celular com DDD, ex.: (27) 99999-0000.');
   }
   if (d.cargo === 'outro' && !d.cargoDescricao?.trim()) throw new BadRequestException('Informe o nome do cargo.');
+  if (d.cargo === 'entregador' && !telefone) {
+    throw new BadRequestException('Informe o celular do entregador: ele é usado para entrar no app de entregas.');
+  }
   const garcom = d.cargo === 'garcom';
   if (d.comissaoPercentual !== null && d.comissaoPercentual !== undefined) {
     if (!garcom) throw new BadRequestException('Só o cargo de garçom tem comissão.');
@@ -176,7 +257,7 @@ function paraBanco(d: DadosFuncionario) {
   };
 }
 
-export function publicarFuncionario(f: Funcionario) {
+export function publicarFuncionario(f: Funcionario, entregador?: Entregador | null) {
   return {
     id: f.id,
     nome: f.nome,
@@ -190,5 +271,7 @@ export function publicarFuncionario(f: Funcionario) {
     /** Tem celular e senha para entrar no painel. */
     temAcesso: !!f.usuarioId,
     habilitado: f.habilitado,
+    marcaMoto: entregador?.marcaMoto ?? null,
+    modeloMoto: entregador?.modeloMoto ?? null,
   };
 }
