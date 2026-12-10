@@ -13,6 +13,7 @@ import {
   type Funcionario,
   type Pedido,
   ROTULO_STATUS,
+  STATUS_FINAIS,
   type StatusPedido,
   pagaNaEntrega,
   resumoPagamento,
@@ -113,7 +114,7 @@ export default function PainelPedidos() {
     { valor: 'andamento', rotulo: `Em andamento (${contagem.andamento})` },
     ...ETAPAS.map((e) => ({
       valor: e.etapa as FiltroEtapa,
-      rotulo: `${e.etapa === 'aguardando' ? 'Aguardando o restaurante' : e.rotulo}${etapaFinal(e.etapa) ? ' hoje' : ''} (${contagem[e.etapa]})`,
+      rotulo: `${e.rotulo}${etapaFinal(e.etapa) ? ' hoje' : ''} (${contagem[e.etapa]})`,
     })),
     { valor: 'tudo', rotulo: `Tudo de hoje (${contagem.tudo})` },
   ];
@@ -179,6 +180,8 @@ export default function PainelPedidos() {
     </Tela>
   );
 }
+
+const statusFinal = (s: StatusPedido) => STATUS_FINAIS.includes(s);
 
 function CartaoPedido({
   pedido,
@@ -264,6 +267,11 @@ function CartaoPedido({
       {resumoPagamento(pedido) ? (
         <ThemedText type="small" style={pagaNaEntrega(pedido.formaPagamento) ? { fontWeight: 700 } : undefined}>
           {resumoPagamento(pedido)}
+        </ThemedText>
+      ) : null}
+      {pedido.modo === 'mesa' && !statusFinal(pedido.status) ? (
+        <ThemedText type="small" style={{ fontWeight: 700 }}>
+          A pagar na mesa (no caixa ou com o garçom)
         </ThemedText>
       ) : null}
       {pedido.modo !== 'mesa' && pedido.nomeCliente ? (

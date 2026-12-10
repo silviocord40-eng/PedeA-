@@ -2,13 +2,13 @@ import type { Pedido, StatusPedido } from '@/lib/api';
 
 /**
  * Etapas do painel de pedidos do restaurante, na ordem em que o pedido anda:
- * pago e aguardando o restaurante, em preparo, pronto, saiu para entrega e entregue.
+ * aguardando o restaurante (pago pelo app, ou a pagar na mesa, na entrega ou na retirada), em preparo, pronto, saiu para entrega e entregue.
  * Recusados e cancelados ficam por último.
  */
 export type EtapaPainel = 'aguardando' | 'em_preparo' | 'pronto' | 'em_rota' | 'entregue' | 'cancelado';
 
 export const ETAPAS: { etapa: EtapaPainel; rotulo: string }[] = [
-  { etapa: 'aguardando', rotulo: 'Pago, aguardando o restaurante' },
+  { etapa: 'aguardando', rotulo: 'Aguardando o restaurante' },
   { etapa: 'em_preparo', rotulo: 'Em preparo' },
   { etapa: 'pronto', rotulo: 'Pronto' },
   { etapa: 'em_rota', rotulo: 'Saiu para entrega' },
