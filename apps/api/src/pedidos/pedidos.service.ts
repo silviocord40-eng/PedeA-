@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import {
   type Ator,
+  entregaGratis,
   exigeEstorno,
   formatarPreco,
   pagaNaEntrega,
@@ -125,7 +126,7 @@ export class PedidosService {
           : `${dados.endereco}, ${loja.cidade} - ${loja.uf}`,
       );
     }
-    const { taxaEntregaCentavos, distanciaMetros: distanciaEntregaMetros } = retirada
+    const { taxaEntregaCentavos: taxaCalculada, distanciaMetros: distanciaEntregaMetros } = retirada
       ? { taxaEntregaCentavos: 0, distanciaMetros: null }
       : this.cardapio.taxaEntrega(loja, pontoEntrega);
 
@@ -140,6 +141,8 @@ export class PedidosService {
       doCardapio,
       escolhidos,
     );
+    // Entrega grátis a partir do valor mínimo que a loja escolheu (conta o valor dos produtos, já com os brindes).
+    const taxaEntregaCentavos = entregaGratis(subtotalCentavos, loja.entregaGratisAcimaCentavos) ? 0 : taxaCalculada;
     const totalCentavos = subtotalCentavos + taxaEntregaCentavos;
     // Pedido que ficou de graça com os brindes (retirada, sem adicionais): não há o que cobrar pelo app.
     const naEntrega = pagaNaEntrega(dados.formaPagamento) || totalCentavos === 0;

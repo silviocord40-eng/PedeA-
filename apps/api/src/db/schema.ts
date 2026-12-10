@@ -133,6 +133,8 @@ export const restaurantes = pgTable('restaurantes', {
   /** Cobrança por distância: valor de cada km a mais. null = taxa fixa (regras em @pedeai/shared). */
   taxaPorKmCentavos: integer('taxa_por_km_centavos'),
   distanciaInclusaMetros: integer('distancia_inclusa_metros').notNull().default(0),
+  /** Pedidos a partir deste valor (produtos, já com descontos) não pagam entrega. null = sem entrega grátis. */
+  entregaGratisAcimaCentavos: integer('entrega_gratis_acima_centavos'),
   /** Distância máxima de entrega; null = sem limite. */
   raioEntregaMetros: integer('raio_entrega_metros'),
   /** Ponto da loja no mapa, de onde a distância da entrega é medida. */

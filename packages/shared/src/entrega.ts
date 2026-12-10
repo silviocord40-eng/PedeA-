@@ -50,3 +50,11 @@ export function formatarDistancia(metros: number): string {
   const km = Math.round(metros / 100) / 10;
   return `${km.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} km`;
 }
+
+/**
+ * Entrega grátis: pedidos a partir de `minimoCentavos` (o valor dos produtos, já com descontos e brindes) não pagam
+ * taxa de entrega. null = sem entrega grátis.
+ */
+export function entregaGratis(subtotalCentavos: number, minimoCentavos: number | null): boolean {
+  return minimoCentavos !== null && subtotalCentavos >= minimoCentavos;
+}

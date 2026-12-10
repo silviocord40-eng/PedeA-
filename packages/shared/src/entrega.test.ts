@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calcularTaxaEntrega, distanciaMetros, formatarDistancia, type RegraTaxaEntrega } from './entrega.js';
+import { calcularTaxaEntrega, distanciaMetros, entregaGratis, formatarDistancia, type RegraTaxaEntrega } from './entrega.js';
 
 const porKm: RegraTaxaEntrega = { taxaBaseCentavos: 500, porKmCentavos: 150, inclusoMetros: 2000, raioMetros: 8000 };
 
@@ -39,5 +39,13 @@ describe('taxa de entrega', () => {
 
   it('recusa fora do raio de entrega', () => {
     expect(calcularTaxaEntrega(porKm, 8001)).toEqual({ foraDoRaio: true, raioMetros: 8000 });
+  });
+});
+
+describe('entrega grátis', () => {
+  it('vale a partir do valor mínimo do pedido', () => {
+    expect(entregaGratis(4999, 5000)).toBe(false);
+    expect(entregaGratis(5000, 5000)).toBe(true);
+    expect(entregaGratis(9000, null)).toBe(false);
   });
 });

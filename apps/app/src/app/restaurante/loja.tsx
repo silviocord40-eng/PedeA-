@@ -403,6 +403,11 @@ function TaxaEntrega({
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [salvo, setSalvo] = useState(false);
+  const [gratis, setGratis] = useState(
+    restaurante.entregaGratisAcimaCentavos ? precoParaCampo(restaurante.entregaGratisAcimaCentavos) : '',
+  );
+  const gratisCentavos = gratis.trim() ? lerPreco(gratis) : null;
+  const gratisOk = !gratis.trim() || (gratisCentavos !== null && gratisCentavos > 0);
 
   const baseCentavos = lerPreco(base);
   const porKmCentavos = lerPreco(porKm);
@@ -411,6 +416,7 @@ function TaxaEntrega({
   const temLocal = local.latitude != null && local.longitude != null;
   const valido =
     baseCentavos !== null &&
+    gratisOk &&
     (modo === 'fixa' ||
       (porKmCentavos !== null &&
         inclusaMetros !== null &&
@@ -432,8 +438,14 @@ function TaxaEntrega({
     try {
       const dados =
         modo === 'fixa'
-          ? { taxaEntregaCentavos: baseCentavos, taxaPorKmCentavos: null, raioEntregaMetros: null }
+          ? {
+              taxaEntregaCentavos: baseCentavos,
+              taxaPorKmCentavos: null,
+              raioEntregaMetros: null,
+              entregaGratisAcimaCentavos: gratisCentavos,
+            }
           : {
+              entregaGratisAcimaCentavos: gratisCentavos,
               taxaEntregaCentavos: baseCentavos,
               taxaPorKmCentavos: porKmCentavos,
               distanciaInclusaMetros: inclusaMetros,
@@ -541,6 +553,14 @@ function TaxaEntrega({
           ) : null}
         </>
       )}
+      <Campo
+        rotulo="Entrega grátis a partir de (R$)"
+        keyboardType="decimal-pad"
+        placeholder="Sem entrega grátis"
+        value={gratis}
+        onChangeText={setGratis}
+        dica="Opcional. Pedidos com produtos a partir desse valor não pagam a entrega (dentro da sua área de entrega)."
+      />
       <Botao titulo="Salvar taxa de entrega" desativado={ocupado || !valido} onPress={salvar} />
       {salvo ? (
         <ThemedText type="small" themeColor="textSecondary">
