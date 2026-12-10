@@ -8,14 +8,11 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   api,
-  type Area,
-  AREAS,
   type Cargo,
   ErroApi,
   type Funcionario,
   type MeuRestaurante,
   nomeDoCargo,
-  ROTULO_AREA,
   ROTULO_CARGO,
 } from '@/lib/api';
 import { mascaraCelular } from '@/lib/formatar';
@@ -55,7 +52,6 @@ export default function FuncionariosTela() {
   const tema = useTheme();
   const [lista, setLista] = useState<Funcionario[] | null>(null);
   const [comComissao, setComComissao] = useState<boolean | null>(null);
-  const [permissoes, setPermissoes] = useState<Record<Cargo, Area[]> | null>(null);
   const [form, setForm] = useState(VAZIO);
   const [editando, setEditando] = useState<string | null>(null);
   const [removendo, setRemovendo] = useState<string | null>(null);
@@ -71,7 +67,6 @@ export default function FuncionariosTela() {
       ]);
       setLista(equipe);
       setComComissao(loja.comissaoGarcons);
-      setPermissoes(loja.permissoesCargos);
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
@@ -144,18 +139,6 @@ export default function FuncionariosTela() {
       setForm((f) => ({ ...f, temAcesso: false, senha: '' }));
       await carregar();
     } catch (e) {
-      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
-    }
-  }
-
-  async function salvarPermissoes(cargo: Cargo, areas: Area[]) {
-    if (!permissoes) return;
-    const antes = permissoes;
-    setPermissoes({ ...permissoes, [cargo]: areas });
-    try {
-      await api('/restaurantes/meu', { metodo: 'PATCH', token, corpo: { permissoesCargos: { [cargo]: areas } } });
-    } catch (e) {
-      setPermissoes(antes);
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
   }
@@ -349,12 +332,10 @@ export default function FuncionariosTela() {
       <ThemedText type="subtitle">Profissionais</ThemedText>
       <ThemedText themeColor="textSecondary">
         Sua equipe e a função de cada um. Use a chave para desabilitar alguém por um tempo: ele não entra no painel, mas
-        continua nos relatórios.
+        continua nos relatórios. O que cada função acessa no painel fica em Minha loja.
       </ThemedText>
 
       {editando ? null : formulario}
-
-      {permissoes ? <AcessosPorFuncao permissoes={permissoes} aoMudar={salvarPermissoes} /> : null}
 
       {!lista ? <ActivityIndicator /> : null}
       {lista?.length === 0 ? (
@@ -448,45 +429,5 @@ export default function FuncionariosTela() {
         ),
       )}
     </Tela>
-  );
-}
-
-/** O dono escolhe o que cada função pode acessar no painel. */
-function AcessosPorFuncao({
-  permissoes,
-  aoMudar,
-}: {
-  permissoes: Record<Cargo, Area[]>;
-  aoMudar: (cargo: Cargo, areas: Area[]) => void;
-}) {
-  const tema = useTheme();
-  const [cargo, setCargo] = useState<Cargo>('garcom');
-  const areas = permissoes[cargo] ?? [];
-  return (
-    <Cartao>
-      <ThemedText type="smallBold">Funções e acessos</ThemedText>
-      <ThemedText type="small" themeColor="textSecondary">
-        Escolha a função e marque o que ela pode acessar no painel. Cadastrar profissionais e mudar os acessos é só com
-        você.
-      </ThemedText>
-      <Pilulas opcoes={CARGOS} valor={cargo} aoEscolher={setCargo} />
-      {AREAS.map((area) => {
-        const ligado = areas.includes(area);
-        return (
-          <View key={area} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
-            <ThemedText type="small" style={{ flex: 1 }}>
-              {ROTULO_AREA[area]}
-            </ThemedText>
-            <Switch
-              accessibilityLabel={`${ROTULO_CARGO[cargo]}: ${ROTULO_AREA[area]}`}
-              value={ligado}
-              onValueChange={(v) => aoMudar(cargo, v ? [...areas, area] : areas.filter((a) => a !== area))}
-              trackColor={{ true: tema.primary, false: tema.border }}
-              thumbColor="#ffffff"
-            />
-          </View>
-        );
-      })}
-    </Cartao>
   );
 }

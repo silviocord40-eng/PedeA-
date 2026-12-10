@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, Switch, View } from 'react-native';
 
 import { CampoEndereco, type EnderecoEscolhido } from '@/components/campo-endereco';
 import { CampoFoto } from '@/components/campo-foto';
@@ -10,7 +10,16 @@ import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ErroApi, type MeuRestaurante } from '@/lib/api';
+import {
+  api,
+  type Area,
+  AREAS,
+  type Cargo,
+  ErroApi,
+  type MeuRestaurante,
+  ROTULO_AREA,
+  ROTULO_CARGO,
+} from '@/lib/api';
 import {
   formatarDistancia,
   formatarPreco,
@@ -54,6 +63,7 @@ export default function MinhaLojaTela() {
       <EditarLink restaurante={restaurante} aoMudar={aoMudar} />
       <AjustesLoja restaurante={restaurante} aoMudar={aoMudar} />
       <TaxaEntrega restaurante={restaurante} aoMudar={aoMudar} />
+      {restaurante.acesso.dono ? <AcessosPorFuncao restaurante={restaurante} aoMudar={aoMudar} /> : null}
       <Cartao>
         <ThemedText type="smallBold">Dados fiscais</ThemedText>
         <ThemedText type="small">CNPJ: {mascaraCnpj(restaurante.cnpj)}</ThemedText>
@@ -603,6 +613,59 @@ function FotosLoja({
         formato="largo"
         dica="Aparece no topo do seu cardápio."
       />
+      <Erro mensagem={erro} />
+    </Cartao>
+  );
+}
+
+const CARGOS = Object.entries(ROTULO_CARGO).map(([valor, rotulo]) => ({ valor: valor as Cargo, rotulo }));
+
+/** O dono escolhe o que cada função pode acessar no painel. Salva a cada chave. */
+function AcessosPorFuncao({ restaurante, aoMudar }: Props) {
+  const { token } = useSessao();
+  const tema = useTheme();
+  const [cargo, setCargo] = useState<Cargo>('garcom');
+  const [erro, setErro] = useState<string | null>(null);
+  const permissoes = restaurante.permissoesCargos;
+  const areas = permissoes[cargo] ?? [];
+
+  async function mudar(novas: Area[]) {
+    setErro(null);
+    const antes = permissoes;
+    aoMudar({ permissoesCargos: { ...permissoes, [cargo]: novas } });
+    try {
+      await api('/restaurantes/meu', { metodo: 'PATCH', token, corpo: { permissoesCargos: { [cargo]: novas } } });
+    } catch (e) {
+      aoMudar({ permissoesCargos: antes });
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    }
+  }
+
+  return (
+    <Cartao>
+      <ThemedText type="smallBold">Funções e acessos</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        Escolha a função e marque o que ela pode acessar no painel. Cadastrar profissionais e mudar os acessos é só com
+        você.
+      </ThemedText>
+      <Pilulas opcoes={CARGOS} valor={cargo} aoEscolher={setCargo} />
+      {AREAS.map((area) => {
+        const ligado = areas.includes(area);
+        return (
+          <View key={area} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+            <ThemedText type="small" style={{ flex: 1 }}>
+              {ROTULO_AREA[area]}
+            </ThemedText>
+            <Switch
+              accessibilityLabel={`${ROTULO_CARGO[cargo]}: ${ROTULO_AREA[area]}`}
+              value={ligado}
+              onValueChange={(v) => mudar(v ? [...areas, area] : areas.filter((a) => a !== area))}
+              trackColor={{ true: tema.primary, false: tema.border }}
+              thumbColor="#ffffff"
+            />
+          </View>
+        );
+      })}
       <Erro mensagem={erro} />
     </Cartao>
   );
