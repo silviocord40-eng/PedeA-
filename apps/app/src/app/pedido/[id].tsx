@@ -9,6 +9,7 @@ import { linkDaPosicao } from '@/components/mapa-url';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Pagamento, type Pedido, ROTULO_STATUS, STATUS_FINAIS, pagaNaEntrega } from '@/lib/api';
 import { formatarData, formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
@@ -17,6 +18,7 @@ import { useIntervalo } from '@/lib/use-intervalo';
 export default function PedidoTela() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { token } = useExigirLogin('cliente');
+  const tema = useTheme();
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const [pagamento, setPagamento] = useState<Pagamento | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -68,6 +70,17 @@ export default function PedidoTela() {
         {pedido.restaurante ? `${pedido.restaurante} · ` : ''}
         {formatarData(pedido.criadoEm)}
       </ThemedText>
+
+      {!aguardando && !encerrado && !pagaNaEntrega(pedido.formaPagamento) ? (
+        <Cartao>
+          <ThemedText type="smallBold" style={{ color: tema.success }}>
+            ✓ Pagamento confirmado
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Acompanhe abaixo cada etapa do seu pedido. Esta tela se atualiza sozinha.
+          </ThemedText>
+        </Cartao>
+      ) : null}
 
       {aguardando && pagamento ? (
         <Cartao>
