@@ -13,7 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { PermissoesCargos } from '@pedeai/shared';
+import type { FuncaoCriada, PermissoesCargos } from '@pedeai/shared';
 import type { Horario } from '../comum/horarios.js';
 
 /*
@@ -120,6 +120,8 @@ export const restaurantes = pgTable('restaurantes', {
   tempoRetiradaMax: integer('tempo_retirada_max').notNull().default(25),
   /** O que cada função pode acessar no painel; null = acessos padrão. */
   permissoesCargos: jsonb('permissoes_cargos').$type<PermissoesCargos>(),
+  /** Funções que o dono criou, cada uma com o nome e os acessos dela. */
+  funcoes: jsonb('funcoes').$type<FuncaoCriada[]>().notNull().default([]),
   /** O restaurante paga comissão aos garçons sobre os pedidos de mesa. */
   comissaoGarcons: boolean('comissao_garcons').notNull().default(false),
   fotoUrl: text('foto_url'),
@@ -219,6 +221,8 @@ export const funcionarios = pgTable(
     cargo: text('cargo').notNull(),
     /** Nome do cargo quando é "outro" (ex.: Barman). */
     cargoDescricao: text('cargo_descricao'),
+    /** Função criada pelo dono (id em restaurantes.funcoes). Com ela, o cargo é "outro" e o nome vem da função. */
+    funcaoId: text('funcao_id'),
     /** O que a pessoa faz no restaurante, em texto livre. */
     funcaoDescricao: text('funcao_descricao'),
     endereco: text('endereco'),

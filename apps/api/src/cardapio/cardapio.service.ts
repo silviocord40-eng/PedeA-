@@ -9,7 +9,7 @@ import {
 import {
   AREAS,
   type Area,
-  areasDoCargo,
+  areasDoProfissional,
   calcularTaxaEntrega,
   type Cargo,
   distanciaMetros,
@@ -89,9 +89,11 @@ export class CardapioService {
       .select({
         restauranteId: funcionarios.restauranteId,
         cargo: funcionarios.cargo,
+        funcaoId: funcionarios.funcaoId,
         nome: funcionarios.nome,
         habilitado: funcionarios.habilitado,
         permissoes: restaurantes.permissoesCargos,
+        funcoes: restaurantes.funcoes,
       })
       .from(funcionarios)
       .innerJoin(restaurantes, eq(restaurantes.id, funcionarios.restauranteId))
@@ -107,7 +109,7 @@ export class CardapioService {
       dono: false,
       cargo,
       nome: f.nome,
-      areas: areasDoCargo(cargo, f.permissoes),
+      areas: areasDoProfissional(cargo, f.funcaoId, f.permissoes, f.funcoes),
     };
   }
 

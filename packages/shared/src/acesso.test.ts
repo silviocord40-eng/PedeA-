@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areasDoCargo, permissoesCompletas } from './acesso.js';
+import { areasDoCargo, areasDoProfissional, permissoesCompletas } from './acesso.js';
 
 describe('acessos por função', () => {
   it('usa o padrão quando o dono não escolheu', () => {
@@ -13,5 +13,16 @@ describe('acessos por função', () => {
     expect(areasDoCargo('garcom', { garcom: ['cardapio', 'pedidos'] })).toEqual(['pedidos', 'cardapio']);
     expect(areasDoCargo('garcom', { garcom: [] })).toEqual([]);
     expect(permissoesCompletas({ caixa: ['pedidos'] }).caixa).toEqual(['pedidos']);
+  });
+});
+
+describe('funções criadas pelo dono', () => {
+  const funcoes = [{ id: 'f1', nome: 'Barman', areas: ['caixa', 'pedidos'] as ('caixa' | 'pedidos')[] }];
+  it('usa os acessos da função criada, na ordem das áreas', () => {
+    expect(areasDoProfissional('outro', 'f1', null, funcoes)).toEqual(['pedidos', 'caixa']);
+  });
+  it('sem a função criada, volta para a função padrão', () => {
+    expect(areasDoProfissional('outro', 'sumiu', null, funcoes)).toEqual(['pedidos']);
+    expect(areasDoProfissional('garcom', null, { garcom: ['cardapio'] }, funcoes)).toEqual(['cardapio']);
   });
 });

@@ -147,4 +147,61 @@ describe('acesso dos profissionais com senha e permissões por função', () => 
       .send({ nome: 'Dono da B', cargo: 'gerente', telefone: '27955550043', senha: 'segredo1' })
       .expect(409);
   });
+
+  it('o dono cria funções, escolhe os acessos e não exclui uma função em uso', async () => {
+    const admin = await entrar('27999990000', 'Admin');
+    const { dono, id } = await loja('27955550051', 'Bar do Zé', '11.222.333/0001-81');
+    await http().post(`/admin/restaurantes/${id}/aprovar`).set('Authorization', admin).expect(200);
+
+    const criou = await http()
+      .patch('/restaurantes/meu')
+      .set('Authorization', dono)
+      .send({ funcoes: [{ nome: 'Barman', areas: ['pedidos', 'cardapio'] }] })
+      .expect(200);
+    const barman = criou.body.funcoes[0];
+    expect(barman).toMatchObject({ nome: 'Barman', areas: ['pedidos', 'cardapio'] });
+    expect(barman.id).toBeTruthy();
+    await http()
+      .patch('/restaurantes/meu')
+      .set('Authorization', dono)
+      .send({ funcoes: [{ nome: 'Caixa 2' }, { nome: 'caixa 2' }] })
+      .expect(400);
+
+    const rui = await http()
+      .post('/restaurantes/meu/funcionarios')
+      .set('Authorization', dono)
+      .send({ nome: 'Rui', cargo: 'outro', funcaoId: barman.id, telefone: '27911110051', senha: 'segredo1' })
+      .expect(201);
+    expect(rui.body).toMatchObject({ cargo: 'outro', cargoDescricao: 'Barman', funcaoId: barman.id });
+
+    const entrou = await login('27911110051', 'segredo1');
+    const barmanToken = `Bearer ${entrou.body.token}`;
+    const meu = await http().get('/restaurantes/meu').set('Authorization', barmanToken).expect(200);
+    expect(meu.body.acesso.areas).toEqual(['pedidos', 'cardapio']);
+    await http().get('/restaurantes/meu/cardapio').set('Authorization', barmanToken).expect(200);
+    await http().get('/restaurantes/meu/mesas').set('Authorization', barmanToken).expect(403);
+    // Só o dono mexe nas funções.
+    await http().patch('/restaurantes/meu').set('Authorization', barmanToken).send({ funcoes: [] }).expect(403);
+
+    // Renomear e mudar os acessos vale na hora para quem tem a função.
+    await http()
+      .patch('/restaurantes/meu')
+      .set('Authorization', dono)
+      .send({ funcoes: [{ id: barman.id, nome: 'Bartender', areas: ['mesas'] }] })
+      .expect(200);
+    const depois = await http().get('/restaurantes/meu').set('Authorization', barmanToken).expect(200);
+    expect(depois.body.acesso.areas).toEqual(['mesas']);
+    const equipe = await http().get('/restaurantes/meu/funcionarios').set('Authorization', dono).expect(200);
+    expect(equipe.body[0].cargoDescricao).toBe('Bartender');
+
+    // Em uso, não exclui; depois de trocar a função do Rui, exclui.
+    const negado = await http().patch('/restaurantes/meu').set('Authorization', dono).send({ funcoes: [] }).expect(400);
+    expect(negado.body.message).toContain('Rui');
+    await http()
+      .patch(`/restaurantes/meu/funcionarios/${rui.body.id}`)
+      .set('Authorization', dono)
+      .send({ cargo: 'caixa', funcaoId: null })
+      .expect(200);
+    await http().patch('/restaurantes/meu').set('Authorization', dono).send({ funcoes: [] }).expect(200);
+  });
 });

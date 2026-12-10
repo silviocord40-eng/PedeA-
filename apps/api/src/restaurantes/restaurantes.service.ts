@@ -1,5 +1,9 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import {
+  AREAS,
+  type Area,
+  type FuncaoCriada,
   diasRestantesDeTeste,
   fimDoTeste,
   formatarPreco,
@@ -10,7 +14,7 @@ import {
   PRECO_PLANO_CENTAVOS,
   statusAssinatura,
 } from '@pedeai/shared';
-import { desc, eq, like, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, like, or } from 'drizzle-orm';
 import QRCode from 'qrcode';
 import type { Usuario } from '../auth/auth.service.js';
 import type { Horario } from '../comum/horarios.js';
@@ -18,9 +22,12 @@ import { gerarSlug, slugValido } from '../comum/slug.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
-import { assinaturas, restaurantes, usuarios } from '../db/schema.js';
+import { assinaturas, funcionarios, restaurantes, usuarios } from '../db/schema.js';
 
 export type Restaurante = typeof restaurantes.$inferSelect;
+
+/** Função como chega do app: sem id, é nova. */
+export type FuncaoNova = { id?: string; nome: string; areas: Area[] };
 type Situacao = Restaurante['situacao'];
 
 export interface DadosCadastro {
@@ -230,6 +237,7 @@ export class RestaurantesService {
       whatsapp?: string | null;
       horarios?: Horario[];
       permissoesCargos?: PermissoesCargos;
+      funcoes?: FuncaoNova[];
     },
   ) {
     const atual = await this.doDono(donoId);
@@ -253,8 +261,58 @@ export class RestaurantesService {
     if (dados.aberto && atual.situacao !== 'aprovado') {
       throw new BadRequestException('A loja só pode abrir depois que o cadastro for aprovado.');
     }
-    const [r] = await this.db.update(restaurantes).set(dados).where(eq(restaurantes.id, atual.id)).returning();
+    const { funcoes: funcoesNovas, ...semFuncoes } = dados;
+    const funcoes = funcoesNovas ? await this.conferirFuncoes(atual.id, atual.funcoes, funcoesNovas) : undefined;
+    const [r] = await this.db
+      .update(restaurantes)
+      .set({ ...semFuncoes, ...(funcoes ? { funcoes } : {}) })
+      .where(eq(restaurantes.id, atual.id))
+      .returning();
+    // Função renomeada: o nome novo aparece para quem já tem essa função.
+    for (const f of funcoes ?? []) {
+      if (atual.funcoes.find((antiga) => antiga.id === f.id)?.nome === f.nome) continue;
+      await this.db
+        .update(funcionarios)
+        .set({ cargoDescricao: f.nome })
+        .where(and(eq(funcionarios.restauranteId, atual.id), eq(funcionarios.funcaoId, f.id)));
+    }
     return r;
+  }
+
+  /** Dá id às funções novas, não deixa nomes repetidos e não exclui uma função que algum profissional usa. */
+  private async conferirFuncoes(restauranteId: string, atuais: FuncaoCriada[], novas: FuncaoNova[]) {
+    const nomes = new Set<string>();
+    const lista: FuncaoCriada[] = novas.map((f) => {
+      const chave = f.nome.toLocaleLowerCase('pt-BR');
+      if (nomes.has(chave)) throw new BadRequestException(`Já existe uma função chamada ${f.nome}.`);
+      nomes.add(chave);
+      if (f.id && !atuais.some((a) => a.id === f.id)) throw new BadRequestException('Função não encontrada.');
+      return { id: f.id ?? randomUUID(), nome: f.nome, areas: AREAS.filter((a) => f.areas.includes(a)) };
+    });
+    const excluidas = atuais.filter((a) => !lista.some((f) => f.id === a.id));
+    if (excluidas.length) {
+      const [emUso] = await this.db
+        .select({ nome: funcionarios.nome, funcaoId: funcionarios.funcaoId })
+        .from(funcionarios)
+        .where(
+          and(
+            eq(funcionarios.restauranteId, restauranteId),
+            eq(funcionarios.ativo, true),
+            inArray(
+              funcionarios.funcaoId,
+              excluidas.map((e) => e.id),
+            ),
+          ),
+        )
+        .limit(1);
+      if (emUso) {
+        const nome = excluidas.find((e) => e.id === emUso.funcaoId)?.nome;
+        throw new BadRequestException(
+          `${emUso.nome} está com a função ${nome}. Troque a função dele em Profissionais antes de excluir.`,
+        );
+      }
+    }
+    return lista;
   }
 
   listar(situacao?: Situacao): Promise<Restaurante[]> {

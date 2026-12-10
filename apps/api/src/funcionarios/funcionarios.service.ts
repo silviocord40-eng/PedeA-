@@ -1,10 +1,10 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { CARGOS, type Cargo, normalizarTelefone } from '@pedeai/shared';
+import { CARGOS, type Cargo, type FuncaoCriada, normalizarTelefone } from '@pedeai/shared';
 import { gerarHashSenha, senhaValida } from '../auth/auth.service.js';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
 import { DB, type Db } from '../db/db.js';
-import { entregadores, funcionarios, usuarios } from '../db/schema.js';
+import { entregadores, funcionarios, restaurantes, usuarios } from '../db/schema.js';
 
 export { CARGOS, type Cargo };
 
@@ -16,6 +16,8 @@ export interface DadosFuncionario {
   telefone: string | null;
   cargo: Cargo;
   cargoDescricao: string | null;
+  /** Função criada pelo dono; o nome dela vira o nome do cargo. */
+  funcaoId?: string | null;
   /** Descrição da função, em texto livre. */
   funcaoDescricao: string | null;
   endereco: string | null;
@@ -48,7 +50,7 @@ export class FuncionariosService {
   }
 
   async criar(restauranteId: string, dados: DadosFuncionario, senha?: string) {
-    const valores = paraBanco(dados);
+    const valores = paraBanco(dados, await this.funcoes(restauranteId));
     if (valores.cargo === 'entregador') await this.celularDeEntregadorLivre(restauranteId, valores.telefone!, null);
     const usuarioId = senha ? await this.contaDeAcesso(valores.nome, valores.telefone, senha, null) : null;
     const [f] = await this.db
@@ -61,7 +63,7 @@ export class FuncionariosService {
   async atualizar(restauranteId: string, id: string, mudancas: Partial<DadosFuncionario>, senha?: string | null) {
     const registro = await this.doRestaurante(restauranteId, id);
     const dados = { ...publicarFuncionario(registro), ...mudancas } as DadosFuncionario;
-    const valores = paraBanco(dados);
+    const valores = paraBanco(dados, await this.funcoes(restauranteId));
     if (valores.cargo === 'entregador') await this.celularDeEntregadorLivre(restauranteId, valores.telefone!, registro);
     let usuarioId = registro.usuarioId;
     if (senha === null) {
@@ -91,6 +93,15 @@ export class FuncionariosService {
       .where(eq(funcionarios.id, id))
       .returning();
     await this.sincronizarEntregador(removido!, {});
+  }
+
+  private async funcoes(restauranteId: string): Promise<FuncaoCriada[]> {
+    const [r] = await this.db
+      .select({ funcoes: restaurantes.funcoes })
+      .from(restaurantes)
+      .where(eq(restaurantes.id, restauranteId))
+      .limit(1);
+    return r?.funcoes ?? [];
   }
 
   /** Não deixa dois profissionais da loja serem entregadores com o mesmo celular. */
@@ -227,7 +238,12 @@ export class FuncionariosService {
   }
 }
 
-function paraBanco(d: DadosFuncionario) {
+function paraBanco(d: DadosFuncionario, funcoes: FuncaoCriada[]) {
+  // Com uma função criada pelo dono, o cargo é "outro" e o nome é o da função.
+  const funcao = d.funcaoId ? funcoes.find((f) => f.id === d.funcaoId) : undefined;
+  if (d.funcaoId && !funcao && d.cargo === 'outro') throw new BadRequestException('Função não encontrada.');
+  if (funcao && (d.cargo === 'outro' || !d.cargo)) d = { ...d, cargo: 'outro', cargoDescricao: funcao.nome };
+  const funcaoId = d.cargo === 'outro' && funcao ? funcao.id : null;
   if (!CARGOS.includes(d.cargo)) throw new BadRequestException('Cargo inválido.');
   let telefone: string | null = null;
   if (d.telefone) {
@@ -250,6 +266,7 @@ function paraBanco(d: DadosFuncionario) {
     telefone,
     cargo: d.cargo,
     cargoDescricao: d.cargo === 'outro' ? d.cargoDescricao!.trim() : null,
+    funcaoId,
     funcaoDescricao: d.funcaoDescricao?.trim() || null,
     endereco: d.endereco?.trim() || null,
     comissaoPontosBase: garcom && d.comissaoPercentual ? Math.round(d.comissaoPercentual * 100) : null,
@@ -264,6 +281,7 @@ export function publicarFuncionario(f: Funcionario, entregador?: Entregador | nu
     telefone: f.telefone,
     cargo: f.cargo as Cargo,
     cargoDescricao: f.cargoDescricao,
+    funcaoId: f.funcaoId,
     funcaoDescricao: f.funcaoDescricao,
     endereco: f.endereco,
     comissaoPercentual: f.comissaoPontosBase === null ? null : f.comissaoPontosBase / 100,

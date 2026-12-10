@@ -203,6 +203,8 @@ export interface MeuRestaurante {
   horarios: Horario[];
   /** O que cada função pode acessar no painel. */
   permissoesCargos: Record<Cargo, Area[]>;
+  /** Funções criadas pelo dono, com o nome e os acessos de cada uma. */
+  funcoes: FuncaoCriada[];
   /** Quem está usando o painel: o dono ou um profissional, e o que pode acessar. */
   acesso: { dono: boolean; cargo: Cargo | null; nome: string | null; areas: Area[] };
   assinatura: {
@@ -584,12 +586,20 @@ export const ROTULO_CARGO: Record<Cargo, string> = {
   outro: 'Outro',
 };
 
+export interface FuncaoCriada {
+  id: string;
+  nome: string;
+  areas: Area[];
+}
+
 export interface Funcionario {
   id: string;
   nome: string;
   telefone: string | null;
   cargo: Cargo;
   cargoDescricao: string | null;
+  /** Função criada pelo dono (cargo "outro" com o nome da função). */
+  funcaoId?: string | null;
   funcaoDescricao: string | null;
   endereco: string | null;
   /** Em %, só para garçom. */
