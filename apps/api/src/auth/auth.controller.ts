@@ -72,6 +72,19 @@ export class AuthController {
     return publicarUsuario(await this.auth.ajustarPapel(usuario));
   }
 
+  /** Trocar senha, já logado: { senhaAtual, novaSenha }. Conta ainda sem senha cria a primeira sem a atual. */
+  @Post('trocar-senha')
+  @HttpCode(200)
+  @UseGuards(AutenticadoGuard)
+  trocarSenha(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
+    const atual = (corpo as Record<string, unknown> | null | undefined)?.senhaAtual;
+    return this.auth.trocarSenha(
+      usuario,
+      typeof atual === 'string' && atual ? atual : undefined,
+      senhaDoCorpo(corpo, 'novaSenha'),
+    );
+  }
+
   /** Cadastro do cliente: { nome, endereco, complemento, latitude, longitude }. O celular é o do login. */
   @Patch('eu')
   @UseGuards(AutenticadoGuard)

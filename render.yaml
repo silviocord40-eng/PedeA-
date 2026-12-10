@@ -2,6 +2,7 @@
 # No painel do Render: New > Blueprint > escolha este repositório.
 # Ele cria um serviço (API + app web no mesmo endereço) e o banco PostgreSQL.
 # Ao criar, o Render pede ADMIN_TELEFONES: coloque o seu celular com DDD (ex.: 27999999999). Vários: separe por vírgula.
+# Pede também EXPO_PUBLIC_WHATSAPP_PEDEAI: o WhatsApp da equipe do PedeAí, com DDD, para o botão fixo de WhatsApp.
 
 databases:
   - name: pedeai-db
@@ -36,4 +37,6 @@ services:
       - key: MODO_DEMO
         value: sim
       - key: ADMIN_TELEFONES
+        sync: false
+      - key: EXPO_PUBLIC_WHATSAPP_PEDEAI
         sync: false
