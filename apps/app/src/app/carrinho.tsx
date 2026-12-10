@@ -20,6 +20,7 @@ import {
   ROTULO_STATUS,
 } from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
+import { descontoDosBrindes, useFidelidade } from '@/lib/fidelidade';
 import { formatarData, formatarPreco, lerPreco, mascaraCelular } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 
@@ -28,6 +29,8 @@ export default function CarrinhoTela() {
   const { token, usuario, sair } = useSessao();
   const tema = useTheme();
   const [loja, setLoja] = useState<Loja | null>(null);
+  const [precoBase, setPrecoBase] = useState<Record<string, number>>({});
+  const fidelidade = useFidelidade(carrinho.restauranteId);
   const [tipo, setTipo] = useState<'entrega' | 'retirada'>('entrega');
   const [nome, setNome] = useState('');
   const [endereco, setEndereco] = useState<EnderecoEscolhido>({ endereco: '', latitude: null, longitude: null });
@@ -43,6 +46,11 @@ export default function CarrinhoTela() {
     api<CardapioPublico>(`/lojas/${carrinho.restauranteId}/cardapio`)
       .then((d) => {
         setLoja(d.restaurante);
+        setPrecoBase(
+          Object.fromEntries(
+            [...d.categorias.flatMap((c) => c.itens), ...d.semCategoria].map((i) => [i.id, i.precoCentavos]),
+          ),
+        );
         // Se a loja só faz uma das duas, já deixa escolhida.
         if (!d.restaurante.aceitaDelivery && d.restaurante.aceitaRetirada) setTipo('retirada');
       })
@@ -121,7 +129,9 @@ export default function CarrinhoTela() {
 
   const retirada = tipo === 'retirada';
   const taxa = retirada ? 0 : (loja?.taxaEntregaCentavos ?? 0);
-  const total = carrinho.subtotalCentavos + taxa;
+  // Brindes do programa de fidelidade: o servidor aplica sozinho; aqui só mostramos o desconto.
+  const brindes = descontoDosBrindes(carrinho.linhas, fidelidade, precoBase);
+  const total = carrinho.subtotalCentavos - brindes.centavos + taxa;
   const trocoCentavos = troco.trim() ? lerPreco(troco) : null;
   const trocoInvalido = forma === 'dinheiro' && !!troco.trim() && (trocoCentavos === null || trocoCentavos < total);
   const nomeOk = !!usuario?.mascarado || nome.trim().length >= 3;
@@ -193,6 +203,16 @@ export default function CarrinhoTela() {
             <ThemedText>{formatarPreco(l.precoUnitarioCentavos * l.quantidade)}</ThemedText>
           </View>
         ))}
+        {brindes.centavos > 0 ? (
+          <View style={estilos.linha}>
+            <ThemedText type="small" style={{ flex: 1, color: tema.success }}>
+              Brinde de fidelidade: {brindes.itens.map((i) => `${i.quantidade}× ${i.nome}`).join(', ')} grátis
+            </ThemedText>
+            <ThemedText type="small" style={{ color: tema.success }}>
+              − {formatarPreco(brindes.centavos)}
+            </ThemedText>
+          </View>
+        ) : null}
         <View style={estilos.linha}>
           <ThemedText type="small" style={{ flex: 1 }}>
             {retirada ? 'Retirada na loja' : 'Taxa de entrega'}

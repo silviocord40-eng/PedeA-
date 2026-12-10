@@ -12,6 +12,7 @@ import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { useSessao } from '@/lib/sessao';
 import { api, type CardapioPublico, ErroApi, faixaDeTempo, resumoHorarios } from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
+import { useFidelidade } from '@/lib/fidelidade';
 import { formatarPreco } from '@/lib/formatar';
 
 /**
@@ -25,6 +26,7 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
   const [dados, setDados] = useState<CardapioPublico | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [selecao, setSelecao] = useState<Selecao>({});
+  const fidelidade = useFidelidade(dados?.restaurante.id);
 
   useEffect(() => {
     api<CardapioPublico>(caminho)
@@ -116,7 +118,7 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
       <ThemedText type="subtitle" style={{ marginTop: 8 }}>
         Cardápio
       </ThemedText>
-      <CardapioCliente cardapio={dados} selecao={selecao} aoMudar={setSelecao} />
+      <CardapioCliente cardapio={dados} selecao={selecao} aoMudar={setSelecao} fidelidade={fidelidade} />
       {usuario ? <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} /> : null}
     </Tela>
   );

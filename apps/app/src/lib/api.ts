@@ -207,8 +207,36 @@ export interface ItemCardapio {
   fotoUrl: string | null;
   /** Minutos, opcional. */
   tempoPreparoMin: number | null;
+  /** Programa de fidelidade: a cada N unidades compradas, 1 grátis. null = fora do programa. */
+  fidelidadeMeta?: number | null;
   disponivel: boolean;
   grupos: GrupoAdicionais[];
+}
+
+/** Quanto o cliente já comprou de um produto do programa de fidelidade (GET /lojas/:id/fidelidade). */
+export interface SaldoFidelidade {
+  itemId: string;
+  nome: string;
+  fotoUrl: string | null;
+  /** Unidades a comprar para ganhar 1 grátis. */
+  meta: number;
+  /** Já compradas rumo ao próximo brinde. */
+  progresso: number;
+  faltam: number;
+  /** Brindes ganhos e ainda não usados: entram sozinhos no próximo pedido. */
+  disponiveis: number;
+}
+
+/** Painel: cada produto do programa (GET /restaurantes/meu/fidelidade). */
+export interface ResumoFidelidade {
+  itemId: string;
+  nome: string;
+  fotoUrl: string | null;
+  meta: number;
+  /** Clientes que já compraram o produto. */
+  clientes: number;
+  brindesAUsar: number;
+  brindesUsados: number;
 }
 
 export interface Categoria {
@@ -299,6 +327,8 @@ export interface Pedido {
     precoUnitarioCentavos: number;
     adicionais: string | null;
     observacao: string | null;
+    /** Brinde do programa de fidelidade (sai de graça; só os adicionais são cobrados). */
+    brinde?: boolean;
   }[];
 }
 

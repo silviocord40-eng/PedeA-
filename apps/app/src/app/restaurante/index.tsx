@@ -147,6 +147,14 @@ const ATALHOS: Atalho[] = [
     area: 'cardapio',
   },
   {
+    icone: 'gift-outline',
+    cor: '#C2255C',
+    titulo: 'Fidelidade',
+    dica: 'Compre e ganhe: brindes por produto',
+    rota: '/restaurante/fidelidade',
+    area: 'cardapio',
+  },
+  {
     icone: 'people-outline',
     cor: '#7048E8',
     titulo: 'Profissionais',

@@ -209,6 +209,7 @@ function CartaoEntrega({
         <ThemedText key={n} type="small">
           {i.quantidade}× {i.nome}
           {i.adicionais ? ` (${i.adicionais})` : ''}
+          {i.brinde ? ' · brinde' : ''}
         </ThemedText>
       ))}
       {entrega.observacao ? <ThemedText type="small">Obs.: {entrega.observacao}</ThemedText> : null}

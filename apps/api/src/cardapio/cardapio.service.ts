@@ -24,6 +24,8 @@ export interface DadosItem {
   categoriaId?: string | null;
   fotoUrl?: string | null;
   tempoPreparoMin?: number | null;
+  /** A cada N unidades compradas, 1 grátis; null = fora do programa de fidelidade. */
+  fidelidadeMeta?: number | null;
   disponivel?: boolean;
   ordem?: number;
 }
@@ -128,6 +130,7 @@ export class CardapioService {
         categoriaId: dados.categoriaId ?? null,
         fotoUrl: dados.fotoUrl ?? null,
         tempoPreparoMin: dados.tempoPreparoMin ?? null,
+        fidelidadeMeta: dados.fidelidadeMeta ?? null,
         disponivel: dados.disponivel ?? true,
         ordem: dados.ordem ?? 0,
       })
