@@ -11,6 +11,7 @@ import {
   type Entregador,
   ErroApi,
   type Funcionario,
+  type MeuRestaurante,
   type Pedido,
   ROTULO_STATUS,
   STATUS_FINAIS,
@@ -74,6 +75,7 @@ export default function PainelPedidos() {
   const [etapa, setEtapa] = useState<FiltroEtapa>('andamento');
   const [modo, setModo] = useState<FiltroModo>('todos');
   const [busca, setBusca] = useState('');
+  const [dono, setDono] = useState(false);
 
   const carregar = useCallback(async () => {
     if (!token) return;
@@ -98,6 +100,10 @@ export default function PainelPedidos() {
     if (token)
       api<Entregador[]>('/restaurantes/meu/entregadores', { token })
         .then(setEntregadores)
+        .catch(() => {});
+    if (token)
+      api<MeuRestaurante>('/restaurantes/meu', { token })
+        .then((r) => setDono(r.acesso.dono))
         .catch(() => {});
     if (token)
       api<Funcionario[]>('/restaurantes/meu/funcionarios', { token })
@@ -182,6 +188,7 @@ export default function PainelPedidos() {
               pedido={p}
               entregadores={entregadores}
               garcons={garcons}
+              dono={dono}
               token={token!}
               aoMudar={carregar}
             />
@@ -198,12 +205,15 @@ function CartaoPedido({
   pedido,
   entregadores,
   garcons,
+  dono,
   token,
   aoMudar,
 }: {
   pedido: Pedido;
   entregadores: Entregador[];
   garcons: Funcionario[];
+  /** Só o dono vê o botão Excluir. */
+  dono: boolean;
   token: string;
   aoMudar: () => void;
 }) {
@@ -212,6 +222,7 @@ function CartaoPedido({
   const [erro, setErro] = useState<string | null>(null);
   const [entregadorId, setEntregadorId] = useState<string | null>(null);
   const [codigo, setCodigo] = useState('');
+  const [excluindo, setExcluindo] = useState(false);
   const passo = proximo(pedido);
   const podeRecusar = pedido.status === 'pago' || pedido.status === 'recebido';
 
@@ -224,6 +235,20 @@ function CartaoPedido({
         token,
         corpo: { status, ...extras },
       });
+      aoMudar();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function excluir() {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await api(`/restaurantes/meu/pedidos/${pedido.id}`, { metodo: 'DELETE', token });
+      setExcluindo(false);
       aoMudar();
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
@@ -421,6 +446,28 @@ function CartaoPedido({
 
       {podeRecusar ? (
         <Botao titulo="Recusar" variante="secundario" desativado={ocupado} onPress={() => mudar('recusado')} />
+      ) : null}
+      {dono && excluindo ? (
+        <View style={{ gap: Spacing.one }}>
+          <ThemedText type="small" style={{ color: tema.danger }}>
+            Excluir {pedido.comanda ? `a Comanda ${pedido.comanda.numero} · ` : 'o pedido '}#{pedido.numero}? O pedido e a
+            comanda serão apagados de vez, inclusive do caixa e dos relatórios, e não dá para desfazer.
+          </ThemedText>
+          <View style={estilos.topo}>
+            <Botao titulo="Cancelar" variante="secundario" desativado={ocupado} onPress={() => setExcluindo(false)} />
+            <Botao titulo="Sim, excluir" carregando={ocupado} onPress={excluir} />
+          </View>
+        </View>
+      ) : dono ? (
+        <Botao
+          titulo="Excluir pedido"
+          variante="secundario"
+          desativado={ocupado}
+          onPress={() => {
+            setErro(null);
+            setExcluindo(true);
+          }}
+        />
       ) : null}
       <Erro mensagem={erro} />
     </Cartao>

@@ -188,6 +188,13 @@ export class RestaurantePedidosController {
     );
   }
 
+  /** Só o dono: apaga de vez o pedido e a comanda dele (o app pede confirmação antes). */
+  @Delete('pedidos/:id')
+  @HttpCode(204)
+  async excluir(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
+    await this.pedidos.excluirComoDono(await this.cardapio.restauranteDoDono(u.id), id);
+  }
+
   /** Troca o garçom de um pedido de mesa. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */
   @Post('pedidos/:id/garcom')
   @HttpCode(200)

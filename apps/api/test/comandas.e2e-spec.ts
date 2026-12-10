@@ -192,6 +192,43 @@ describe('comanda de cada pedido para o caixa', () => {
     });
   });
 
+  it('só o dono exclui um pedido, e a comanda sai junto; pedido pago pelo app precisa ser cancelado antes', async () => {
+    const { dono, pedir, comandas, status } = await preparar();
+    const dinheiro = await pedir({ formaPagamento: 'dinheiro' });
+    const pix = await pedir({ formaPagamento: 'pix' });
+    await http().post(`/pagamentos/simulado/${pix.body.pagamento.id}/confirmar`).expect(200);
+    expect((await comandas()).comandas).toHaveLength(2);
+
+    await http()
+      .post('/restaurantes/meu/funcionarios')
+      .set('Authorization', dono)
+      .send({ nome: 'Beto', cargo: 'caixa', telefone: '27911110071', senha: 'segredo1' })
+      .expect(201);
+    const caixa = `Bearer ${(await http().post('/auth/login').send({ telefone: '27911110071', senha: 'segredo1' }).expect(200)).body.token}`;
+    await http().delete(`/restaurantes/meu/pedidos/${dinheiro.body.id}`).set('Authorization', caixa).expect(403);
+
+    // Outro restaurante não acha o pedido.
+    const outro = await entrar('27955550072', 'Outro dono');
+    await http()
+      .post('/restaurantes')
+      .set('Authorization', outro)
+      .send({ nome: 'Outra Loja', cnpj: '11.444.777/0001-61', telefone: '27955550072', endereco: 'Rua B, 2' })
+      .expect(201);
+    await http().delete(`/restaurantes/meu/pedidos/${dinheiro.body.id}`).set('Authorization', outro).expect(404);
+
+    await http().delete(`/restaurantes/meu/pedidos/${dinheiro.body.id}`).set('Authorization', dono).expect(204);
+    expect((await comandas()).comandas.map((c) => c.pedido.id)).toEqual([pix.body.id]);
+    const painel = await http().get('/restaurantes/meu/pedidos?todos=sim').set('Authorization', dono).expect(200);
+    expect(painel.body.map((p: { id: string }) => p.id)).not.toContain(dinheiro.body.id);
+    await http().delete(`/restaurantes/meu/pedidos/${dinheiro.body.id}`).set('Authorization', dono).expect(404);
+
+    // Pago pelo app: cancelar estorna, e só então dá para excluir.
+    await http().delete(`/restaurantes/meu/pedidos/${pix.body.id}`).set('Authorization', dono).expect(409);
+    await status(pix.body.id, 'cancelado');
+    await http().delete(`/restaurantes/meu/pedidos/${pix.body.id}`).set('Authorization', dono).expect(204);
+    expect((await comandas()).comandas).toHaveLength(0);
+  });
+
   it('o caixa acessa as comandas; o garçom, não', async () => {
     const { dono, pedir, comandas } = await preparar();
     await pedir({ formaPagamento: 'dinheiro' });

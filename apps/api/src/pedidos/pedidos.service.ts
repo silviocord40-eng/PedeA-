@@ -388,6 +388,28 @@ export class PedidosService {
     return this.detalhe(pedido.id);
   }
 
+  /**
+   * O dono apaga de vez um pedido, com a comanda, os itens, o histórico e a cobrança dele.
+   * Pedido pago pelo app e ainda não estornado não pode ser apagado: cancele antes, para o cliente receber o estorno.
+   */
+  async excluirComoDono(restauranteId: string, pedidoId: string) {
+    const pedido = await this.buscar(pedidoId);
+    if (pedido.restauranteId !== restauranteId) throw new NotFoundException('Pedido não encontrado.');
+    const [pago] = await this.db
+      .select({ id: pagamentos.id })
+      .from(pagamentos)
+      .where(and(eq(pagamentos.pedidoId, pedido.id), eq(pagamentos.status, 'paga')))
+      .limit(1);
+    if (pago) {
+      throw new ConflictException(
+        'Este pedido foi pago pelo app. Cancele o pedido antes, para o cliente receber o estorno, e depois exclua.',
+      );
+    }
+    // Comanda, itens, histórico e cobrança saem junto (on delete cascade).
+    await this.db.delete(pedidos).where(eq(pedidos.id, pedido.id));
+    this.notificacoes.aoMudarPedido(pedido);
+  }
+
   /** Cliente só pode cancelar enquanto não pagou. */
   async cancelarComoCliente(cliente: Usuario, pedidoId: string, acesso: Acesso = ACESSO_COMPLETO) {
     const pedido = await this.buscar(pedidoId);
