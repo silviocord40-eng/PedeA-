@@ -752,6 +752,11 @@ export interface Documento {
   criadoEm: string;
 }
 
+/** PDF, foto e texto abrem na tela; os outros documentos só podem ser baixados. */
+export function podeVer(tipo: string) {
+  return tipo === 'application/pdf' || tipo === 'text/plain' || tipo === 'text/csv' || tipo.startsWith('image/');
+}
+
 /**
  * Envia um arquivo em multipart/form-data. Na web, 'arquivo' é o File escolhido;
  * no celular, o React Native lê o arquivo a partir de { uri, name, type }.

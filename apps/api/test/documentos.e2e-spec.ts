@@ -112,6 +112,38 @@ describe('documentação do restaurante', () => {
 
     await http().get('/documentos/chave-falsa').expect(404);
 
+    // Para ver na tela: PDF abre no navegador (inline) em vez de baixar.
+    const ver = await http()
+      .post(`/restaurantes/meu/documentos/${d.body.id}/link`)
+      .set('Authorization', dono)
+      .send({ ver: true })
+      .expect(200);
+    const naTela = await http().get(ver.body.url).buffer(true).expect(200);
+    expect(naTela.headers['content-disposition']).toMatch(/^inline;/);
+    expect(Buffer.from(naTela.body).equals(conteudo)).toBe(true);
+    expect(arquivo.headers['content-disposition']).toMatch(/^attachment;/);
+
+    // Um tipo que o navegador não mostra (CSV mostra; ZIP não) continua sendo baixado.
+    const zip = await http()
+      .post('/restaurantes/meu/documentos')
+      .set('Authorization', dono)
+      .attach('arquivo', Buffer.from('PK'), 'fotos.zip')
+      .expect(201);
+    const verZip = await http()
+      .post(`/restaurantes/meu/documentos/${zip.body.id}/link`)
+      .set('Authorization', dono)
+      .send({ ver: true })
+      .expect(200);
+    const zipBaixado = await http()
+      .get(verZip.body.url)
+      .buffer(true)
+      .expect(200);
+    expect(zipBaixado.headers['content-disposition']).toMatch(/^attachment;/);
+    await http()
+      .delete(`/restaurantes/meu/documentos/${zip.body.id}`)
+      .set('Authorization', dono)
+      .expect(204);
+
     await http()
       .delete(`/restaurantes/meu/documentos/${d.body.id}`)
       .set('Authorization', dono)

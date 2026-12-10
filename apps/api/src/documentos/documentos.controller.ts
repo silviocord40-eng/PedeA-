@@ -21,7 +21,11 @@ import type { Response } from 'express';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
-import { textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import {
+  booleanoOpcional,
+  textoObrigatorio,
+  textoOpcional,
+} from '../comum/validar.js';
 import {
   type ArquivoRecebido,
   DocumentosService,
@@ -104,11 +108,19 @@ export class MeusDocumentosController {
     await this.documentos.remover(await this.loja(u), id);
   }
 
-  /** Devolve { "url": "/documentos/<chave>" }, que baixa o arquivo sem login por 5 minutos. */
+  /**
+   * Devolve { "url": "/documentos/<chave>" }, que entrega o arquivo sem login por 5 minutos.
+   * Com { "ver": true }, PDF, foto e texto abrem na tela em vez de baixar.
+   */
   @Post(':id/link')
   @HttpCode(200)
-  async link(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    return this.documentos.link(await this.loja(u), id);
+  async link(
+    @UsuarioAtual() u: Usuario,
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+  ) {
+    const ver = booleanoOpcional(corpo, 'ver') ?? false;
+    return this.documentos.link(await this.loja(u), id, ver);
   }
 }
 
@@ -120,14 +132,22 @@ export class BaixarDocumentoController {
   async baixar(@Param('chave') chave: string, @Res() res: Response) {
     const d = await this.documentos.baixar(chave);
     const ascii = d.nomeArquivo.replace(/[^\x20-\x7e]/g, '_');
-    res.setHeader('Content-Type', d.tipo);
+    // Textos salvos no celular ou no computador quase sempre estão em UTF-8 (acentos certos).
+    res.setHeader(
+      'Content-Type',
+      d.tipo.startsWith('text/') ? `${d.tipo}; charset=utf-8` : d.tipo,
+    );
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(d.nomeArquivo)}`,
+      `${d.ver ? 'inline' : 'attachment'}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(d.nomeArquivo)}`,
     );
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    // O leitor de PDF do navegador não abre com "sandbox". Os tipos que abrem na tela
+    // (PDF, foto e texto, conferidos pela extensão) não rodam scripts da página.
+    if (!(d.ver && d.tipo === 'application/pdf')) {
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    }
     res.send(d.dados);
   }
 }
