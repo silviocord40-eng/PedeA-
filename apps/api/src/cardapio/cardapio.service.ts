@@ -30,6 +30,7 @@ import {
   itensCardapio,
   restaurantes,
 } from '../db/schema.js';
+import { GatewayPagamento } from '../pagamentos/gateway.js';
 
 export type Categoria = typeof categorias.$inferSelect;
 export type Item = typeof itensCardapio.$inferSelect;
@@ -57,7 +58,10 @@ export interface DadosGrupo {
 
 @Injectable()
 export class CardapioService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly gateway: GatewayPagamento,
+  ) {}
 
   /** Id do restaurante do dono, ou 404 se ele ainda não cadastrou. */
   /**
@@ -339,6 +343,10 @@ export class CardapioService {
           : null,
       raioEntregaMetros: loja.latitude !== null ? loja.raioEntregaMetros : null,
       entregaGratisAcimaCentavos: loja.entregaGratisAcimaCentavos,
+      /** Pix e cartão pelo app: só para lojas com conta de recebimento (o dinheiro vai direto para elas). */
+      pagamentoOnline: !this.gateway.exigeContaRecebedor || !!loja.contaGatewayId,
+      /** O pagamento pelo app pede o CPF de quem paga. */
+      cpfNoPagamentoOnline: this.gateway.exigeCpf,
     };
   }
 

@@ -1,5 +1,5 @@
 {
-  "id": "c8cd075d-a625-49bb-a8d8-20c5ba1f57ef",
+  "id": "5379f449-9c7d-49c9-9702-6afe81f01463",
   "prevId": "9e9ef749-09da-4ac8-a7e3-5e92ebfbf4ce",
   "version": "7",
   "dialect": "postgresql",
@@ -956,99 +956,6 @@
           ]
         }
       },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.documentos": {
-      "name": "documentos",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "restaurante_id": {
-          "name": "restaurante_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "nome": {
-          "name": "nome",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "nome_arquivo": {
-          "name": "nome_arquivo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tipo": {
-          "name": "tipo",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "tamanho": {
-          "name": "tamanho",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "dados": {
-          "name": "dados",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "criado_em": {
-          "name": "criado_em",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "documento_restaurante": {
-          "name": "documento_restaurante",
-          "columns": [
-            {
-              "expression": "restaurante_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "documentos_restaurante_id_restaurantes_id_fk": {
-          "name": "documentos_restaurante_id_restaurantes_id_fk",
-          "tableFrom": "documentos",
-          "tableTo": "restaurantes",
-          "columnsFrom": [
-            "restaurante_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -2734,6 +2641,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "conta_gateway_email": {
+          "name": "conta_gateway_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "conta_gateway_criada_em": {
+          "name": "conta_gateway_criada_em",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "ultima_comanda": {
           "name": "ultima_comanda",
           "type": "integer",
@@ -2869,6 +2788,18 @@
         "longitude": {
           "name": "longitude",
           "type": "double precision",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cpf": {
+          "name": "cpf",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gateway_cliente_id": {
+          "name": "gateway_cliente_id",
+          "type": "text",
           "primaryKey": false,
           "notNull": false
         },

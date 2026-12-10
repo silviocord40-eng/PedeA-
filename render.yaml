@@ -40,3 +40,12 @@ services:
         sync: false
       - key: EXPO_PUBLIC_WHATSAPP_PEDEAI
         sync: false
+      # Pagamento pelo app (Asaas). Vazio = pagamentos simulados. Veja "Pagamento pelo app" no README.
+      - key: GATEWAY_PAGAMENTO
+        sync: false
+      - key: ASAAS_AMBIENTE
+        sync: false
+      - key: ASAAS_API_KEY
+        sync: false
+      - key: ASAAS_WEBHOOK_TOKEN
+        generateValue: true

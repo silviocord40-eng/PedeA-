@@ -53,11 +53,9 @@ export default function MeusPedidos() {
                 </ThemedText>
               </ThemedText>
             ) : null}
-            {podeAvaliar(p) ? (
+            {podeAvaliar(p) && p.avaliacaoNota == null ? (
               <ThemedText type="small" style={{ color: tema.primary }}>
-                {p.avaliacaoNota !== null && p.avaliacaoNota !== undefined
-                  ? `Sua avaliação: ${p.avaliacaoNota}/10`
-                  : 'Toque para avaliar o pedido (0 a 10)'}
+                Toque para avaliar o pedido (0 a 10)
               </ThemedText>
             ) : null}
           </Cartao>

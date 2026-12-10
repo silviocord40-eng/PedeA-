@@ -14,7 +14,7 @@ export const podeAvaliar = (p: Pedido) => p.status === 'entregue' && !p.mascarad
 
 /**
  * Avaliação do pedido pelo cliente: nota de 0 a 10 e um campo de observações.
- * Aparece depois que o pedido chega; depois de enviada, mostra a nota dada.
+ * Aparece depois que o pedido chega e some da tela do cliente depois que ele avalia.
  */
 export function AvaliarPedido({
   pedido,
@@ -30,27 +30,21 @@ export function AvaliarPedido({
   const [observacao, setObservacao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  const [enviada, setEnviada] = useState(false);
 
   if (!podeAvaliar(pedido)) return null;
 
-  if (pedido.avaliacaoNota !== null && pedido.avaliacaoNota !== undefined) {
+  // Logo depois de enviar, só um agradecimento; ao voltar ao pedido, a avaliação já não aparece mais.
+  if (enviada) {
     return (
       <Cartao>
-        <ThemedText type="smallBold">Sua avaliação</ThemedText>
-        <ThemedText type="subtitle" style={{ color: tema.primary }}>
-          {pedido.avaliacaoNota} / 10
-        </ThemedText>
-        {pedido.avaliacaoObservacao ? (
-          <ThemedText type="small" themeColor="textSecondary">
-            “{pedido.avaliacaoObservacao}”
-          </ThemedText>
-        ) : null}
-        <ThemedText type="small" themeColor="textSecondary">
-          Obrigado! A loja recebeu sua avaliação.
+        <ThemedText type="smallBold" style={{ color: tema.success }}>
+          ✓ Obrigado pela avaliação!
         </ThemedText>
       </Cartao>
     );
   }
+  if (pedido.avaliacaoNota !== null && pedido.avaliacaoNota !== undefined) return null;
 
   async function enviar() {
     if (nota === null) {
@@ -65,6 +59,7 @@ export function AvaliarPedido({
         token,
         corpo: { nota: Number(nota), observacao: observacao.trim() || undefined },
       });
+      setEnviada(true);
       aoAvaliar(atualizado);
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');

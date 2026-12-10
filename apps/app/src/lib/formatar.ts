@@ -27,6 +27,21 @@ export function mascaraCnpj(valor: string): string {
     .replace(/(\d{4})(\d)/, '$1-$2');
 }
 
+/** Aplica a máscara 000.000.000-00 enquanto a pessoa digita. */
+export function mascaraCpf(valor: string): string {
+  const d = valor.replace(/\D/g, '').slice(0, 11);
+  return d
+    .replace(/^(\d{3})(\d)/, '$1.$2')
+    .replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1-$2');
+}
+
+/** Aplica a máscara 00000-000 enquanto a pessoa digita. */
+export function mascaraCep(valor: string): string {
+  const d = valor.replace(/\D/g, '').slice(0, 8);
+  return d.length > 5 ? `${d.slice(0, 5)}-${d.slice(5)}` : d;
+}
+
 export function formatarData(iso: string): string {
   return new Date(iso).toLocaleDateString('pt-BR');
 }

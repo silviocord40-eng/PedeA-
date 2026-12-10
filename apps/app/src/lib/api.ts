@@ -1,18 +1,17 @@
-import { formatarDistancia, formatarPreco } from "@/lib/formatar";
+import { formatarDistancia, formatarPreco } from '@/lib/formatar';
 
 /** Endereço da API. Em desenvolvimento no celular, use o IP do computador (ex.: http://192.168.0.10:3000). */
-const URL_CONFIGURADA =
-  process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000";
+const URL_CONFIGURADA = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:3000';
 /** "/api" quer dizer: a API está no mesmo endereço do app (publicação num serviço só). */
-export const API_URL = URL_CONFIGURADA.startsWith("/")
+export const API_URL = URL_CONFIGURADA.startsWith('/')
   ? URL_CONFIGURADA
-  : URL_CONFIGURADA.includes("://")
+  : URL_CONFIGURADA.includes('://')
     ? URL_CONFIGURADA
     : `https://${URL_CONFIGURADA}`;
 
 /** Fotos enviadas pelo app ficam na API (/imagens/<id>); links https ficam como estão. */
 export function urlDaImagem(url: string): string {
-  return url.startsWith("/imagens/") ? `${API_URL}${url}` : url;
+  return url.startsWith('/imagens/') ? `${API_URL}${url}` : url;
 }
 
 export class ErroApi extends Error {
@@ -21,48 +20,40 @@ export class ErroApi extends Error {
     mensagem: string,
   ) {
     super(mensagem);
-    this.name = "ErroApi";
+    this.name = 'ErroApi';
   }
 }
 
 interface Opcoes {
-  metodo?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  metodo?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   corpo?: unknown;
   token?: string | null;
 }
 
-export async function api<T>(
-  caminho: string,
-  { metodo = "GET", corpo, token }: Opcoes = {},
-): Promise<T> {
+export async function api<T>(caminho: string, { metodo = 'GET', corpo, token }: Opcoes = {}): Promise<T> {
   let resposta: Response;
   try {
     resposta = await fetch(`${API_URL}${caminho}`, {
       method: metodo,
       headers: {
-        ...(corpo !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(corpo !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
     });
   } catch {
-    throw new ErroApi(0, "Sem conexão com o servidor. Verifique sua internet.");
+    throw new ErroApi(0, 'Sem conexão com o servidor. Verifique sua internet.');
   }
 
-  const dados =
-    resposta.status === 204 ? null : await resposta.json().catch(() => null);
+  const dados = resposta.status === 204 ? null : await resposta.json().catch(() => null);
   if (!resposta.ok) {
-    const mensagem =
-      typeof dados?.message === "string"
-        ? dados.message
-        : "Algo deu errado. Tente de novo.";
+    const mensagem = typeof dados?.message === 'string' ? dados.message : 'Algo deu errado. Tente de novo.';
     throw new ErroApi(resposta.status, mensagem);
   }
   return dados as T;
 }
 
-export type Papel =
-  "cliente" | "restaurante" | "entregador" | "admin" | "funcionario";
+export type Papel = 'cliente' | 'restaurante' | 'entregador' | 'admin' | 'funcionario';
 
 export interface Usuario {
   id: string;
@@ -71,6 +62,8 @@ export interface Usuario {
   papel: Papel;
   /** false em contas antigas, criadas só com o código por SMS. */
   temSenha?: boolean;
+  /** Já informou o CPF num pagamento pelo app (fica salvo para os próximos). */
+  temCpf?: boolean;
   /** Cadastro do cliente: último endereço de entrega e o ponto no mapa. */
   endereco?: string | null;
   complemento?: string | null;
@@ -102,15 +95,7 @@ export interface Horario {
   fecha: string;
 }
 
-export const DIAS_SEMANA = [
-  "Domingo",
-  "Segunda",
-  "Terça",
-  "Quarta",
-  "Quinta",
-  "Sexta",
-  "Sábado",
-];
+export const DIAS_SEMANA = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
 /** "Seg a Sex: 11:00–15:00 e 18:00–23:00" agrupando dias seguidos com o mesmo horário. */
 export function resumoHorarios(horarios: Horario[]): string[] {
@@ -118,7 +103,7 @@ export function resumoHorarios(horarios: Horario[]): string[] {
     horarios
       .filter((h) => h.dia === d)
       .map((h) => `${h.abre}–${h.fecha}`)
-      .join(" e "),
+      .join(' e '),
   );
   const ordem = [1, 2, 3, 4, 5, 6, 0];
   const linhas: string[] = [];
@@ -129,10 +114,7 @@ export function resumoHorarios(horarios: Horario[]): string[] {
     while (j + 1 < ordem.length && porDia[ordem[j + 1]!] === texto) j++;
     if (texto) {
       const curto = (d: number) => DIAS_SEMANA[d]!.slice(0, 3);
-      const dias =
-        i === j
-          ? DIAS_SEMANA[ordem[i]!]
-          : `${curto(ordem[i]!)} a ${curto(ordem[j]!)}`;
+      const dias = i === j ? DIAS_SEMANA[ordem[i]!] : `${curto(ordem[i]!)} a ${curto(ordem[j]!)}`;
       linhas.push(`${dias}: ${texto}`);
     }
     i = j + 1;
@@ -140,21 +122,17 @@ export function resumoHorarios(horarios: Horario[]): string[] {
   return linhas;
 }
 
-export type FormaPagamento =
-  "pix" | "cartao" | "pix_entrega" | "credito_entrega" | "debito" | "dinheiro";
+export type FormaPagamento = 'pix' | 'cartao' | 'pix_entrega' | 'credito_entrega' | 'debito' | 'dinheiro';
 export const pagaNaEntrega = (f: FormaPagamento | null | undefined) =>
-  f === "pix_entrega" ||
-  f === "credito_entrega" ||
-  f === "debito" ||
-  f === "dinheiro";
+  f === 'pix_entrega' || f === 'credito_entrega' || f === 'debito' || f === 'dinheiro';
 /** Nome curto da forma de pagamento, como o cliente escolheu. */
 export const NOME_FORMA_PAGAMENTO: Record<FormaPagamento, string> = {
-  pix: "Pix pelo app",
-  cartao: "Cartão de crédito pelo app",
-  pix_entrega: "Pix",
-  credito_entrega: "Cartão de crédito",
-  debito: "Cartão de débito",
-  dinheiro: "Dinheiro",
+  pix: 'Pix pelo app',
+  cartao: 'Cartão de crédito pelo app',
+  pix_entrega: 'Pix',
+  credito_entrega: 'Cartão de crédito',
+  debito: 'Cartão de débito',
+  dinheiro: 'Dinheiro',
 };
 
 /** Como o restaurante e o entregador recebem o pagamento do pedido. */
@@ -164,19 +142,19 @@ export function resumoPagamento(p: {
   trocoParaCentavos?: number | null;
   modo: string;
 }): string | null {
-  const onde = p.modo === "retirada" ? "na retirada" : "na entrega";
+  const onde = p.modo === 'retirada' ? 'na retirada' : 'na entrega';
   switch (p.formaPagamento) {
-    case "pix":
-      return "Pago pelo app (Pix)";
-    case "cartao":
-      return "Pago pelo app (cartão de crédito)";
-    case "debito":
+    case 'pix':
+      return 'Pago pelo app (Pix)';
+    case 'cartao':
+      return 'Pago pelo app (cartão de crédito)';
+    case 'debito':
       return `Cobrar ${formatarPrecoSimples(p.totalCentavos)} no cartão de débito ${onde} (levar maquininha)`;
-    case "credito_entrega":
+    case 'credito_entrega':
       return `Cobrar ${formatarPrecoSimples(p.totalCentavos)} no cartão de crédito ${onde} (levar maquininha)`;
-    case "pix_entrega":
+    case 'pix_entrega':
       return `Receber ${formatarPrecoSimples(p.totalCentavos)} por Pix ${onde}`;
-    case "dinheiro":
+    case 'dinheiro':
       return p.trocoParaCentavos
         ? `Receber ${formatarPrecoSimples(p.totalCentavos)} em dinheiro ${onde} · troco para ${formatarPrecoSimples(p.trocoParaCentavos)} (levar ${formatarPrecoSimples(p.trocoParaCentavos - p.totalCentavos)})`
         : `Receber ${formatarPrecoSimples(p.totalCentavos)} em dinheiro ${onde} · sem troco`;
@@ -185,11 +163,9 @@ export function resumoPagamento(p: {
   }
 }
 
-const formatarPrecoSimples = (c: number) =>
-  (c / 100).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const formatarPrecoSimples = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-export type StatusAssinatura =
-  "aguardando_aprovacao" | "teste" | "ativa" | "carencia" | "bloqueada";
+export type StatusAssinatura = 'aguardando_aprovacao' | 'teste' | 'ativa' | 'carencia' | 'bloqueada';
 
 export interface MeuRestaurante {
   id: string;
@@ -199,7 +175,7 @@ export interface MeuRestaurante {
   enderecoTexto: string;
   cidade: string;
   uf: string;
-  situacao: "pendente" | "aprovado" | "recusado";
+  situacao: 'pendente' | 'aprovado' | 'recusado';
   aberto: boolean;
   aceitaDelivery: boolean;
   /** Taxa fixa ou, cobrando por distância, a taxa base que cobre `distanciaInclusaMetros`. */
@@ -230,12 +206,7 @@ export interface MeuRestaurante {
   /** O que cada função pode acessar no painel. */
   permissoesCargos: Record<Cargo, Area[]>;
   /** Quem está usando o painel: o dono ou um profissional, e o que pode acessar. */
-  acesso: {
-    dono: boolean;
-    cargo: Cargo | null;
-    nome: string | null;
-    areas: Area[];
-  };
+  acesso: { dono: boolean; cargo: Cargo | null; nome: string | null; areas: Area[] };
   assinatura: {
     status: StatusAssinatura;
     precoMensal: string;
@@ -348,6 +319,10 @@ export interface Loja {
   /** WhatsApp da loja; null = o botão fixo fala com a equipe do PedeAí. */
   whatsapp?: string | null;
   horarios: Horario[];
+  /** Pix e cartão pelo app: só lojas com conta de recebimento (o dinheiro vai direto para elas). */
+  pagamentoOnline?: boolean;
+  /** O pagamento pelo app pede o CPF de quem paga. */
+  cpfNoPagamentoOnline?: boolean;
 }
 
 /** "40–60 min" */
@@ -360,24 +335,24 @@ export interface CardapioPublico extends Cardapio {
 }
 
 export type StatusPedido =
-  | "aguardando_pagamento"
-  | "pago"
-  | "recebido"
-  | "aceito"
-  | "recusado"
-  | "em_preparo"
-  | "pronto"
-  | "em_rota"
-  | "entregue"
-  | "servido"
-  | "cancelado";
+  | 'aguardando_pagamento'
+  | 'pago'
+  | 'recebido'
+  | 'aceito'
+  | 'recusado'
+  | 'em_preparo'
+  | 'pronto'
+  | 'em_rota'
+  | 'entregue'
+  | 'servido'
+  | 'cancelado';
 
 export interface Pedido {
   id: string;
   numero: string;
   restauranteId: string;
   restaurante?: string;
-  modo: "delivery" | "retirada" | "mesa";
+  modo: 'delivery' | 'retirada' | 'mesa';
   status: StatusPedido;
   enderecoEntrega: string | null;
   formaPagamento: FormaPagamento | null;
@@ -430,10 +405,21 @@ export interface Entregador {
   localizacao?: { latitude: number; longitude: number; em: string } | null;
 }
 
+/** Conta de recebimento do restaurante: para onde vai o dinheiro dos pedidos pagos pelo app. */
+export interface Recebimento {
+  ativo: boolean;
+  gateway: string;
+  /** false = pagamentos simulados (teste): Pix e cartão funcionam sem conta. */
+  exigeConta: boolean;
+  contaId: string | null;
+  email: string | null;
+  conectadaEm: string | null;
+}
+
 export interface Pagamento {
   id: string;
-  forma: "pix" | "cartao";
-  status: "pendente" | "paga" | "falhou" | "estornada";
+  forma: 'pix' | 'cartao';
+  status: 'pendente' | 'paga' | 'falhou' | 'estornada';
   valorCentavos: number;
   pixCopiaECola: string | null;
   urlPagamento: string | null;
@@ -448,13 +434,7 @@ export interface ContaMesa {
   formaPreferida: FormaRecebimento | null;
   pedidos: Pedido[];
   /** Tudo o que a mesa consumiu, somado por item (sem os pedidos cancelados). */
-  itens: {
-    nome: string;
-    adicionais: string | null;
-    quantidade: number;
-    precoUnitarioCentavos: number;
-    totalCentavos: number;
-  }[];
+  itens: { nome: string; adicionais: string | null; quantidade: number; precoUnitarioCentavos: number; totalCentavos: number }[];
   totalCentavos: number;
 }
 
@@ -469,53 +449,48 @@ export interface Mesa {
 }
 
 export const ROTULO_STATUS: Record<StatusPedido, string> = {
-  aguardando_pagamento: "Aguardando pagamento",
-  pago: "Pago, aguardando o restaurante",
-  recebido: "Recebido",
-  aceito: "Aceito",
-  recusado: "Recusado",
-  em_preparo: "Em preparo",
-  pronto: "Pronto",
-  em_rota: "Saiu para entrega",
-  entregue: "Entregue",
-  servido: "Servido",
-  cancelado: "Cancelado",
+  aguardando_pagamento: 'Aguardando pagamento',
+  pago: 'Pago, aguardando o restaurante',
+  recebido: 'Recebido',
+  aceito: 'Aceito',
+  recusado: 'Recusado',
+  em_preparo: 'Em preparo',
+  pronto: 'Pronto',
+  em_rota: 'Saiu para entrega',
+  entregue: 'Entregue',
+  servido: 'Servido',
+  cancelado: 'Cancelado',
 };
 
-export const STATUS_FINAIS: StatusPedido[] = [
-  "recusado",
-  "entregue",
-  "servido",
-  "cancelado",
-];
+export const STATUS_FINAIS: StatusPedido[] = ['recusado', 'entregue', 'servido', 'cancelado'];
 
 export type CategoriaDespesa =
-  | "aluguel"
-  | "folha"
-  | "agua"
-  | "luz"
-  | "gas"
-  | "internet"
-  | "impostos"
-  | "fornecedores"
-  | "manutencao"
-  | "marketing"
-  | "taxas"
-  | "outros";
+  | 'aluguel'
+  | 'folha'
+  | 'agua'
+  | 'luz'
+  | 'gas'
+  | 'internet'
+  | 'impostos'
+  | 'fornecedores'
+  | 'manutencao'
+  | 'marketing'
+  | 'taxas'
+  | 'outros';
 
 export const ROTULO_DESPESA: Record<CategoriaDespesa, string> = {
-  aluguel: "Aluguel",
-  folha: "Folha de pagamento",
-  agua: "Água",
-  luz: "Luz",
-  gas: "Gás",
-  internet: "Internet e telefone",
-  impostos: "Impostos",
-  fornecedores: "Fornecedores e insumos",
-  manutencao: "Manutenção",
-  marketing: "Marketing",
-  taxas: "Taxas e maquininha",
-  outros: "Outros gastos",
+  aluguel: 'Aluguel',
+  folha: 'Folha de pagamento',
+  agua: 'Água',
+  luz: 'Luz',
+  gas: 'Gás',
+  internet: 'Internet e telefone',
+  impostos: 'Impostos',
+  fornecedores: 'Fornecedores e insumos',
+  manutencao: 'Manutenção',
+  marketing: 'Marketing',
+  taxas: 'Taxas e maquininha',
+  outros: 'Outros gastos',
 };
 
 export interface Despesa {
@@ -524,7 +499,7 @@ export interface Despesa {
   categoria: CategoriaDespesa;
   valorCentavos: number;
   /** fixa: repete todo mês desde o mês de `data`; avulsa: só no dia `data`. */
-  tipo: "fixa" | "avulsa";
+  tipo: 'fixa' | 'avulsa';
   data: string;
   /** Fixa: último mês (AAAA-MM), ou null se não tem fim. */
   fimMes: string | null;
@@ -543,11 +518,7 @@ export interface Fornecedor {
 }
 
 export interface Metricas {
-  periodo: {
-    de: string;
-    ate: string;
-    modo: "todos" | "delivery" | "retirada" | "mesa";
-  };
+  periodo: { de: string; ate: string; modo: 'todos' | 'delivery' | 'retirada' | 'mesa' };
   /** Lucro líquido do período. null quando filtrado por um tipo de pedido. */
   resultado: {
     faturamentoCentavos: number;
@@ -555,10 +526,7 @@ export interface Metricas {
     comissoesCentavos: number;
     lucroBrutoCentavos: number;
     despesasCentavos: number;
-    despesasPorCategoria: {
-      categoria: CategoriaDespesa;
-      valorCentavos: number;
-    }[];
+    despesasPorCategoria: { categoria: CategoriaDespesa; valorCentavos: number }[];
     despesasCadastradas: number;
     lucroLiquidoCentavos: number;
     margemLiquidaPercentual: number | null;
@@ -591,27 +559,13 @@ export interface Metricas {
     lucroCentavos: number | null;
     margemPercentual: number | null;
   }[];
-  porModo: Partial<
-    Record<
-      "delivery" | "retirada" | "mesa",
-      { pedidos: number; faturamentoCentavos: number }
-    >
-  >;
+  porModo: Partial<Record<'delivery' | 'retirada' | 'mesa', { pedidos: number; faturamentoCentavos: number }>>;
   porPagamento: Partial<
-    Record<
-      FormaPagamento | "no_local",
-      { pedidos: number; faturamentoCentavos: number }
-    >
+    Record<FormaPagamento | 'no_local', { pedidos: number; faturamentoCentavos: number }>
   >;
   /** null quando o restaurante não trabalha com comissão. */
   comissoes: {
-    garcons: {
-      garcomId: string;
-      nome: string;
-      pedidos: number;
-      vendasCentavos: number;
-      comissaoCentavos: number;
-    }[];
+    garcons: { garcomId: string; nome: string; pedidos: number; vendasCentavos: number; comissaoCentavos: number }[];
     totalCentavos: number;
     semGarcom: { pedidos: number; vendasCentavos: number };
   } | null;
@@ -619,47 +573,32 @@ export interface Metricas {
 
 /** Partes do painel que o dono libera para cada função (mesma lista de @pedeai/shared). */
 export type Area =
-  | "pedidos"
-  | "mesas"
-  | "caixa"
-  | "cardapio"
-  | "entregadores"
-  | "entregas"
-  | "clientes"
-  | "relatorios"
-  | "loja";
+  'pedidos' | 'mesas' | 'caixa' | 'cardapio' | 'entregadores' | 'entregas' | 'clientes' | 'relatorios' | 'loja';
 export const ROTULO_AREA: Record<Area, string> = {
-  pedidos: "Pedidos",
-  mesas: "Mesas e QR Code",
-  caixa: "Caixa (fechar comandas)",
-  cardapio: "Cardápio",
-  entregadores: "Entregadores",
-  entregas: "Minhas entregas",
-  clientes: "Clientes",
-  relatorios: "Relatórios gerenciais",
-  loja: "Minha loja (dados, horários, abrir e fechar)",
+  pedidos: 'Pedidos',
+  mesas: 'Mesas e QR Code',
+  caixa: 'Caixa (fechar comandas)',
+  cardapio: 'Cardápio',
+  entregadores: 'Entregadores',
+  entregas: 'Minhas entregas',
+  clientes: 'Clientes',
+  relatorios: 'Relatórios gerenciais',
+  loja: 'Minha loja e taxa de entrega (dados, horários, abrir e fechar)',
 };
 export const AREAS = Object.keys(ROTULO_AREA) as Area[];
 
 export type Cargo =
-  | "garcom"
-  | "atendente"
-  | "caixa"
-  | "cozinheiro"
-  | "auxiliar_cozinha"
-  | "entregador"
-  | "gerente"
-  | "outro";
+  'garcom' | 'atendente' | 'caixa' | 'cozinheiro' | 'auxiliar_cozinha' | 'entregador' | 'gerente' | 'outro';
 
 export const ROTULO_CARGO: Record<Cargo, string> = {
-  garcom: "Garçom",
-  atendente: "Atendente",
-  caixa: "Caixa",
-  cozinheiro: "Cozinheiro(a)",
-  auxiliar_cozinha: "Auxiliar de cozinha",
-  entregador: "Entregador",
-  gerente: "Gerente",
-  outro: "Outro",
+  garcom: 'Garçom',
+  atendente: 'Atendente',
+  caixa: 'Caixa',
+  cozinheiro: 'Cozinheiro(a)',
+  auxiliar_cozinha: 'Auxiliar de cozinha',
+  entregador: 'Entregador',
+  gerente: 'Gerente',
+  outro: 'Outro',
 };
 
 export interface Funcionario {
@@ -682,44 +621,32 @@ export interface Funcionario {
   modeloMoto?: string | null;
 }
 
-export function nomeDoCargo(f: Pick<Funcionario, "cargo" | "cargoDescricao">) {
-  return f.cargo === "outro"
-    ? (f.cargoDescricao ?? "Outro")
-    : ROTULO_CARGO[f.cargo];
+export function nomeDoCargo(f: Pick<Funcionario, 'cargo' | 'cargoDescricao'>) {
+  return f.cargo === 'outro' ? (f.cargoDescricao ?? 'Outro') : ROTULO_CARGO[f.cargo];
 }
 
 /** "R$ 5,00" ou "a partir de R$ 5,00 (+ R$ 1,50 por km depois de 2 km)". */
 export function textoTaxaEntrega(
-  loja: Pick<
-    Loja,
-    "taxaEntregaCentavos" | "taxaPorDistancia" | "entregaGratisAcimaCentavos"
-  >,
+  loja: Pick<Loja, 'taxaEntregaCentavos' | 'taxaPorDistancia' | 'entregaGratisAcimaCentavos'>,
 ): string {
-  const base = loja.taxaEntregaCentavos
-    ? formatarPreco(loja.taxaEntregaCentavos)
-    : "grátis";
+  const base = loja.taxaEntregaCentavos ? formatarPreco(loja.taxaEntregaCentavos) : 'grátis';
   const d = loja.taxaPorDistancia;
-  const depois = d?.inclusaMetros
-    ? ` depois de ${formatarDistancia(d.inclusaMetros)}`
-    : "";
-  const taxa = d
-    ? `${base} + ${formatarPreco(d.porKmCentavos)} por km${depois}`
-    : base;
+  const depois = d?.inclusaMetros ? ` depois de ${formatarDistancia(d.inclusaMetros)}` : '';
+  const taxa = d ? `${base} + ${formatarPreco(d.porKmCentavos)} por km${depois}` : base;
   return loja.entregaGratisAcimaCentavos
     ? `${taxa} · grátis a partir de ${formatarPreco(loja.entregaGratisAcimaCentavos)}`
     : taxa;
 }
 
 /** Comandas: cada pedido que chega ganha uma, numerada por dia; o caixa fecha (mesmas regras de @pedeai/shared). */
-export type SituacaoComanda = "aberta" | "fechada" | "cancelada";
-export type FormaRecebimento =
-  "dinheiro" | "debito" | "credito" | "pix" | "app";
+export type SituacaoComanda = 'aberta' | 'fechada' | 'cancelada';
+export type FormaRecebimento = 'dinheiro' | 'debito' | 'credito' | 'pix' | 'app';
 export const ROTULO_FORMA_RECEBIMENTO: Record<FormaRecebimento, string> = {
-  dinheiro: "Dinheiro",
-  debito: "Débito",
-  credito: "Crédito",
-  pix: "Pix",
-  app: "Pago pelo app",
+  dinheiro: 'Dinheiro',
+  debito: 'Débito',
+  credito: 'Crédito',
+  pix: 'Pix',
+  app: 'Pago pelo app',
 };
 
 export interface Comanda {
@@ -741,7 +668,7 @@ export interface Comanda {
   pedido: {
     id: string;
     numero: string;
-    modo: Pedido["modo"];
+    modo: Pedido['modo'];
     status: StatusPedido;
     nomeCliente: string | null;
     telefoneCliente: string | null;
@@ -754,7 +681,7 @@ export interface Comanda {
     totalCentavos: number;
     observacao: string | null;
     criadoEm: string;
-    itens: Pedido["itens"];
+    itens: Pedido['itens'];
   };
 }
 
@@ -765,23 +692,13 @@ export interface Caixa {
     abertas: { quantidade: number; totalCentavos: number };
     fechadas: { quantidade: number; totalCentavos: number };
     canceladas: number;
-    porForma: Partial<
-      Record<
-        FormaRecebimento | "nao_informada",
-        { quantidade: number; totalCentavos: number }
-      >
-    >;
+    porForma: Partial<Record<FormaRecebimento | 'nao_informada', { quantidade: number; totalCentavos: number }>>;
     trocoCentavos: number;
   };
 }
 
-export type FormaConferida = "dinheiro" | "debito" | "credito" | "pix";
-export const FORMAS_CONFERIDAS: FormaConferida[] = [
-  "dinheiro",
-  "debito",
-  "credito",
-  "pix",
-];
+export type FormaConferida = 'dinheiro' | 'debito' | 'credito' | 'pix';
+export const FORMAS_CONFERIDAS: FormaConferida[] = ['dinheiro', 'debito', 'credito', 'pix'];
 
 /** Caixa (turno): aberto com o fundo de troco e fechado com a contagem. */
 export interface CaixaTurno {
@@ -804,10 +721,7 @@ export interface CaixaTurno {
     comandas: number;
   } | null;
   contado: Partial<Record<FormaConferida, number | null>> | null;
-  diferenca: {
-    porForma: Record<FormaConferida, number | null>;
-    totalCentavos: number;
-  } | null;
+  diferenca: { porForma: Record<FormaConferida, number | null>; totalCentavos: number } | null;
 }
 
 export interface SituacaoCaixa {
@@ -829,7 +743,7 @@ export interface Documento {
 }
 
 /**
- * Envia um arquivo em multipart/form-data. Na web, "arquivo" é o File escolhido;
+ * Envia um arquivo em multipart/form-data. Na web, 'arquivo' é o File escolhido;
  * no celular, o React Native lê o arquivo a partir de { uri, name, type }.
  */
 export async function enviarArquivo<T>(
@@ -840,23 +754,23 @@ export async function enviarArquivo<T>(
 ): Promise<T> {
   const form = new FormData();
   for (const [k, v] of Object.entries(campos)) form.append(k, v);
-  form.append("arquivo", arquivo as unknown as Blob);
+  form.append('arquivo', arquivo as unknown as Blob);
   let resposta: Response;
   try {
     resposta = await fetch(`${API_URL}${caminho}`, {
-      method: "POST",
+      method: 'POST',
       headers: token ? { Authorization: `Bearer ${token}` } : {},
       body: form,
     });
   } catch {
-    throw new ErroApi(0, "Sem conexão com o servidor. Verifique sua internet.");
+    throw new ErroApi(0, 'Sem conexão com o servidor. Verifique sua internet.');
   }
   const dados = await resposta.json().catch(() => null);
   if (!resposta.ok) {
     const mensagem =
-      typeof dados?.message === "string"
+      typeof dados?.message === 'string'
         ? dados.message
-        : "Algo deu errado. Tente de novo.";
+        : 'Algo deu errado. Tente de novo.';
     throw new ErroApi(resposta.status, mensagem);
   }
   return dados as T;

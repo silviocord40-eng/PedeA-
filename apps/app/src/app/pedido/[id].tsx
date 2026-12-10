@@ -72,8 +72,6 @@ export default function PedidoTela() {
         {formatarData(pedido.criadoEm)}
       </ThemedText>
 
-      <AvaliarPedido pedido={pedido} token={token} aoAvaliar={setPedido} />
-
       {pedido.codigoEntrega && !aguardando && !encerrado && pedido.status !== 'entregue' ? (
         <View
           style={{
@@ -120,9 +118,17 @@ export default function PedidoTela() {
             </>
           ) : (
             <ThemedText type="small" themeColor="textSecondary">
-              Pague com cartão na página de pagamento.
+              Pague com cartão na página segura de pagamento. O pedido vai para o restaurante assim que o cartão for
+              aprovado.
             </ThemedText>
           )}
+          {pagamento.urlPagamento && !pagamento.simulado ? (
+            <Botao
+              titulo={pagamento.pixCopiaECola ? 'Ver QR Code do Pix' : 'Pagar com cartão'}
+              variante={pagamento.pixCopiaECola ? 'secundario' : 'primario'}
+              onPress={() => Linking.openURL(pagamento.urlPagamento!)}
+            />
+          ) : null}
           {pagamento.simulado ? (
             <Botao
               titulo="Simular pagamento (teste)"
@@ -261,6 +267,8 @@ export default function PedidoTela() {
           </ThemedText>
         ) : null}
       </Cartao>
+      {/* A avaliação fica no fim da tela, depois dos itens e do pagamento. */}
+      <AvaliarPedido pedido={pedido} token={token} aoAvaliar={setPedido} />
       <Erro mensagem={erro} />
     </Tela>
   );
