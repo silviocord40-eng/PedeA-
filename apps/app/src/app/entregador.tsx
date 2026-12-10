@@ -105,9 +105,18 @@ export default function EntregadorTela() {
         <>
           <ThemedText type="smallBold">Entregues hoje</ThemedText>
           {feitas.map((e) => (
-            <ThemedText key={e.id} type="small" themeColor="textSecondary">
-              #{e.numero} · {e.restaurante} · {e.enderecoEntrega}
-            </ThemedText>
+            <Cartao key={e.id}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+                <ThemedText type="smallBold" style={{ flex: 1 }}>
+                  Pedido #{e.numero}
+                </ThemedText>
+                <Selo texto="✓ Entregue" cor={tema.success} />
+              </View>
+              {e.nomeCliente ? <ThemedText type="small">{e.nomeCliente}</ThemedText> : null}
+              <ThemedText type="small" themeColor="textSecondary">
+                {e.enderecoEntrega}
+              </ThemedText>
+            </Cartao>
           ))}
         </>
       ) : null}
@@ -156,9 +165,12 @@ function CartaoEntrega({
           Entrega nova!
         </ThemedText>
       ) : null}
-      <ThemedText type="smallBold">
-        Pedido #{entrega.numero} · {entrega.restaurante}
-      </ThemedText>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+        <ThemedText type="smallBold" style={{ flex: 1 }}>
+          Pedido #{entrega.numero} · {entrega.restaurante}
+        </ThemedText>
+        <Selo texto="Saiu para entrega" cor={tema.primary} />
+      </View>
       <ThemedText type="small" themeColor="textSecondary">
         {formatarData(entrega.criadoEm)}
       </ThemedText>
@@ -216,5 +228,16 @@ function CartaoEntrega({
       <Erro mensagem={erro} />
       <Botao titulo="Confirmar entrega" carregando={ocupado} desativado={codigo.length !== 4} onPress={confirmar} />
     </Cartao>
+  );
+}
+
+/** Etiqueta do status da entrega. */
+function Selo({ texto, cor }: { texto: string; cor: string }) {
+  return (
+    <View style={{ borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3, backgroundColor: cor + '22' }}>
+      <ThemedText type="smallBold" style={{ color: cor, fontSize: 13, lineHeight: 18 }}>
+        {texto}
+      </ThemedText>
+    </View>
   );
 }
