@@ -672,3 +672,36 @@ export interface Caixa {
     trocoCentavos: number;
   };
 }
+
+export type FormaConferida = 'dinheiro' | 'debito' | 'credito' | 'pix';
+export const FORMAS_CONFERIDAS: FormaConferida[] = ['dinheiro', 'debito', 'credito', 'pix'];
+
+/** Caixa (turno): aberto com o fundo de troco e fechado com a contagem. */
+export interface CaixaTurno {
+  id: string;
+  valorInicialCentavos: number;
+  abertoEm: string;
+  abertoPorNome: string | null;
+  fechadoEm: string | null;
+  fechadoPorNome: string | null;
+  observacao: string | null;
+  esperado: {
+    dinheiro: number;
+    debito: number;
+    credito: number;
+    pix: number;
+    app: number;
+    naoInformada: number;
+    vendasCentavos: number;
+    trocoCentavos: number;
+    comandas: number;
+  } | null;
+  contado: Partial<Record<FormaConferida, number | null>> | null;
+  diferenca: { porForma: Record<FormaConferida, number | null>; totalCentavos: number } | null;
+}
+
+export interface SituacaoCaixa {
+  aberto: CaixaTurno | null;
+  temComandasAbertas: boolean;
+  fechamentos: CaixaTurno[];
+}

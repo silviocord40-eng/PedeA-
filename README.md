@@ -80,7 +80,10 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 | `POST /restaurantes/meu/mesas/:id/fechar-conta` | Dono | Fecha a conta depois do pagamento no caixa ou na maquininha (opcional `{"forma": "debito"}` registra a forma nas comandas) |
 | `GET /restaurantes/meu/comandas?dia=AAAA-MM-DD` | Caixa | Comandas do dia (cada pedido ganha uma, numerada por dia), as abertas de dias anteriores e o resumo do caixa por forma de pagamento |
 | `POST /restaurantes/meu/comandas/:id/fechar` | Caixa | Fecha a comanda: `forma` (dinheiro, debito, credito, pix) e, no dinheiro, `recebidoCentavos` para o troco; pago pelo app fecha como `app`. A última comanda paga de uma mesa libera a mesa |
-| `POST /restaurantes/meu/comandas/:id/reabrir` | Caixa | Desfaz um fechamento feito por engano |
+| `POST /restaurantes/meu/comandas/:id/reabrir` | Caixa | Desfaz um fechamento feito por engano (não vale se o caixa do turno já foi fechado) |
+| `GET /restaurantes/meu/caixa` | Caixa | Caixa aberto agora, com o esperado por forma de pagamento, e os últimos 30 fechamentos |
+| `POST /restaurantes/meu/caixa/abrir` | Caixa | Abre o caixa do turno com o fundo de troco (`valorInicialCentavos`); as comandas recebidas hoje sem caixa aberto entram nele |
+| `POST /restaurantes/meu/caixa/fechar` | Caixa | Fecha com a contagem: `contado.dinheiro` (obrigatório), `debito`, `credito`, `pix` e `observacao`; guarda o esperado, o contado e a diferença |
 | `GET /mesas/:codigo` | Público | Página do QR Code: restaurante, mesa e conta |
 | `POST /mesas/:codigo/pedidos` | Público | Pedido feito na mesa, sem login |
 | `POST /pagamentos/simulado/:id/confirmar` | Dev | Simula o pagamento enquanto o gateway real não está ligado |

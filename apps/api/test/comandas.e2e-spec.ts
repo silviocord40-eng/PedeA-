@@ -218,4 +218,70 @@ describe('comanda de cada pedido para o caixa', () => {
     await http().get('/restaurantes/meu/comandas').set('Authorization', garcom).expect(403);
     await http().post(`/restaurantes/meu/comandas/${comanda.id}/reabrir`).set('Authorization', garcom).expect(403);
   });
+
+  it('fechamento de caixa: abre com o fundo de troco, confere o contado com o esperado e guarda o histórico', async () => {
+    const { dono, pedir, daComanda } = await preparar();
+    const caixa = async () => (await http().get('/restaurantes/meu/caixa').set('Authorization', dono).expect(200)).body;
+    const fecharComanda = async (pedidoId: string, corpo: object = {}) =>
+      http()
+        .post(`/restaurantes/meu/comandas/${(await daComanda(pedidoId)).id}/fechar`)
+        .set('Authorization', dono)
+        .send(corpo)
+        .expect(200);
+    expect(await caixa()).toMatchObject({ aberto: null, fechamentos: [], temComandasAbertas: false });
+
+    // Recebida antes de abrir o caixa: entra no caixa que abrir hoje.
+    const antes = await pedir({ formaPagamento: 'dinheiro' });
+    await fecharComanda(antes.body.id);
+
+    await http().post('/restaurantes/meu/caixa/fechar').set('Authorization', dono).send({ contado: { dinheiro: 0 } }).expect(409);
+    const aberto = await http()
+      .post('/restaurantes/meu/caixa/abrir')
+      .set('Authorization', dono)
+      .send({ valorInicialCentavos: 10000 })
+      .expect(201);
+    expect(aberto.body).toMatchObject({ valorInicialCentavos: 10000, fechadoEm: null, esperado: { dinheiro: 13000, comandas: 1 } });
+    await http().post('/restaurantes/meu/caixa/abrir').set('Authorization', dono).send({}).expect(409);
+
+    const debito = await pedir({ formaPagamento: 'debito' });
+    await fecharComanda(debito.body.id);
+    const pix = await pedir({ formaPagamento: 'pix' });
+    await http().post(`/pagamentos/simulado/${pix.body.pagamento.id}/confirmar`).expect(200);
+    await fecharComanda(pix.body.id);
+    await pedir({ formaPagamento: 'dinheiro' }); // fica aberta
+
+    const agora = await caixa();
+    expect(agora.temComandasAbertas).toBe(true);
+    expect(agora.aberto.esperado).toMatchObject({ dinheiro: 13000, debito: 3000, credito: 0, pix: 0, app: 3000, vendasCentavos: 9000, comandas: 3 });
+
+    // Faltaram R$ 5,00 no dinheiro; o débito bateu; crédito e Pix não foram contados.
+    await http().post('/restaurantes/meu/caixa/fechar').set('Authorization', dono).send({ contado: { debito: 3000 } }).expect(400);
+    const fechado = await http()
+      .post('/restaurantes/meu/caixa/fechar')
+      .set('Authorization', dono)
+      .send({ contado: { dinheiro: 12500, debito: 3000 }, observacao: 'Faltou troco' })
+      .expect(200);
+    expect(fechado.body).toMatchObject({
+      observacao: 'Faltou troco',
+      fechadoPorNome: 'Dono',
+      contado: { dinheiro: 12500, debito: 3000, credito: null, pix: null },
+      diferenca: { porForma: { dinheiro: -500, debito: 0, credito: null, pix: null }, totalCentavos: -500 },
+    });
+    expect(fechado.body.fechadoEm).toBeTruthy();
+
+    // Comanda de caixa fechado não reabre.
+    await http()
+      .post(`/restaurantes/meu/comandas/${(await daComanda(debito.body.id)).id}/reabrir`)
+      .set('Authorization', dono)
+      .expect(409);
+
+    // Recebida com o caixa fechado: entra no próximo caixa.
+    const depois = await pedir({ formaPagamento: 'credito_entrega' });
+    await fecharComanda(depois.body.id);
+    const final = await caixa();
+    expect(final.aberto).toBeNull();
+    expect(final.fechamentos).toHaveLength(1);
+    const novo = await http().post('/restaurantes/meu/caixa/abrir').set('Authorization', dono).send({}).expect(201);
+    expect(novo.body.esperado).toMatchObject({ dinheiro: 0, credito: 3000, comandas: 1 });
+  });
 });

@@ -23,3 +23,14 @@ describe('comanda', () => {
     expect(diaDaComanda(new Date('2026-12-10T03:00:00Z'))).toBe('2026-12-10');
   });
 });
+
+describe('fechamento do caixa', () => {
+  it('compara o contado com o esperado; forma não contada fica de fora', async () => {
+    const { diferencasDoCaixa } = await import('./comanda.js');
+    const esperado = { dinheiro: 15000, debito: 8000, credito: 0, pix: 3000 };
+    expect(diferencasDoCaixa(esperado, { dinheiro: 14500, debito: 8000 })).toEqual({
+      porForma: { dinheiro: -500, debito: 0, credito: null, pix: null },
+      totalCentavos: -500,
+    });
+  });
+});

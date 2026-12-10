@@ -176,6 +176,13 @@
       "when": 1796911505658,
       "tag": "0024_comandas",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796912526501,
+      "tag": "0025_fechamento_caixa",
+      "breakpoints": true
     }
   ]
 }

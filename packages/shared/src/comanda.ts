@@ -70,3 +70,25 @@ export function calcularTroco(
 export function diaDaComanda(instante: Date = new Date()): string {
   return new Date(instante.getTime() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
+
+/** Formas que o caixa confere no fechamento (o que foi pago pelo app só aparece como informação). */
+export const FORMAS_CONFERIDAS = ['dinheiro', 'debito', 'credito', 'pix'] as const;
+export type FormaConferida = (typeof FORMAS_CONFERIDAS)[number];
+
+/**
+ * Diferença entre o contado e o esperado em cada forma (positivo = sobrou, negativo = faltou).
+ * Forma que não foi contada fica null.
+ */
+export function diferencasDoCaixa(
+  esperado: Record<FormaConferida, number>,
+  contado: Partial<Record<FormaConferida, number | null>>,
+): { porForma: Record<FormaConferida, number | null>; totalCentavos: number } {
+  const porForma = Object.fromEntries(
+    FORMAS_CONFERIDAS.map((f) => {
+      const c = contado[f];
+      return [f, c == null ? null : c - esperado[f]];
+    }),
+  ) as Record<FormaConferida, number | null>;
+  const totalCentavos = Object.values(porForma).reduce<number>((t, d) => t + (d ?? 0), 0);
+  return { porForma, totalCentavos };
+}
