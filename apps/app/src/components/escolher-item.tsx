@@ -1,10 +1,12 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Miniatura } from '@/components/campo-foto';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { Cardapio, ItemCardapio } from '@/lib/api';
+import type { Cardapio, ItemCardapio, SaldoFidelidade } from '@/lib/api';
+import { textoFidelidade } from '@/lib/fidelidade';
 import { formatarPreco } from '@/lib/formatar';
 
 export interface Escolha {
@@ -68,10 +70,16 @@ export function ItemParaEscolher({
   item,
   escolha,
   aoMudar,
+  mostrarFidelidade = false,
+  saldo,
 }: {
   item: ItemCardapio;
   escolha?: { quantidade: number; adicionais: string[] };
   aoMudar: (e: { quantidade: number; adicionais: string[] }) => void;
+  /** Mostra o selo do programa de fidelidade (só no delivery e na retirada, que contam para o brinde). */
+  mostrarFidelidade?: boolean;
+  /** Quanto o cliente logado já comprou do produto. */
+  saldo?: SaldoFidelidade;
 }) {
   const tema = useTheme();
   const quantidade = escolha?.quantidade ?? 0;
@@ -103,6 +111,9 @@ export function ItemParaEscolher({
             <ThemedText type="small" themeColor="textSecondary">
               {item.descricao}
             </ThemedText>
+          ) : null}
+          {mostrarFidelidade && item.fidelidadeMeta ? (
+            <SeloFidelidade meta={item.fidelidadeMeta} saldo={saldo} />
           ) : null}
           {item.tempoPreparoMin ? (
             <ThemedText type="small" themeColor="textSecondary">
@@ -176,6 +187,31 @@ export function ItemParaEscolher({
             </View>
           ))}
         </View>
+      ) : null}
+    </View>
+  );
+}
+
+/** "Compre 10, ganhe 1 grátis" e, com login, quanto falta ou o brinde já ganho. */
+function SeloFidelidade({ meta, saldo }: { meta: number; saldo?: SaldoFidelidade }) {
+  const tema = useTheme();
+  const detalhe = saldo?.disponiveis
+    ? `Você ganhou ${saldo.disponiveis} grátis! Entra sozinho no próximo pedido.`
+    : saldo?.progresso
+      ? `Você já comprou ${saldo.progresso} de ${meta}.`
+      : null;
+  return (
+    <View style={{ gap: 2 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}>
+        <Ionicons name="gift-outline" size={16} color={tema.success} />
+        <ThemedText type="small" style={{ color: tema.success, fontWeight: 700 }}>
+          {textoFidelidade(meta)}
+        </ThemedText>
+      </View>
+      {detalhe ? (
+        <ThemedText type="small" style={saldo?.disponiveis ? { color: tema.success } : undefined}>
+          {detalhe}
+        </ThemedText>
       ) : null}
     </View>
   );

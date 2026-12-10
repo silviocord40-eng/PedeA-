@@ -276,6 +276,8 @@ export const itensCardapio = pgTable(
     fotoUrl: text('foto_url'),
     /** Tempo de preparo em minutos (opcional). */
     tempoPreparoMin: integer('tempo_preparo_min'),
+    /** Programa de fidelidade: a cada N unidades compradas, o cliente ganha 1 grátis. null = fora do programa. */
+    fidelidadeMeta: integer('fidelidade_meta'),
     disponivel: boolean('disponivel').notNull().default(true),
     ordem: integer('ordem').notNull().default(0),
   },
@@ -361,6 +363,8 @@ export const itensPedido = pgTable('itens_pedido', {
   quantidade: integer('quantidade').notNull(),
   adicionaisTexto: text('adicionais_texto'),
   observacao: text('observacao'),
+  /** Brinde do programa de fidelidade: o item sai de graça (só os adicionais são cobrados). */
+  brinde: boolean('brinde').notNull().default(false),
 });
 
 /** Histórico de cada mudança de status: quem mudou e quando. */

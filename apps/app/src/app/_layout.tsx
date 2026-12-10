@@ -19,6 +19,7 @@ export default function Layout() {
             <Stack.Screen name="restaurante/cadastro" options={{ title: 'Cadastrar restaurante' }} />
             <Stack.Screen name="restaurante/cardapio" options={{ title: 'Cardápio' }} />
             <Stack.Screen name="restaurante/item" options={{ title: 'Item do cardápio' }} />
+            <Stack.Screen name="restaurante/fidelidade" options={{ title: 'Fidelidade' }} />
             <Stack.Screen name="restaurante/pedidos" options={{ title: 'Pedidos' }} />
             <Stack.Screen name="restaurante/mesas" options={{ title: 'Mesas' }} />
             <Stack.Screen name="restaurante/loja" options={{ title: 'Minha loja' }} />

@@ -2,7 +2,7 @@ import { View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
-import type { Cardapio } from '@/lib/api';
+import type { Cardapio, SaldoFidelidade } from '@/lib/api';
 
 import { ItemParaEscolher, type Selecao } from './escolher-item';
 
@@ -11,10 +11,13 @@ export function CardapioCliente({
   cardapio,
   selecao,
   aoMudar,
+  fidelidade,
 }: {
   cardapio: Cardapio;
   selecao: Selecao;
   aoMudar: (s: Selecao) => void;
+  /** Delivery e retirada: mostra o programa de fidelidade, com o saldo do cliente logado por produto. */
+  fidelidade?: Record<string, SaldoFidelidade>;
 }) {
   const secoes = [
     ...cardapio.categorias,
@@ -36,6 +39,8 @@ export function CardapioCliente({
               item={item}
               escolha={selecao[item.id]}
               aoMudar={(e) => aoMudar({ ...selecao, [item.id]: e })}
+              mostrarFidelidade={!!fidelidade}
+              saldo={fidelidade?.[item.id]}
             />
           ))}
         </View>

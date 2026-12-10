@@ -99,3 +99,40 @@ export function precificar(
   const subtotalCentavos = linhas.reduce((t, l) => t + l.precoUnitarioCentavos * l.quantidade, 0);
   return { linhas, subtotalCentavos };
 }
+
+export type LinhaComBrinde = LinhaPrecificada & { brinde: boolean };
+
+/**
+ * Programa de fidelidade: usa os brindes que o cliente tem para dar de graça unidades do pedido.
+ * A unidade brinde vai numa linha separada, só com o preço dos adicionais; o resto segue pago.
+ * @param disponiveis brindes do cliente por item (itemId → quantos)
+ */
+export function aplicarBrindes(
+  linhas: LinhaPrecificada[],
+  cardapio: Pick<ItemDoCardapio, 'id' | 'precoCentavos'>[],
+  disponiveis: Map<string, number>,
+): { linhas: LinhaComBrinde[]; subtotalCentavos: number; brindes: number } {
+  const restantes = new Map(disponiveis);
+  const precoBase = new Map(cardapio.map((i) => [i.id, i.precoCentavos]));
+  const saida: LinhaComBrinde[] = [];
+  let brindes = 0;
+  for (const l of linhas) {
+    const gratis = Math.min(restantes.get(l.itemId) ?? 0, l.quantidade);
+    if (gratis > 0) {
+      restantes.set(l.itemId, (restantes.get(l.itemId) ?? 0) - gratis);
+      brindes += gratis;
+      const extras = Math.max(0, l.precoUnitarioCentavos - (precoBase.get(l.itemId) ?? l.precoUnitarioCentavos));
+      if (l.quantidade > gratis) saida.push({ ...l, quantidade: l.quantidade - gratis, brinde: false });
+      saida.push({
+        ...l,
+        quantidade: gratis,
+        precoUnitarioCentavos: extras,
+        brinde: true,
+      });
+    } else {
+      saida.push({ ...l, brinde: false });
+    }
+  }
+  const subtotalCentavos = saida.reduce((t, l) => t + l.precoUnitarioCentavos * l.quantidade, 0);
+  return { linhas: saida, subtotalCentavos, brindes };
+}

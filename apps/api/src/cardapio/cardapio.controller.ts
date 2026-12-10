@@ -12,6 +12,7 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { FIDELIDADE_MAXIMO, FIDELIDADE_MINIMO } from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import {
@@ -50,9 +51,14 @@ function lerItem(corpo: unknown): DadosItem {
     categoriaId: textoAnulavel(corpo, 'categoriaId'),
     fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
     tempoPreparoMin: inteiroAnulavel(corpo, 'tempoPreparoMin', 'O tempo de preparo', 1),
+    // Programa de fidelidade: a cada N compradas, 1 grátis. null tira o produto do programa.
+    fidelidadeMeta: inteiroAnulavel(corpo, 'fidelidadeMeta', 'A quantidade de compras para o brinde', FIDELIDADE_MINIMO),
     disponivel: booleanoOpcional(corpo, 'disponivel'),
     ordem: inteiroOpcional(corpo, 'ordem', 'A ordem'),
   };
+  if (dados.fidelidadeMeta != null && dados.fidelidadeMeta > FIDELIDADE_MAXIMO) {
+    throw new BadRequestException(`A quantidade de compras para o brinde deve ser até ${FIDELIDADE_MAXIMO}.`);
+  }
   return Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined)) as DadosItem;
 }
 

@@ -170,6 +170,7 @@ function CartaoPedido({
         <ThemedText key={n} type="small">
           {i.quantidade}× {i.nome}
           {i.adicionais ? ` (${i.adicionais})` : ''}
+          {i.brinde ? ' · BRINDE fidelidade' : ''}
         </ThemedText>
       ))}
       {pedido.observacao ? <ThemedText type="small">Obs.: {pedido.observacao}</ThemedText> : null}

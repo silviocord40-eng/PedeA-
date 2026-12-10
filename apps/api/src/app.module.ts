@@ -15,6 +15,7 @@ import { FuncionariosModule } from './funcionarios/funcionarios.module.js';
 import { ImagensModule } from './imagens/imagens.module.js';
 import { MetricasModule } from './metricas/metricas.module.js';
 import { NotificacoesModule } from './notificacoes/notificacoes.module.js';
+import { FidelidadeModule } from './fidelidade/fidelidade.module.js';
 import { PedidosModule } from './pedidos/pedidos.module.js';
 import { RestaurantesModule } from './restaurantes/restaurantes.module.js';
 
@@ -26,6 +27,7 @@ import { RestaurantesModule } from './restaurantes/restaurantes.module.js';
     RestaurantesModule,
     CardapioModule,
     EntregadoresModule,
+    FidelidadeModule,
     PedidosModule,
     MetricasModule,
     NotificacoesModule,

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { type ItemDoCardapio, precificar } from './precificar.js';
+import { aplicarBrindes, type ItemDoCardapio, precificar } from './precificar.js';
 
 const moqueca: ItemDoCardapio = {
   id: 'moqueca',
@@ -66,5 +66,39 @@ describe('precificar', () => {
     expect(() => precificar([{ itemId: 'x', quantidade: 1, adicionais: [] }], cardapio)).toThrow('não existe');
     expect(() => precificar([{ itemId: 'agua', quantidade: 0, adicionais: [] }], cardapio)).toThrow('Quantidade');
     expect(() => precificar([], cardapio)).toThrow('vazio');
+  });
+});
+
+describe('aplicarBrindes (programa de fidelidade)', () => {
+  const linha = (quantidade: number, preco = 8990) => ({
+    itemId: 'moqueca',
+    nome: 'Moqueca',
+    precoUnitarioCentavos: preco,
+    custoUnitarioCentavos: null,
+    quantidade,
+    adicionaisTexto: null,
+    observacao: null,
+  });
+
+  it('sem brinde, nada muda', () => {
+    const r = aplicarBrindes([linha(2)], [moqueca], new Map());
+    expect(r).toMatchObject({ subtotalCentavos: 17980, brindes: 0 });
+    expect(r.linhas).toEqual([{ ...linha(2), brinde: false }]);
+  });
+
+  it('separa a unidade grátis e cobra só os adicionais dela', () => {
+    const r = aplicarBrindes([linha(3, 9490)], [moqueca], new Map([['moqueca', 1]]));
+    expect(r.brindes).toBe(1);
+    expect(r.linhas).toEqual([
+      { ...linha(2, 9490), brinde: false },
+      { ...linha(1, 500), brinde: true },
+    ]);
+    expect(r.subtotalCentavos).toBe(2 * 9490 + 500);
+  });
+
+  it('usa no máximo os brindes que o cliente tem, entre várias linhas', () => {
+    const r = aplicarBrindes([linha(1), linha(1)], [moqueca], new Map([['moqueca', 1]]));
+    expect(r.linhas.map((l) => l.brinde)).toEqual([true, false]);
+    expect(r.subtotalCentavos).toBe(8990);
   });
 });

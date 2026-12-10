@@ -29,6 +29,7 @@ import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
 import { EnderecosService } from '../enderecos/enderecos.service.js';
 import { EntregadoresService } from '../entregadores/entregadores.service.js';
+import { FidelidadeService } from '../fidelidade/fidelidade.service.js';
 import { FuncionariosService } from '../funcionarios/funcionarios.service.js';
 import { NotificacoesService } from '../notificacoes/notificacoes.service.js';
 import {
@@ -44,7 +45,7 @@ import {
   usuarios,
 } from '../db/schema.js';
 import { type FormaPagamento, GatewayPagamento } from '../pagamentos/gateway.js';
-import { type ItemSolicitado, precificar } from './precificar.js';
+import { aplicarBrindes, type ItemSolicitado, precificar } from './precificar.js';
 
 type Pedido = typeof pedidos.$inferSelect;
 const FINAIS: StatusPedido[] = ['recusado', 'entregue', 'servido', 'cancelado'];
@@ -59,6 +60,7 @@ export class PedidosService {
     private readonly entregadoresService: EntregadoresService,
     private readonly notificacoes: NotificacoesService,
     private readonly funcionariosService: FuncionariosService,
+    private readonly fidelidade: FidelidadeService,
     private readonly enderecos: EnderecosService,
   ) {}
 
@@ -125,9 +127,16 @@ export class PedidosService {
       ? { taxaEntregaCentavos: 0, distanciaMetros: null }
       : this.cardapio.taxaEntrega(loja, pontoEntrega);
 
-    const { linhas, subtotalCentavos } = precificar(dados.itens, await this.itensDoCardapio(loja.id));
+    const doCardapio = await this.itensDoCardapio(loja.id);
+    // Programa de fidelidade: os brindes que o cliente já ganhou entram sozinhos, de graça.
+    const { linhas, subtotalCentavos } = aplicarBrindes(
+      precificar(dados.itens, doCardapio).linhas,
+      doCardapio,
+      await this.fidelidade.disponiveis(loja.id, cliente.id),
+    );
     const totalCentavos = subtotalCentavos + taxaEntregaCentavos;
-    const naEntrega = pagaNaEntrega(dados.formaPagamento);
+    // Pedido que ficou de graça com os brindes (retirada, sem adicionais): não há o que cobrar pelo app.
+    const naEntrega = pagaNaEntrega(dados.formaPagamento) || totalCentavos === 0;
     const troco = dados.formaPagamento === 'dinheiro' ? (dados.trocoParaCentavos ?? null) : null;
     if (troco !== null && troco < totalCentavos) {
       throw new BadRequestException(
@@ -153,7 +162,7 @@ export class PedidosService {
           restauranteId: loja.id,
           clienteId: cliente.id,
           modo,
-          status: statusInicial(modo, dados.formaPagamento),
+          status: naEntrega ? 'recebido' : statusInicial(modo, dados.formaPagamento),
           nomeCliente: dados.nome ?? cliente.nome,
           telefoneCliente: cliente.telefone,
           enderecoEntrega: endereco,
@@ -556,6 +565,7 @@ export class PedidosService {
           precoUnitarioCentavos: i.precoUnitarioCentavos,
           adicionais: i.adicionaisTexto,
           observacao: i.observacao,
+          brinde: i.brinde,
         })),
     }));
   }

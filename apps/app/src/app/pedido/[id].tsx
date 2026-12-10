@@ -221,6 +221,7 @@ export default function PedidoTela() {
             <View style={{ flex: 1 }}>
               <ThemedText>
                 {i.quantidade}× {i.nome}
+                {i.brinde ? ' (brinde de fidelidade)' : ''}
               </ThemedText>
               {i.adicionais ? (
                 <ThemedText type="small" themeColor="textSecondary">
