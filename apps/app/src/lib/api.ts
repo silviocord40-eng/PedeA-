@@ -653,6 +653,10 @@ export interface Funcionario {
   /** Função criada pelo dono (cargo "outro" com o nome da função). */
   funcaoId?: string | null;
   funcaoDescricao: string | null;
+  /** Acessos ao painel escolhidos só para esta pessoa; null = segue os da função. */
+  areas?: Area[] | null;
+  /** O que a pessoa acessa de fato no painel. */
+  acessos?: Area[];
   endereco: string | null;
   /** Em %, só para garçom. */
   comissaoPercentual: number | null;

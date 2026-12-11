@@ -177,7 +177,12 @@ export class NotificacoesService {
       .where(eq(restaurantes.id, restauranteId));
     if (!loja) return [];
     const time = await this.db
-      .select({ usuarioId: funcionarios.usuarioId, cargo: funcionarios.cargo, funcaoId: funcionarios.funcaoId })
+      .select({
+        usuarioId: funcionarios.usuarioId,
+        cargo: funcionarios.cargo,
+        funcaoId: funcionarios.funcaoId,
+        areas: funcionarios.areas,
+      })
       .from(funcionarios)
       .where(
         and(
@@ -188,7 +193,7 @@ export class NotificacoesService {
         ),
       );
     const ids = time
-      .filter((f) => areasDoProfissional(f.cargo as Cargo, f.funcaoId, loja.permissoes, loja.funcoes).includes(area))
+      .filter((f) => areasDoProfissional(f.cargo as Cargo, f.funcaoId, loja.permissoes, loja.funcoes, f.areas).includes(area))
       .map((f) => f.usuarioId!);
     return [...new Set([loja.donoId, ...ids])];
   }

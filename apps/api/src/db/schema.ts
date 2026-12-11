@@ -13,7 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { CardapioMesa, FuncaoCriada, PermissoesCargos } from '@pedeai/shared';
+import type { Area, CardapioMesa, FuncaoCriada, PermissoesCargos } from '@pedeai/shared';
 import type { Horario } from '../comum/horarios.js';
 
 /*
@@ -240,6 +240,8 @@ export const funcionarios = pgTable(
     funcaoId: text('funcao_id'),
     /** O que a pessoa faz no restaurante, em texto livre. */
     funcaoDescricao: text('funcao_descricao'),
+    /** Acessos ao painel escolhidos só para esta pessoa. null = segue os da função. */
+    areas: jsonb('areas').$type<Area[]>(),
     endereco: text('endereco'),
     /** Só para garçom: comissão em pontos-base (1000 = 10%). */
     comissaoPontosBase: integer('comissao_pontos_base'),
