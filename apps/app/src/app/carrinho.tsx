@@ -117,20 +117,48 @@ export default function CarrinhoTela() {
     { taxaEntregaCentavos: number; distanciaMetros: number | null } | { erro: string } | null
   >(null);
   const { latitude, longitude } = endereco;
+  const textoEndereco = endereco.endereco.trim();
+  // Confere o endereço assim que o cliente o informa (escolhido no mapa, digitado ou o salvo no cadastro), para
+  // avisar antes do pagamento se ele fica fora da área que o restaurante atende.
   useEffect(() => {
     setCotacao(null);
-    if (!medeDistancia || tipo === 'retirada' || usarSalvo || latitude == null || longitude == null) return;
+    if (!medeDistancia || tipo === 'retirada') return;
+    const temPonto = latitude != null && longitude != null;
+    const ponto = temPonto ? { latitude, longitude } : {};
+    let chamada: (() => Promise<{ taxaEntregaCentavos: number; distanciaMetros: number | null }>) | null = null;
+    if (token && (usarSalvo || temPonto || textoEndereco.length >= 5)) {
+      chamada = () =>
+        api('/pedidos/cotar-entrega', {
+          metodo: 'POST',
+          token,
+          corpo: {
+            restauranteId: carrinho.restauranteId,
+            ...(usarSalvo ? { usarEnderecoSalvo: true } : { endereco: textoEndereco || undefined, ...ponto }),
+          },
+        });
+    } else if (!usarSalvo && temPonto) {
+      const q = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
+      chamada = () => api(`/lojas/${carrinho.restauranteId}/taxa-entrega?${q}`);
+    }
+    if (!chamada) return;
     let cancelado = false;
-    const q = new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) });
-    api<{ taxaEntregaCentavos: number; distanciaMetros: number | null }>(
-      `/lojas/${carrinho.restauranteId}/taxa-entrega?${q}`,
-    )
-      .then((c) => !cancelado && setCotacao(c))
-      .catch((e) => !cancelado && setCotacao({ erro: e instanceof ErroApi ? e.message : 'Não deu para calcular.' }));
+    // Endereço só digitado: espera o cliente parar de escrever antes de procurar no mapa.
+    const espera = setTimeout(
+      () =>
+        chamada()
+          .then((c) => !cancelado && setCotacao(c))
+          .catch((e) => {
+            if (cancelado) return;
+            // 409: fora da área. Outros erros (endereço não encontrado, sem internet) o pedido mostra ao fechar.
+            if (e instanceof ErroApi && e.status === 409) setCotacao({ erro: e.message });
+          }),
+      usarSalvo || temPonto ? 0 : 900,
+    );
     return () => {
       cancelado = true;
+      clearTimeout(espera);
     };
-  }, [medeDistancia, tipo, usarSalvo, latitude, longitude, carrinho.restauranteId]);
+  }, [medeDistancia, tipo, usarSalvo, latitude, longitude, textoEndereco, token, carrinho.restauranteId]);
 
   if (carrinho.linhas.length === 0) {
     return (
@@ -426,6 +454,7 @@ export default function CarrinhoTela() {
                 <ThemedText type="small" themeColor="textSecondary">
                   Por segurança, parte do endereço fica escondida. O restaurante recebe o endereço completo.
                 </ThemedText>
+                {foraDaArea ? <Erro mensagem={foraDaArea} /> : null}
                 <Pressable accessibilityRole="button" onPress={() => setOutroEndereco(true)}>
                   <ThemedText type="small" style={{ color: tema.primary }}>
                     Entregar em outro endereço
@@ -477,6 +506,23 @@ export default function CarrinhoTela() {
         <ThemedText type="small" style={{ color: tema.danger }}>
           Responda se quer usar seu brinde de {brindesSemResposta.map((b) => b.nome).join(', ')} para fechar o pedido.
         </ThemedText>
+      ) : null}
+      {foraDaArea ? (
+        <Cartao>
+          <ThemedText type="smallBold" style={{ color: tema.danger }}>
+            Este endereço fica fora da área de entrega
+          </ThemedText>
+          <ThemedText type="small">
+            {foraDaArea} Troque o endereço para fechar o pedido; nada foi cobrado.
+          </ThemedText>
+          {loja?.aceitaRetirada ? (
+            <Pressable accessibilityRole="button" onPress={() => setTipo('retirada')}>
+              <ThemedText type="small" style={{ color: tema.primary }}>
+                Prefere retirar na loja? Toque aqui.
+              </ThemedText>
+            </Pressable>
+          ) : null}
+        </Cartao>
       ) : null}
       <Erro mensagem={erro} />
       <Botao
