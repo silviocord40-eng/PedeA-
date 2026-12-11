@@ -15,7 +15,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { defer, from, interval, map, merge, type Observable, switchMap } from 'rxjs';
-import { FORMAS_PAGAMENTO, type StatusPedido } from '@pedeai/shared';
+import { FORMAS_PAGAMENTO, STATUS_DA_COZINHA, type StatusPedido } from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
@@ -151,7 +151,7 @@ export class RestaurantePedidosController {
    */
   @Sse('pedidos/ao-vivo')
   aoVivo(@UsuarioAtual() u: Usuario): Observable<{ type: string; data: unknown }> {
-    return defer(() => from(this.cardapio.restauranteDoDono(u.id, 'pedidos'))).pipe(
+    return defer(() => from(this.cardapio.restauranteDoDono(u.id, 'pedidos', 'cozinha'))).pipe(
       switchMap((restauranteId) =>
         merge(
           this.avisos.doRestaurante(restauranteId).pipe(map((pedidoId) => ({ type: 'pedido', data: { pedidoId } }))),
@@ -163,7 +163,10 @@ export class RestaurantePedidosController {
 
   @Get('pedidos')
   async listar(@UsuarioAtual() u: Usuario, @Query('todos') todos?: string) {
-    return this.pedidos.listarDoRestaurante(await this.cardapio.restauranteDoDono(u.id, 'pedidos'), todos !== 'sim');
+    return this.pedidos.listarDoRestaurante(
+      await this.cardapio.restauranteDoDono(u.id, 'pedidos', 'cozinha'),
+      todos !== 'sim',
+    );
   }
 
   /**
@@ -176,8 +179,11 @@ export class RestaurantePedidosController {
   async mudarStatus(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
     const status = textoObrigatorio(corpo, 'status', 'o novo status') as StatusPedido;
     if (!STATUS_DO_RESTAURANTE.includes(status)) throw new BadRequestException('Status inválido.');
+    const restauranteId = await this.cardapio.restauranteDoDono(u.id, 'pedidos', 'cozinha');
+    // Quem tem só o painel da cozinha começa o preparo e marca como pronto; o resto é com quem cuida dos pedidos.
+    if (!STATUS_DA_COZINHA.includes(status)) await this.cardapio.restauranteDoDono(u.id, 'pedidos');
     return this.pedidos.mudarStatusComoRestaurante(
-      await this.cardapio.restauranteDoDono(u.id, 'pedidos'),
+      restauranteId,
       id,
       status,
       u.id,

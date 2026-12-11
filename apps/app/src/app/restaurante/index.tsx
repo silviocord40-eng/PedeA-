@@ -97,7 +97,7 @@ export default function MeuRestauranteTela() {
           {acesso.cargo ? ROTULO_CARGO[acesso.cargo] : 'profissional'}.
         </ThemedText>
       )}
-      {acesso.dono || acesso.areas.includes('pedidos') ? (
+      {acesso.dono || acesso.areas.includes('pedidos') || acesso.areas.includes('cozinha') ? (
         <AtivarAvisos texto="Ative os avisos para ouvir um alerta e ver uma notificação a cada pedido novo de delivery, retirada ou mesa." />
       ) : null}
       {aprovado ? null : <SituacaoCadastro situacao={restaurante.situacao} />}
@@ -141,6 +141,14 @@ const ATALHOS: Atalho[] = [
     dica: 'Delivery, retirada e mesa',
     rota: '/restaurante/pedidos',
     area: 'pedidos',
+  },
+  {
+    icone: 'flame-outline',
+    cor: '#C92A2A',
+    titulo: 'Cozinha',
+    dica: 'Fila do que preparar, com o tempo',
+    rota: '/restaurante/cozinha',
+    area: 'cozinha',
   },
   {
     icone: 'cash-outline',

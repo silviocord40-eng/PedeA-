@@ -168,3 +168,9 @@ export function gerarCodigoEntrega(aleatorio: () => number = Math.random): strin
 export function codigoEntregaConfere(esperado: string, informado: string): boolean {
   return esperado === informado.trim();
 }
+
+/**
+ * O que quem tem só o acesso "Painel da cozinha" pode fazer com um pedido: começar o preparo e marcar como pronto.
+ * Aceitar, recusar, despachar, entregar e cancelar continuam com quem tem o acesso "Pedidos".
+ */
+export const STATUS_DA_COZINHA: readonly StatusPedido[] = ['em_preparo', 'pronto'];

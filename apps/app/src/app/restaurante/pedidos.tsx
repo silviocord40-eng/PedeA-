@@ -318,7 +318,7 @@ function CartaoPedido({
         <ThemedText type="smallBold" style={{ flex: 1 }}>
           {pedido.comanda ? `Comanda ${pedido.comanda.numero} · ` : ''}#{pedido.numero} ·{' '}
           {pedido.modo === 'mesa'
-            ? `Mesa${pedido.nomeCliente ? ` (${pedido.nomeCliente})` : ''}`
+            ? `Mesa${pedido.mesaNumero ? ` ${pedido.mesaNumero}` : ''}${pedido.nomeCliente ? ` (${pedido.nomeCliente})` : ''}`
             : pedido.modo === 'retirada'
               ? 'Retirar na loja'
               : 'Delivery'}

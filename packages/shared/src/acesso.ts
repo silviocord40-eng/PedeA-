@@ -5,6 +5,7 @@
  */
 export const AREAS = [
   'pedidos',
+  'cozinha',
   'mesas',
   'caixa',
   'cardapio',
@@ -18,6 +19,8 @@ export type Area = (typeof AREAS)[number];
 
 export const ROTULO_AREA: Record<Area, string> = {
   pedidos: 'Pedidos',
+  /** Painel da cozinha: fila do que preparar, com tempo de cada pedido. Só começa o preparo e marca como pronto. */
+  cozinha: 'Painel da cozinha',
   mesas: 'Mesas e QR Code',
   /** Comandas de cada pedido: o caixa recebe e fecha. */
   caixa: 'Caixa (fechar comandas)',
@@ -46,8 +49,8 @@ export const PERMISSOES_PADRAO: Record<Cargo, readonly Area[]> = {
   garcom: ['pedidos', 'mesas'],
   atendente: ['pedidos', 'mesas'],
   caixa: ['pedidos', 'mesas', 'caixa', 'relatorios'],
-  cozinheiro: ['pedidos'],
-  auxiliar_cozinha: ['pedidos'],
+  cozinheiro: ['pedidos', 'cozinha'],
+  auxiliar_cozinha: ['pedidos', 'cozinha'],
   entregador: ['pedidos', 'entregadores', 'entregas'],
   // O gerente vê tudo do painel, menos a tela de quem faz as entregas.
   gerente: AREAS.filter((a) => a !== 'entregas'),
