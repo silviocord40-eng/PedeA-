@@ -113,12 +113,12 @@ describe('métricas', () => {
     // 2) Delivery que o cliente desistiu antes de pagar: não conta em nada.
     const desistiu = await pedirDelivery([{ itemId: loja.aguaId, quantidade: 1 }], false);
     await http().post(`/pedidos/${desistiu}/cancelar`).set('Authorization', cliente).expect(200);
-    // 3) Delivery pago e recusado: conta como cancelado, não como venda.
+    // 3) Delivery pago e cancelado pelo restaurante: conta como cancelado, não como venda.
     const recusado = await pedirDelivery([{ itemId: loja.aguaId, quantidade: 5 }]);
     await http()
       .post(`/restaurantes/meu/pedidos/${recusado}/status`)
       .set('Authorization', loja.dono)
-      .send({ status: 'recusado' })
+      .send({ status: 'cancelado' })
       .expect(200);
     // 4) Mesa: 2 moquecas com arroz = R$ 179,80.
     const mesa = await http().post('/restaurantes/meu/mesas').set('Authorization', loja.dono).send({ numero: '1' }).expect(201);

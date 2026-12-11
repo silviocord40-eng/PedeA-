@@ -7,7 +7,7 @@ import type { StatusPedido } from '@/lib/api';
 
 const ETAPAS_DELIVERY: { status: StatusPedido; rotulo: string }[] = [
   { status: 'pago', rotulo: 'Pagamento confirmado' },
-  { status: 'aceito', rotulo: 'Aceito pelo restaurante' },
+  { status: 'aceito', rotulo: 'Enviado para a cozinha' },
   { status: 'em_preparo', rotulo: 'Em preparo' },
   { status: 'pronto', rotulo: 'Pronto' },
   { status: 'em_rota', rotulo: 'Saiu para entrega' },
@@ -16,7 +16,7 @@ const ETAPAS_DELIVERY: { status: StatusPedido; rotulo: string }[] = [
 
 const ETAPAS_RETIRADA: { status: StatusPedido; rotulo: string }[] = [
   { status: 'pago', rotulo: 'Pagamento confirmado' },
-  { status: 'aceito', rotulo: 'Aceito pelo restaurante' },
+  { status: 'aceito', rotulo: 'Enviado para a cozinha' },
   { status: 'em_preparo', rotulo: 'Em preparo' },
   { status: 'pronto', rotulo: 'Pronto para retirar' },
   { status: 'entregue', rotulo: 'Retirado' },
@@ -44,7 +44,12 @@ export function AcompanharPedido({
   const tema = useTheme();
   let etapas = modo === 'delivery' ? ETAPAS_DELIVERY : modo === 'retirada' ? ETAPAS_RETIRADA : ETAPAS_MESA;
   if (pagaNaEntrega && modo !== 'mesa') {
-    etapas = [{ status: 'recebido', rotulo: 'Pedido enviado ao restaurante' }, ...etapas.slice(1)];
+    // Sem pagamento pelo app, o restaurante ainda confirma o pedido antes de ir para a cozinha.
+    etapas = [
+      { status: 'recebido', rotulo: 'Pedido enviado ao restaurante' },
+      { status: 'aceito', rotulo: 'Aceito pelo restaurante' },
+      ...etapas.slice(2),
+    ];
   }
   const atual = etapas.findIndex((e) => e.status === status);
 

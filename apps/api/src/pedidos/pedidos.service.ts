@@ -511,7 +511,9 @@ export class PedidosService {
       .where(eq(pagamentos.id, pagamento.id));
 
     if (pedido.status === 'aguardando_pagamento') {
-      await this.mudarStatus(pedido, 'pago', 'sistema');
+      const pago = await this.mudarStatus(pedido, 'pago', 'sistema');
+      // Pago pelo app vai direto para a cozinha: o restaurante não precisa aceitar (se não puder fazer, cancela com estorno).
+      await this.mudarStatus(pago, 'aceito', 'sistema');
     } else {
       // Pagou depois de o pedido ser cancelado: devolve o dinheiro.
       await this.gateway.estornar(gatewayId, pagamento.valorCentavos);
@@ -709,6 +711,7 @@ export class PedidosService {
           .where(eq(pagamentos.id, pagamento.id));
       }
     }
+    return atualizado;
   }
 
   // ---------- Entregador ----------

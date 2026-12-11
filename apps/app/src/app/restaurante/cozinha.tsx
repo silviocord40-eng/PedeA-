@@ -37,7 +37,7 @@ const LARGURA_COLUNAS = 900;
 /**
  * Painel da cozinha: só os pedidos a produzir e em produção, em letras grandes, com o tempo de cada um.
  * Um toque começa o preparo, outro marca como pronto (e o pedido sai da cozinha).
- * Toca um alerta quando o restaurante aceita um pedido novo.
+ * Toca um alerta quando chega um pedido novo para a cozinha (pago pelo app ou aceito pelo restaurante).
  */
 export default function PainelCozinha() {
   const { token } = useExigirLogin();
@@ -197,7 +197,7 @@ export default function PainelCozinha() {
                 {contagem(c.coluna) === 0 ? (
                   <ThemedText themeColor="textSecondary" style={{ paddingVertical: Spacing.three }}>
                     {c.coluna === 'a_preparar'
-                      ? 'Nada a produzir. Os pedidos aceitos aparecem aqui na hora.'
+                      ? 'Nada a produzir. Os pedidos pagos pelo app e os aceitos aparecem aqui na hora.'
                       : 'Nenhum pedido em produção.'}
                   </ThemedText>
                 ) : null}

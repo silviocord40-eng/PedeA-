@@ -2,8 +2,9 @@
  * Ciclo de vida de um pedido no PedeAí.
  *
  * Três modos:
- * - delivery: o cliente paga pelo app (Pix ou crédito) antes de o restaurante ver o pedido,
- *   ou paga na entrega (dinheiro ou débito na maquininha) e o pedido chega na hora;
+ * - delivery: o cliente paga pelo app (Pix ou crédito) antes de o restaurante ver o pedido, e o pedido pago
+ *   vai direto para a cozinha (o restaurante não precisa aceitar: se não puder fazer, cancela com estorno);
+ *   ou paga na entrega (dinheiro ou débito na maquininha), e o pedido chega na hora para o restaurante aceitar;
  *   o entregador é da equipe do próprio restaurante.
  * - retirada: igual ao delivery, mas o cliente busca o pedido na loja.
  * - mesa: o cliente pede pelo QR Code da mesa e paga fora do app
@@ -59,7 +60,8 @@ const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
   delivery: [
     { de: 'aguardando_pagamento', para: 'pago', atores: ['sistema'] },
     { de: 'aguardando_pagamento', para: 'cancelado', atores: ['cliente', 'sistema'] },
-    { de: 'pago', para: 'aceito', atores: ['restaurante'] },
+    // O sistema manda o pedido pago direto para a cozinha; o restaurante ainda aceita os que ficaram em "pago" de antes.
+    { de: 'pago', para: 'aceito', atores: ['restaurante', 'sistema'] },
     { de: 'pago', para: 'recusado', atores: ['restaurante'] },
     { de: 'pago', para: 'cancelado', atores: ['restaurante', 'admin'] },
     // Pagamento na entrega (dinheiro ou débito): o pedido chega ao restaurante já como recebido.
@@ -75,7 +77,8 @@ const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
   retirada: [
     { de: 'aguardando_pagamento', para: 'pago', atores: ['sistema'] },
     { de: 'aguardando_pagamento', para: 'cancelado', atores: ['cliente', 'sistema'] },
-    { de: 'pago', para: 'aceito', atores: ['restaurante'] },
+    // O sistema manda o pedido pago direto para a cozinha; o restaurante ainda aceita os que ficaram em "pago" de antes.
+    { de: 'pago', para: 'aceito', atores: ['restaurante', 'sistema'] },
     { de: 'pago', para: 'recusado', atores: ['restaurante'] },
     { de: 'pago', para: 'cancelado', atores: ['restaurante', 'admin'] },
     // Pagamento na retirada (dinheiro ou débito).

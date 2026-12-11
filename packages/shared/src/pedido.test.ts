@@ -20,7 +20,7 @@ describe('pedido de delivery', () => {
   it('percorre o caminho feliz até a entrega', () => {
     let s = statusInicial('delivery');
     s = transicionar('delivery', s, 'pago', 'sistema');
-    s = transicionar('delivery', s, 'aceito', 'restaurante');
+    s = transicionar('delivery', s, 'aceito', 'sistema');
     s = transicionar('delivery', s, 'em_preparo', 'restaurante');
     s = transicionar('delivery', s, 'pronto', 'restaurante');
     s = transicionar('delivery', s, 'em_rota', 'entregador');
@@ -40,6 +40,20 @@ describe('pedido de delivery', () => {
 
   it('o restaurante pode aceitar ou recusar um pedido pago', () => {
     expect(proximosStatus('delivery', 'pago', 'restaurante')).toEqual(['aceito', 'recusado', 'cancelado']);
+  });
+
+  it('o sistema manda o pedido pago direto para a cozinha', () => {
+    expect(podeTransicionar('delivery', 'pago', 'aceito', 'sistema')).toBe(true);
+    expect(podeTransicionar('retirada', 'pago', 'aceito', 'sistema')).toBe(true);
+    // Pagamento na entrega e mesa continuam esperando o restaurante aceitar.
+    expect(podeTransicionar('delivery', 'recebido', 'aceito', 'sistema')).toBe(false);
+    expect(podeTransicionar('mesa', 'recebido', 'aceito', 'sistema')).toBe(false);
+  });
+
+  it('o restaurante pode cancelar o pedido aceito ou em preparo, com estorno', () => {
+    expect(proximosStatus('delivery', 'aceito', 'restaurante')).toContain('cancelado');
+    expect(proximosStatus('delivery', 'em_preparo', 'restaurante')).toContain('cancelado');
+    expect(exigeEstorno('delivery', 'aceito', 'cancelado')).toBe(true);
   });
 
   it('o entregador não pode marcar como entregue sem estar em rota', () => {

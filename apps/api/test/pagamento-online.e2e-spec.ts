@@ -210,7 +210,7 @@ describe('pagamento pelo app com repasse ao restaurante', () => {
       .expect(200);
 
     const pedido = await http().get(`/pedidos/${criado.body.id}`).set('Authorization', cliente).expect(200);
-    expect(pedido.body.status).toBe('pago');
+    expect(pedido.body.status).toBe('aceito');
 
     // O restaurante cancela o pedido pago: o estorno desfaz o repasse.
     await http()

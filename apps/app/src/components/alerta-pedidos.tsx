@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
-import { api, type MeuRestaurante, type Pedido } from '@/lib/api';
+import { api, pagaNaEntrega, type MeuRestaurante, type Pedido } from '@/lib/api';
 import { avisar } from '@/lib/avisar';
 import { formatarPreco } from '@/lib/formatar';
 import { pushAtivo } from '@/lib/notificacoes';
@@ -13,7 +13,15 @@ import { useSessao } from '@/lib/sessao';
 import { useIntervalo } from '@/lib/use-intervalo';
 import { usePedidosAoVivo } from '@/lib/use-pedidos-ao-vivo';
 
-const NOVO = new Set(['pago', 'recebido']);
+/** Pago pelo app: vai direto para a cozinha, sem o restaurante aceitar. */
+const pagoPeloApp = (p: Pedido) => p.modo !== 'mesa' && !pagaNaEntrega(p.formaPagamento);
+
+/**
+ * Pedido novo, ainda sem ninguém mexer: o que espera o aceite (mesa e pagamento na entrega)
+ * e o pago pelo app que acabou de ir para a cozinha.
+ */
+const novo = (p: Pedido) =>
+  p.status === 'pago' || p.status === 'recebido' || (p.status === 'aceito' && pagoPeloApp(p));
 
 function titulo(p: Pedido) {
   if (p.modo === 'mesa') return `Pedido novo na mesa #${p.numero}`;
@@ -29,7 +37,7 @@ function corpo(p: Pedido) {
 /**
  * Fica ligado em todas as telas enquanto o dono ou um profissional que cuida dos pedidos está logado:
  * quando chega pedido de delivery, retirada ou mesa, toca um som, mostra a notificação do navegador
- * e deixa um aviso no topo da tela até alguém aceitar o pedido.
+ * e deixa um aviso no topo da tela até alguém aceitar o pedido (ou, no pago pelo app, até começar o preparo).
  */
 export function AlertaPedidos() {
   const { token, usuario } = useSessao();
@@ -63,7 +71,7 @@ export function AlertaPedidos() {
     if (!token) return;
     try {
       const lista = await api<Pedido[]>('/restaurantes/meu/pedidos', { token });
-      const esperando = lista.filter((p) => NOVO.has(p.status));
+      const esperando = lista.filter(novo);
       // Na primeira conferência só anota o que já estava lá: avisa apenas o que chegar depois.
       const chegaram = conhecidos.current ? esperando.filter((p) => !conhecidos.current!.has(p.id)) : [];
       conhecidos.current = new Set([...(conhecidos.current ?? []), ...esperando.map((p) => p.id)]);
@@ -77,7 +85,7 @@ export function AlertaPedidos() {
           { som: true },
         );
       }
-      // O aviso na tela some quando o pedido é aceito, recusado ou cancelado.
+      // O aviso na tela some quando o pedido é aceito (o pago pelo app, quando começa o preparo), recusado ou cancelado.
       const ids = new Set(esperando.map((p) => p.id));
       setNovos((atual) => [...atual.filter((p) => ids.has(p.id)), ...chegaram]);
     } catch {
@@ -108,7 +116,9 @@ export function AlertaPedidos() {
             🔔 {novos.length > 1 ? `${novos.length} pedidos novos esperando` : titulo(p)}
           </ThemedText>
           <ThemedText type="small" style={estilos.texto}>
-            {novos.length > 1 ? 'Toque para ver e aceitar' : `${corpo(p)} · ${naTelaDePedidos ? 'aceite abaixo' : 'toque para ver'}`}
+            {novos.length > 1
+              ? 'Toque para ver'
+              : `${corpo(p)} · ${p.status === 'aceito' ? 'pago, já na cozinha' : naTelaDePedidos ? 'aceite abaixo' : 'toque para ver'}`}
           </ThemedText>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Fechar aviso" hitSlop={12} onPress={() => setNovos([])}>

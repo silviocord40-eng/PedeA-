@@ -172,8 +172,9 @@ describe('pedidos', () => {
       .set('Authorization', loja.dono)
       .expect(200);
     expect(painel.body).toHaveLength(1);
+    // Pago pelo app vai direto para a cozinha, sem o restaurante aceitar.
     expect(painel.body[0]).toMatchObject({
-      status: 'pago',
+      status: 'aceito',
       enderecoEntrega: 'Rua Sete, 10, Centro, Vila Velha',
     });
     expect(painel.body[0].itens[0]).toMatchObject({
@@ -184,7 +185,7 @@ describe('pedidos', () => {
     expect(painel.body[0].codigoEntrega).toBeUndefined();
 
     const pedidoId = criado.body.id as string;
-    for (const status of ['aceito', 'em_preparo', 'pronto']) {
+    for (const status of ['em_preparo', 'pronto']) {
       await http()
         .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
         .set('Authorization', loja.dono)
@@ -440,7 +441,7 @@ describe('pedidos', () => {
     ).toEqual([]);
   });
 
-  it('delivery recusado depois de pago gera estorno automático', async () => {
+  it('delivery cancelado pelo restaurante depois de pago (já na cozinha) gera estorno automático', async () => {
     const loja = await montarLoja();
     const cliente = await entrar('27911112222', 'Cliente');
     const criado = await http()
@@ -459,7 +460,12 @@ describe('pedidos', () => {
     await http()
       .post(`/restaurantes/meu/pedidos/${criado.body.id}/status`)
       .set('Authorization', loja.dono)
-      .send({ status: 'recusado' })
+      .send({ status: 'em_preparo' })
+      .expect(200);
+    await http()
+      .post(`/restaurantes/meu/pedidos/${criado.body.id}/status`)
+      .set('Authorization', loja.dono)
+      .send({ status: 'cancelado' })
       .expect(200);
     expect(gateway.estornos).toEqual([
       { gatewayId: expect.stringMatching(/^sim_/), valorCentavos: 400 + 600 },

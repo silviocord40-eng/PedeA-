@@ -138,7 +138,7 @@ describe('entrega ao vivo e notificações', () => {
       dados: { tela: 'restaurante/pedidos', pedidoId },
     });
 
-    for (const status of ['aceito', 'em_preparo', 'pronto']) {
+    for (const status of ['em_preparo', 'pronto']) {
       await http().post(`/restaurantes/meu/pedidos/${pedidoId}/status`).set('Authorization', loja.dono).send({ status }).expect(200);
     }
     // Antes de sair para entrega, ninguém vê a posição.
@@ -157,8 +157,8 @@ describe('entrega ao vivo e notificações', () => {
       dados: { tela: 'entregador', pedidoId },
     });
     expect(push.para(tokens.cliente).map((m) => m.corpo)).toEqual([
-      expect.stringContaining('Pagamento confirmado'),
-      expect.stringContaining('aceitou'),
+      // Pago pelo app vai direto para a cozinha: um aviso só, sem o "aceitou".
+      expect.stringContaining('já foi para a cozinha'),
       expect.stringContaining('em preparo'),
       expect.stringContaining('pronto'),
       expect.stringContaining('saiu para entrega com João'),

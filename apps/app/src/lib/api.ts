@@ -475,9 +475,9 @@ export const ROTULO_SITUACAO_MESA: Record<SituacaoMesa, string> = {
 
 export const ROTULO_STATUS: Record<StatusPedido, string> = {
   aguardando_pagamento: 'Aguardando pagamento',
-  pago: 'Pago, aguardando o restaurante',
+  pago: 'Pago, indo para a cozinha',
   recebido: 'Recebido',
-  aceito: 'Aceito',
+  aceito: 'Na fila da cozinha',
   recusado: 'Recusado',
   em_preparo: 'Em preparo',
   pronto: 'Pronto',

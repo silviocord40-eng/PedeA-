@@ -94,11 +94,13 @@ export class NotificacoesService {
       if (para === 'pago' && pedido.clienteId && pedido.modo !== 'mesa')
         await this.enviarPara([pedido.clienteId], {
           titulo: 'PedeAí',
-          corpo: `Pagamento confirmado! O pedido #${numero} foi enviado ao restaurante.`,
+          corpo: `Pagamento confirmado! O pedido #${numero} já foi para a cozinha do restaurante.`,
           dados: { tela: 'pedido', pedidoId: pedido.id },
         });
       return;
     }
+    // O pedido pago foi para a cozinha sozinho, logo depois do pagamento: o aviso de pagamento confirmado já basta.
+    if (para === 'aceito' && ator === 'sistema') return;
 
     let nomeEntregador = '';
     if (para === 'em_rota' && pedido.entregadorId) {
