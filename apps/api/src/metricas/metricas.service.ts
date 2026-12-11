@@ -1,9 +1,10 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import { and, eq, gte, inArray, lt } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNotNull, lt } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.js';
 import { DespesasService } from '../despesas/despesas.service.js';
 import {
   contasMesa,
+  usuarios,
   funcionarios,
   historicoStatusPedido,
   itensPedido,
@@ -46,6 +47,20 @@ function lerDia(valor: string | undefined, rotulo: string): string | undefined {
   return valor;
 }
 
+/** Lê e confere o período (padrão: últimos 30 dias, até 1 ano) e o tipo de pedido. */
+function lerPeriodo(filtro: FiltroMetricas, agora: Date) {
+  const ate = lerDia(filtro.ate, 'A data final') ?? diaLocal(agora);
+  const de = lerDia(filtro.de, 'A data inicial') ?? diaLocal(new Date(inicioDoDia(ate).getTime() - 29 * DIA_MS));
+  if (de > ate) throw new BadRequestException('A data inicial deve ser antes da final.');
+  const inicio = inicioDoDia(de);
+  const fim = new Date(inicioDoDia(ate).getTime() + DIA_MS);
+  const dias = Math.round((fim.getTime() - inicio.getTime()) / DIA_MS);
+  if (dias > MAX_DIAS) throw new BadRequestException('Escolha um período de até 1 ano.');
+  const modo = filtro.modo ?? 'todos';
+  if (!['todos', 'delivery', 'retirada', 'mesa'].includes(modo)) throw new BadRequestException('Tipo de pedido inválido.');
+  return { de, ate, inicio, fim, dias, modo };
+}
+
 /**
  * Números do restaurante num período: faturamento, pedidos, ticket médio,
  * vendas por dia, por produto (quantidade, faturamento e lucro quando há custo),
@@ -59,16 +74,7 @@ export class MetricasService {
   ) {}
 
   async calcular(restauranteId: string, filtro: FiltroMetricas, agora = new Date()) {
-    const ate = lerDia(filtro.ate, 'A data final') ?? diaLocal(agora);
-    const de = lerDia(filtro.de, 'A data inicial') ?? diaLocal(new Date(inicioDoDia(ate).getTime() - 29 * DIA_MS));
-    if (de > ate) throw new BadRequestException('A data inicial deve ser antes da final.');
-    const inicio = inicioDoDia(de);
-    const fim = new Date(inicioDoDia(ate).getTime() + DIA_MS);
-    const dias = Math.round((fim.getTime() - inicio.getTime()) / DIA_MS);
-    if (dias > MAX_DIAS) throw new BadRequestException('Escolha um período de até 1 ano.');
-    const modo = filtro.modo ?? 'todos';
-    if (!['todos', 'delivery', 'retirada', 'mesa'].includes(modo))
-      throw new BadRequestException('Tipo de pedido inválido.');
+    const { de, ate, inicio, fim, dias, modo } = lerPeriodo(filtro, agora);
 
     const condicoes = [
       eq(pedidos.restauranteId, restauranteId),
@@ -324,6 +330,87 @@ export class MetricasService {
             semGarcom: { pedidos: semGarcom.length, vendasCentavos: soma(semGarcom, (p) => p.subtotalCentavos) },
           }
         : null,
+    };
+  }
+
+  /**
+   * Avaliações dos clientes no período (pela data em que avaliaram): nota média,
+   * quantas notas de cada valor (0 a 10), NPS, média por dia, por tipo de pedido e as últimas avaliações.
+   */
+  async avaliacoes(restauranteId: string, filtro: FiltroMetricas, agora = new Date()) {
+    const { de, ate, inicio, fim, dias, modo } = lerPeriodo(filtro, agora);
+    const condicoes = [
+      eq(pedidos.restauranteId, restauranteId),
+      isNotNull(pedidos.avaliacaoNota),
+      gte(pedidos.avaliadoEm, inicio),
+      lt(pedidos.avaliadoEm, fim),
+    ];
+    if (modo !== 'todos') condicoes.push(eq(pedidos.modo, modo));
+    const lista = await this.db
+      .select({
+        id: pedidos.id,
+        modo: pedidos.modo,
+        nota: pedidos.avaliacaoNota,
+        observacao: pedidos.avaliacaoObservacao,
+        avaliadoEm: pedidos.avaliadoEm,
+        nomeCliente: pedidos.nomeCliente,
+        nomeUsuario: usuarios.nome,
+        totalCentavos: pedidos.totalCentavos,
+      })
+      .from(pedidos)
+      .leftJoin(usuarios, eq(usuarios.id, pedidos.clienteId))
+      .where(and(...condicoes))
+      .orderBy(desc(pedidos.avaliadoEm));
+
+    const notas = lista.map((a) => a.nota!);
+    const media = (ns: number[]) => (ns.length ? Math.round((soma(ns, (n) => n) / ns.length) * 10) / 10 : null);
+    const promotores = notas.filter((n) => n >= 9).length;
+    const neutros = notas.filter((n) => n >= 7 && n <= 8).length;
+    const detratores = notas.filter((n) => n <= 6).length;
+
+    const porDiaMapa = new Map<string, number[]>();
+    for (let i = 0; i < dias; i++) porDiaMapa.set(diaLocal(new Date(inicio.getTime() + i * DIA_MS)), []);
+    for (const a of lista) porDiaMapa.get(diaLocal(a.avaliadoEm!))?.push(a.nota!);
+
+    const porModo: Partial<Record<'delivery' | 'retirada' | 'mesa', { avaliacoes: number; media: number | null }>> = {};
+    for (const m of ['delivery', 'retirada', 'mesa'] as const) {
+      const dele = lista.filter((a) => a.modo === m).map((a) => a.nota!);
+      if (dele.length) porModo[m] = { avaliacoes: dele.length, media: media(dele) };
+    }
+
+    return {
+      periodo: { de, ate, modo },
+      resumo: {
+        avaliacoes: notas.length,
+        media: media(notas),
+        /** Notas 9 e 10. */
+        promotores,
+        /** Notas 7 e 8. */
+        neutros,
+        /** Notas de 0 a 6. */
+        detratores,
+        /** % de promotores − % de detratores, de −100 a 100. */
+        nps: notas.length ? Math.round(((promotores - detratores) / notas.length) * 100) : null,
+        comComentario: lista.filter((a) => a.observacao).length,
+      },
+      /** Quantas avaliações com cada nota, de 0 a 10. */
+      distribuicao: Array.from({ length: 11 }, (_, nota) => ({
+        nota,
+        quantidade: notas.filter((n) => n === nota).length,
+      })),
+      porDia: [...porDiaMapa.entries()].map(([dia, ns]) => ({ dia, avaliacoes: ns.length, media: media(ns) })),
+      porModo,
+      /** As 50 mais recentes. */
+      ultimas: lista.slice(0, 50).map((a) => ({
+        pedidoId: a.id,
+        numero: a.id.slice(0, 4).toUpperCase(),
+        modo: a.modo,
+        nota: a.nota!,
+        observacao: a.observacao,
+        cliente: a.nomeUsuario ?? a.nomeCliente ?? null,
+        totalCentavos: a.totalCentavos,
+        avaliadoEm: a.avaliadoEm!.toISOString(),
+      })),
     };
   }
 

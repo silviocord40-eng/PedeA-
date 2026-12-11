@@ -2,7 +2,10 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
+import { eq } from 'drizzle-orm';
 import { AppModule } from '../src/app.module.js';
+import { DB } from '../src/db/db.js';
+import { pedidos } from '../src/db/schema.js';
 import { EnviadorSms } from '../src/auth/enviador-sms.js';
 import { GatewayPagamento, GatewaySimulado } from '../src/pagamentos/gateway.js';
 
@@ -182,5 +185,73 @@ describe('métricas', () => {
     await http().get('/restaurantes/meu/metricas?de=2026-12-10&ate=2026-12-01').set('Authorization', loja.dono).expect(400);
     await http().get('/restaurantes/meu/metricas?de=2020-01-01&ate=2026-01-01').set('Authorization', loja.dono).expect(400);
     await http().get('/restaurantes/meu/metricas').set('Authorization', cliente).expect(404);
+  });
+
+  it('avaliações dos clientes: média, notas de 0 a 10, NPS, por dia e as últimas', async () => {
+    const loja = await montarLoja();
+    const cliente = await entrar('27911112222', 'Maria');
+    const db = app.get(DB);
+
+    async function pedirDelivery() {
+      const criado = await http()
+        .post('/pedidos')
+        .set('Authorization', cliente)
+        .send({ restauranteId: loja.lojaId, endereco: 'Rua Sete, 10', formaPagamento: 'pix', itens: [{ itemId: loja.aguaId, quantidade: 1 }] })
+        .expect(201);
+      await http().post(`/pagamentos/simulado/${criado.body.pagamento.id}/confirmar`).expect(200);
+      return criado.body.id as string;
+    }
+    const avaliar = (id: string, nota: number, observacao: string | null, avaliadoEm = new Date()) =>
+      db.update(pedidos).set({ avaliacaoNota: nota, avaliacaoObservacao: observacao, avaliadoEm }).where(eq(pedidos.id, id));
+
+    const vazio = await http().get('/restaurantes/meu/avaliacoes').set('Authorization', loja.dono).expect(200);
+    expect(vazio.body.resumo).toMatchObject({ avaliacoes: 0, media: null, nps: null });
+    expect(vazio.body.distribuicao).toHaveLength(11);
+    expect(vazio.body.porDia).toHaveLength(30);
+
+    const a = await pedirDelivery();
+    const b = await pedirDelivery();
+    const c = await pedirDelivery();
+    const d = await pedirDelivery();
+    const semNota = await pedirDelivery();
+    await avaliar(a, 10, 'Chegou quentinho e bem embalado!');
+    await avaliar(b, 9, null);
+    await avaliar(c, 7, 'Demorou um pouco');
+    await avaliar(d, 3, 'Veio frio', new Date(Date.parse('2020-01-15T15:00:00Z')));
+
+    const r = await http().get('/restaurantes/meu/avaliacoes').set('Authorization', loja.dono).expect(200);
+    expect(r.body.resumo).toEqual({
+      avaliacoes: 3,
+      media: 8.7,
+      promotores: 2,
+      neutros: 1,
+      detratores: 0,
+      nps: 67,
+      comComentario: 2,
+    });
+    expect(r.body.distribuicao.map((x: { quantidade: number }) => x.quantidade)).toEqual([0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 1]);
+    expect(r.body.porDia.at(-1)).toMatchObject({ avaliacoes: 3, media: 8.7 });
+    expect(r.body.porModo).toEqual({ delivery: { avaliacoes: 3, media: 8.7 } });
+    expect(r.body.ultimas).toHaveLength(3);
+    expect(r.body.ultimas.find((u: { pedidoId: string }) => u.pedidoId === a)).toMatchObject({
+      numero: a.slice(0, 4).toUpperCase(),
+      nota: 10,
+      observacao: 'Chegou quentinho e bem embalado!',
+      cliente: 'Maria',
+      modo: 'delivery',
+    });
+    expect(r.body.ultimas.some((u: { pedidoId: string }) => u.pedidoId === semNota)).toBe(false);
+
+    const antigo = await http()
+      .get('/restaurantes/meu/avaliacoes?de=2020-01-01&ate=2020-01-31')
+      .set('Authorization', loja.dono)
+      .expect(200);
+    expect(antigo.body.resumo).toMatchObject({ avaliacoes: 1, media: 3, detratores: 1, nps: -100 });
+
+    const soMesa = await http().get('/restaurantes/meu/avaliacoes?modo=mesa').set('Authorization', loja.dono).expect(200);
+    expect(soMesa.body.resumo.avaliacoes).toBe(0);
+
+    await http().get('/restaurantes/meu/avaliacoes?modo=xpto').set('Authorization', loja.dono).expect(400);
+    await http().get('/restaurantes/meu/avaliacoes').set('Authorization', cliente).expect(404);
   });
 });

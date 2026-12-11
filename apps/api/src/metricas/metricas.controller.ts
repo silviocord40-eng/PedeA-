@@ -27,3 +27,27 @@ export class MetricasController {
     });
   }
 }
+
+/** Avaliações dos clientes, com os mesmos filtros. Ex.: /restaurantes/meu/avaliacoes?de=2026-12-01&ate=2026-12-31 */
+@Controller('restaurantes/meu/avaliacoes')
+@UseGuards(AutenticadoGuard)
+export class AvaliacoesController {
+  constructor(
+    private readonly metricas: MetricasService,
+    private readonly cardapio: CardapioService,
+  ) {}
+
+  @Get()
+  async ver(
+    @UsuarioAtual() u: Usuario,
+    @Query('de') de?: string,
+    @Query('ate') ate?: string,
+    @Query('modo') modo?: string,
+  ) {
+    return this.metricas.avaliacoes(await this.cardapio.restauranteDoDono(u.id, 'relatorios'), {
+      de,
+      ate,
+      modo: (modo || undefined) as ModoFiltro | undefined,
+    });
+  }
+}

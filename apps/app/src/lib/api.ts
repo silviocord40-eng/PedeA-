@@ -542,6 +542,33 @@ export interface Fornecedor {
   telefone: string | null;
 }
 
+/** Avaliações dos clientes no período (GET /restaurantes/meu/avaliacoes). */
+export interface Avaliacoes {
+  periodo: { de: string; ate: string; modo: 'todos' | 'delivery' | 'retirada' | 'mesa' };
+  resumo: {
+    avaliacoes: number;
+    media: number | null;
+    promotores: number;
+    neutros: number;
+    detratores: number;
+    nps: number | null;
+    comComentario: number;
+  };
+  distribuicao: { nota: number; quantidade: number }[];
+  porDia: { dia: string; avaliacoes: number; media: number | null }[];
+  porModo: Partial<Record<'delivery' | 'retirada' | 'mesa', { avaliacoes: number; media: number | null }>>;
+  ultimas: {
+    pedidoId: string;
+    numero: string;
+    modo: 'delivery' | 'retirada' | 'mesa';
+    nota: number;
+    observacao: string | null;
+    cliente: string | null;
+    totalCentavos: number;
+    avaliadoEm: string;
+  }[];
+}
+
 export interface Metricas {
   periodo: { de: string; ate: string; modo: 'todos' | 'delivery' | 'retirada' | 'mesa' };
   /** Lucro líquido do período. null quando filtrado por um tipo de pedido. */
