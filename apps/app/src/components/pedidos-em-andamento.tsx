@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 
 import { podeAvaliar } from '@/components/avaliar-pedido';
@@ -47,9 +47,13 @@ export function PedidosEmAndamento({
     }
   }, [token, usuario, restauranteId, parte]);
 
-  useEffect(() => {
-    carregar();
-  }, [carregar]);
+  // Recarrega sempre que o cliente volta para a loja: assim, depois de avaliar, o pedido some daqui
+  // (e continua em Meus pedidos).
+  useFocusEffect(
+    useCallback(() => {
+      carregar();
+    }, [carregar]),
+  );
   // Só confere de novo enquanto há pedido em andamento (o que só espera avaliação não muda sozinho).
   useIntervalo(carregar, 10000, pedidos.some((p) => !STATUS_FINAIS.includes(p.status)));
 
