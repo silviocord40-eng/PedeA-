@@ -2,6 +2,7 @@ import { useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
+import { AtivarAvisos } from '@/components/ativar-avisos';
 import { CardapioCliente } from '@/components/cardapio-cliente';
 import { type Escolha, resumoDaSelecao, type Selecao } from '@/components/escolher-item';
 import { CabecalhoLoja } from '@/components/cabecalho-loja';
@@ -20,6 +21,7 @@ import {
   ROTULO_STATUS,
 } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
+import { useAvisoDeStatus } from '@/lib/use-aviso-de-status';
 import { useIntervalo } from '@/lib/use-intervalo';
 import { useWhatsAppDaLoja } from '@/lib/whatsapp';
 
@@ -70,6 +72,8 @@ export default function MesaTela() {
       .catch((e) => setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.'));
   }, [codigo, navegacao]);
   useIntervalo(carregarConta, 10000, !!pagina?.conta);
+  // Quem pede na mesa não tem conta nem push: a página avisa quando o pedido fica pronto.
+  useAvisoDeStatus(pagina?.conta?.pedidos, { semPush: true });
 
   const total = useMemo(() => linhas.reduce((s, l) => s + l.precoUnitarioCentavos * l.quantidade, 0), [linhas]);
 
@@ -136,6 +140,9 @@ export default function MesaTela() {
       </CabecalhoLoja>
       {!pagina.restaurante.aberto ? <Erro mensagem="O restaurante não está recebendo pedidos agora." /> : null}
 
+      {pagina.conta?.pedidos.some((p) => !['servido', 'cancelado', 'recusado'].includes(p.status)) ? (
+        <AtivarAvisos texto="Quer ser avisado quando o seu pedido ficar pronto?" />
+      ) : null}
       {pagina.conta ? (
         <ComandaDaMesa
           conta={pagina.conta}

@@ -1,8 +1,9 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 
 import { AcompanharPedido } from '@/components/acompanhar-pedido';
+import { AtivarAvisos } from '@/components/ativar-avisos';
 import { AvaliarPedido } from '@/components/avaliar-pedido';
 import { Miniatura } from '@/components/campo-foto';
 import { FalarComRestaurante } from '@/components/falar-com-restaurante';
@@ -15,6 +16,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Pagamento, type Pedido, ROTULO_STATUS, STATUS_FINAIS, pagaNaEntrega } from '@/lib/api';
 import { formatarData, formatarDistancia, formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
+import { useAvisoDeStatus } from '@/lib/use-aviso-de-status';
 import { useIntervalo } from '@/lib/use-intervalo';
 
 export default function PedidoTela() {
@@ -44,6 +46,8 @@ export default function PedidoTela() {
   }, [carregar]);
   // Até termos atualização em tempo real, a tela confere o pedido a cada 5 segundos.
   useIntervalo(carregar, 5000, !!pedido && !STATUS_FINAIS.includes(pedido.status));
+  // Com a tela aberta no navegador, avisa a cada mudança (no app instalado, quem avisa é o push).
+  useAvisoDeStatus(useMemo(() => (pedido ? [pedido] : null), [pedido]));
 
   async function acao(fn: () => Promise<unknown>) {
     setErro(null);
@@ -72,6 +76,10 @@ export default function PedidoTela() {
         {pedido.restaurante ? `${pedido.restaurante} · ` : ''}
         {formatarData(pedido.criadoEm)}
       </ThemedText>
+
+      {STATUS_FINAIS.includes(pedido.status) ? null : (
+        <AtivarAvisos texto="Quer ser avisado quando o pedido for aceito, ficar pronto e sair para entrega?" />
+      )}
 
       {pedido.codigoEntrega && !aguardando && !encerrado && pedido.status !== 'entregue' ? (
         <View

@@ -132,7 +132,11 @@ describe('entrega ao vivo e notificações', () => {
 
     await http().post(`/pagamentos/simulado/${criado.body.pagamento.id}/confirmar`).expect(200);
     await esperar();
-    expect(push.para(tokens.dono).at(-1)).toMatchObject({ titulo: expect.stringContaining('Pedido novo') });
+    expect(push.para(tokens.dono).at(-1)).toMatchObject({
+      titulo: expect.stringContaining('Delivery novo'),
+      corpo: expect.stringContaining('Já pago pelo app'),
+      dados: { tela: 'restaurante/pedidos', pedidoId },
+    });
 
     for (const status of ['aceito', 'em_preparo', 'pronto']) {
       await http().post(`/restaurantes/meu/pedidos/${pedidoId}/status`).set('Authorization', loja.dono).send({ status }).expect(200);
@@ -153,6 +157,7 @@ describe('entrega ao vivo e notificações', () => {
       dados: { tela: 'entregador', pedidoId },
     });
     expect(push.para(tokens.cliente).map((m) => m.corpo)).toEqual([
+      expect.stringContaining('Pagamento confirmado'),
       expect.stringContaining('aceitou'),
       expect.stringContaining('em preparo'),
       expect.stringContaining('pronto'),
@@ -185,8 +190,81 @@ describe('entrega ao vivo e notificações', () => {
       .expect(201);
     await esperar();
     expect(push.para(tokens.dono)).toHaveLength(antes + 1);
+    expect(push.para(tokens.dono).at(-1)?.titulo).toBe('Pedido novo na mesa 2');
 
     // Ao sair do app, o celular para de receber.
     await http().delete(`/dispositivos/${encodeURIComponent(tokens.cliente)}`).set('Authorization', cliente).expect(204);
+  });
+
+  it('avisa toda a equipe que cuida dos pedidos, e o caixa quando a mesa pede a conta', async () => {
+    const loja = await montarLoja();
+    const equipe = [
+      { nome: 'Ana', cargo: 'garcom', telefone: '27911110061' },
+      { nome: 'Bia', cargo: 'caixa', telefone: '27911110062' },
+      { nome: 'Caio', cargo: 'cozinheiro', telefone: '27911110063' },
+      { nome: 'Duda', cargo: 'cozinheiro', telefone: '27911110064' },
+    ];
+    const tokens: Record<string, string> = { dono: 'ExponentPushToken[dono]' };
+    await http().post('/dispositivos').set('Authorization', loja.dono).send({ token: tokens.dono, plataforma: 'android' }).expect(204);
+    for (const p of equipe) {
+      const criado = await http()
+        .post('/restaurantes/meu/funcionarios')
+        .set('Authorization', loja.dono)
+        .send({ ...p, senha: 'segredo1' })
+        .expect(201);
+      if (p.nome === 'Duda')
+        await http().patch(`/restaurantes/meu/funcionarios/${criado.body.id}`).set('Authorization', loja.dono).send({ habilitado: false }).expect(200);
+      const login = await http().post('/auth/login').send({ telefone: p.telefone, senha: 'segredo1' }).expect(200);
+      tokens[p.nome] = `ExponentPushToken[${p.nome}]`;
+      await http()
+        .post('/dispositivos')
+        .set('Authorization', `Bearer ${login.body.token}`)
+        .send({ token: tokens[p.nome], plataforma: 'android' })
+        .expect(204);
+    }
+
+    const mesa = await http().post('/restaurantes/meu/mesas').set('Authorization', loja.dono).send({ numero: '7' }).expect(201);
+    const codigo = mesa.body.link.split('/').at(-1);
+    await http()
+      .post(`/mesas/${codigo}/pedidos`)
+      .send({ nomeCliente: 'Rita', itens: [{ itemId: loja.aguaId, quantidade: 2 }] })
+      .expect(201);
+    await esperar();
+    for (const quem of ['dono', 'Ana', 'Bia', 'Caio'])
+      expect(push.para(tokens[quem]).at(-1)).toMatchObject({ titulo: 'Pedido novo na mesa 7', corpo: expect.stringContaining('R$ 8,00') });
+    expect(push.para(tokens.Duda)).toHaveLength(0); // desabilitada não recebe
+
+    // Pedido com pagamento na entrega chega na hora, para a equipe toda.
+    const cliente = await entrar('27911112233', 'Cliente');
+    const tokenCliente = 'ExponentPushToken[cliente2]';
+    await http().post('/dispositivos').set('Authorization', cliente).send({ token: tokenCliente, plataforma: 'ios' }).expect(204);
+    const delivery = await http()
+      .post('/pedidos')
+      .set('Authorization', cliente)
+      .send({ restauranteId: loja.lojaId, endereco: 'Rua Sete, 10', formaPagamento: 'dinheiro', itens: [{ itemId: loja.aguaId, quantidade: 1 }] })
+      .expect(201);
+    await esperar();
+    expect(push.para(tokens.Caio).at(-1)).toMatchObject({
+      titulo: expect.stringContaining('Delivery novo'),
+      corpo: expect.stringContaining('Pagamento em dinheiro'),
+    });
+
+    // O restaurante cancela: o cliente fica sabendo.
+    await http()
+      .post(`/restaurantes/meu/pedidos/${delivery.body.id}/status`)
+      .set('Authorization', loja.dono)
+      .send({ status: 'cancelado' })
+      .expect(200);
+    await esperar();
+    expect(push.para(tokenCliente).at(-1)?.corpo).toContain('O restaurante cancelou o pedido');
+
+    // A mesa pede a conta: avisa o dono e quem cuida do caixa.
+    const antes = Object.fromEntries(Object.entries(tokens).map(([k, t]) => [k, push.para(t).length]));
+    await http().post(`/mesas/${codigo}/fechar-comanda`).send({ forma: 'pix' }).expect(200);
+    await esperar();
+    expect(push.para(tokens.dono).at(-1)?.titulo).toBe('Mesa 7 pediu para fechar a comanda');
+    expect(push.para(tokens.Bia).at(-1)?.titulo).toBe('Mesa 7 pediu para fechar a comanda');
+    expect(push.para(tokens.Ana)).toHaveLength(antes.Ana);
+    expect(push.para(tokens.Caio)).toHaveLength(antes.Caio);
   });
 });

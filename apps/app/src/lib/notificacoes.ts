@@ -19,6 +19,11 @@ Notifications.setNotificationHandler({
 
 let tokenDoCelular: string | null = null;
 
+/** O celular recebe push: a notificação já avisa, então a tela não precisa avisar de novo. */
+export function pushAtivo(): boolean {
+  return tokenDoCelular !== null;
+}
+
 /**
  * Pede permissão, pega o token de push do Expo e registra o celular na API.
  * Só funciona no app instalado (não no simulador nem na web) e com o projeto ligado ao EAS.

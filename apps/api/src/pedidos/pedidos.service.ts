@@ -640,7 +640,7 @@ export class PedidosService {
     if (para === 'pago') await this.comandas.abrir(this.db, atualizado);
     if (para === 'recusado' || para === 'cancelado')
       await this.comandas.cancelarDoPedido(pedido.id);
-    this.notificacoes.aoMudarStatus(atualizado, para);
+    this.notificacoes.aoMudarStatus(atualizado, para, ator);
 
     if (
       exigeEstorno(pedido.modo, pedido.status, para) &&

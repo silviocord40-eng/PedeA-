@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { AtivarAvisos } from '@/components/ativar-avisos';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -139,6 +140,7 @@ export default function PainelPedidos() {
           {aoVivo ? '● Ao vivo' : '○ Reconectando…'}
         </ThemedText>
       </View>
+      <AtivarAvisos texto="Ative os avisos para ouvir um alerta e ver uma notificação a cada pedido novo, mesmo em outra aba." />
       <Erro mensagem={erro} />
       {!lista && !erro ? <ActivityIndicator /> : null}
 

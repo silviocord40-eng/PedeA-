@@ -42,5 +42,19 @@ Confira os valores atuais das contas no site de cada loja antes de assinar.
 | Pedidos, painel, mesas, métricas | Sim | Sim |
 | Posição do entregador no mapa | Sim, com a página aberta | Sim, com o app aberto |
 | Notificação de entrega nova / pedido novo | Só com a página aberta | Sim, mesmo com o app fechado |
+| Aviso de mudança no pedido para o cliente | Só com a página do pedido (ou da mesa) aberta | Sim, mesmo com o app fechado (na mesa, só com a página aberta) |
 
 A posição do entregador é enviada enquanto o app dele está aberto na tela de entregas. O envio com o app em segundo plano fica para a próxima versão.
+
+## Quem recebe cada notificação
+
+| Acontecimento | Quem é avisado |
+|---|---|
+| Pedido novo de delivery ou retirada (pago pelo app ou para pagar na entrega) | O dono e todos os profissionais habilitados cuja função tem acesso a **Pedidos** |
+| Pedido novo feito na mesa pelo QR Code | Os mesmos, com o número da mesa e o nome de quem pediu |
+| Mesa pede para fechar a comanda | O dono e quem tem acesso ao **Caixa** |
+| Pagamento confirmado, pedido aceito, em preparo, pronto, saiu para entrega, entregue, recusado ou cancelado pela loja | O cliente do delivery ou da retirada |
+| Pedido da mesa pronto ou servido | O cliente da mesa, enquanto a página da mesa estiver aberta (ele não tem conta, então não recebe push) |
+| Saiu para entrega | O entregador escolhido |
+
+No navegador, o painel do restaurante toca um alerta sonoro, mostra a notificação do sistema (depois de tocar em **Ativar avisos**) e deixa um aviso laranja no topo de qualquer tela até alguém aceitar o pedido.

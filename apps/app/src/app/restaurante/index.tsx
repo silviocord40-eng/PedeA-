@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
 import { Miniatura } from '@/components/campo-foto';
+import { AtivarAvisos } from '@/components/ativar-avisos';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -96,6 +97,9 @@ export default function MeuRestauranteTela() {
           {acesso.cargo ? ROTULO_CARGO[acesso.cargo] : 'profissional'}.
         </ThemedText>
       )}
+      {acesso.dono || acesso.areas.includes('pedidos') ? (
+        <AtivarAvisos texto="Ative os avisos para ouvir um alerta e ver uma notificação a cada pedido novo de delivery, retirada ou mesa." />
+      ) : null}
       {aprovado ? null : <SituacaoCadastro situacao={restaurante.situacao} />}
       {acesso.dono ? <SituacaoAssinatura assinatura={restaurante.assinatura} /> : null}
       {aprovado && acesso.areas.includes('loja') ? (
