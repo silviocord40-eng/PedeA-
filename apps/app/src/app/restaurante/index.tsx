@@ -228,16 +228,8 @@ const ATALHOS: Atalho[] = [
     icone: 'storefront-outline',
     cor: '#0C8599',
     titulo: 'Minha loja',
-    dica: 'Dados, horários e link',
+    dica: 'Dados, horários, taxa e mesas',
     rota: '/restaurante/loja',
-    area: 'loja',
-  },
-  {
-    icone: 'cash-outline',
-    cor: '#0B7285',
-    titulo: 'Taxa de entrega',
-    dica: 'Fixa, por distância e grátis',
-    rota: '/restaurante/taxa-entrega',
     area: 'loja',
   },
   {
@@ -267,8 +259,8 @@ const ATALHOS: Atalho[] = [
   {
     icone: 'qr-code-outline',
     cor: '#495057',
-    titulo: 'Mesas e QR Code',
-    dica: 'Pedidos na mesa',
+    titulo: 'Mesas',
+    dica: 'Contas abertas e garçom da mesa',
     rota: '/restaurante/mesas',
     area: 'mesas',
   },
