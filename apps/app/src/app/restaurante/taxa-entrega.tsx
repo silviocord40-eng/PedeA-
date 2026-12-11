@@ -20,7 +20,7 @@ export default function TaxaEntregaTela() {
     <Tela>
       <ThemedText type="subtitle">Taxa de entrega</ThemedText>
       <ThemedText themeColor="textSecondary">
-        Quanto o cliente paga pela entrega: um valor fixo ou pela distância, e se tem entrega grátis.
+        Quanto o cliente paga pela entrega: um valor fixo, pela distância ou nada (entrega grátis).
       </ThemedText>
       <TaxaEntrega restaurante={restaurante} aoMudar={aoMudar} />
     </Tela>
@@ -29,13 +29,18 @@ export default function TaxaEntregaTela() {
 
 type Props = { restaurante: MeuRestaurante; aoMudar: (r: Partial<MeuRestaurante>) => void };
 
+type Modo = 'fixa' | 'distancia' | 'gratis';
+
 /**
- * Taxa de entrega: fixa, ou pela distância da loja até o cliente (taxa base até alguns km, mais um valor por km).
+ * Taxa de entrega: grátis, fixa, ou pela distância da loja até o cliente (taxa base até alguns km, mais um valor por km).
  * Para cobrar por distância, a loja marca o seu endereço no mapa.
  */
 function TaxaEntrega({ restaurante, aoMudar }: Props) {
   const { token } = useSessao();
-  const [modo, setModo] = useState<'fixa' | 'distancia'>(restaurante.taxaPorKmCentavos !== null ? 'distancia' : 'fixa');
+  // Entrega grátis = taxa fixa de R$ 0,00 (o cliente vê a taxa como "grátis").
+  const [modo, setModo] = useState<Modo>(
+    restaurante.taxaPorKmCentavos !== null ? 'distancia' : restaurante.taxaEntregaCentavos === 0 ? 'gratis' : 'fixa',
+  );
   const [base, setBase] = useState(precoParaCampo(restaurante.taxaEntregaCentavos));
   const [porKm, setPorKm] = useState(
     restaurante.taxaPorKmCentavos !== null ? precoParaCampo(restaurante.taxaPorKmCentavos) : '',
@@ -62,13 +67,14 @@ function TaxaEntrega({ restaurante, aoMudar }: Props) {
   const raioMetros = raio.trim() ? lerKm(raio) : null;
   const temLocal = local.latitude != null && local.longitude != null;
   const valido =
-    baseCentavos !== null &&
-    gratisOk &&
-    (modo === 'fixa' ||
-      (porKmCentavos !== null &&
-        inclusaMetros !== null &&
-        temLocal &&
-        (!raio.trim() || (raioMetros !== null && raioMetros >= 100))));
+    modo === 'gratis' ||
+    (baseCentavos !== null &&
+      gratisOk &&
+      (modo === 'fixa' ||
+        (porKmCentavos !== null &&
+          inclusaMetros !== null &&
+          temLocal &&
+          (!raio.trim() || (raioMetros !== null && raioMetros >= 100)))));
 
   // Exemplo para o dono conferir a regra: 2 km além da distância incluída.
   const exemploMetros = (inclusaMetros ?? 0) + 2000;
@@ -84,21 +90,28 @@ function TaxaEntrega({ restaurante, aoMudar }: Props) {
     setOcupado(true);
     try {
       const dados =
-        modo === 'fixa'
+        modo === 'gratis'
           ? {
-              taxaEntregaCentavos: baseCentavos,
+              taxaEntregaCentavos: 0,
               taxaPorKmCentavos: null,
               raioEntregaMetros: null,
-              entregaGratisAcimaCentavos: gratisCentavos,
+              entregaGratisAcimaCentavos: null,
             }
-          : {
-              entregaGratisAcimaCentavos: gratisCentavos,
-              taxaEntregaCentavos: baseCentavos,
-              taxaPorKmCentavos: porKmCentavos,
-              distanciaInclusaMetros: inclusaMetros,
-              raioEntregaMetros: raioMetros,
-              local: { latitude: local.latitude, longitude: local.longitude },
-            };
+          : modo === 'fixa'
+            ? {
+                taxaEntregaCentavos: baseCentavos,
+                taxaPorKmCentavos: null,
+                raioEntregaMetros: null,
+                entregaGratisAcimaCentavos: gratisCentavos,
+              }
+            : {
+                entregaGratisAcimaCentavos: gratisCentavos,
+                taxaEntregaCentavos: baseCentavos,
+                taxaPorKmCentavos: porKmCentavos,
+                distanciaInclusaMetros: inclusaMetros,
+                raioEntregaMetros: raioMetros,
+                local: { latitude: local.latitude, longitude: local.longitude },
+              };
       aoMudar(await api<MeuRestaurante>('/restaurantes/meu', { metodo: 'PATCH', token, corpo: dados }));
       setSalvo(true);
     } catch (e) {
@@ -114,6 +127,7 @@ function TaxaEntrega({ restaurante, aoMudar }: Props) {
         opcoes={[
           { valor: 'fixa', rotulo: 'Taxa fixa' },
           { valor: 'distancia', rotulo: 'Pela distância' },
+          { valor: 'gratis', rotulo: 'Entrega grátis' },
         ]}
         valor={modo}
         aoEscolher={(m) => {
@@ -121,7 +135,12 @@ function TaxaEntrega({ restaurante, aoMudar }: Props) {
           setSalvo(false);
         }}
       />
-      {modo === 'fixa' ? (
+      {modo === 'gratis' ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          A loja não cobra taxa de entrega: todo pedido de delivery sai com entrega grátis, e o cliente vê a taxa como
+          grátis no cardápio e no carrinho.
+        </ThemedText>
+      ) : modo === 'fixa' ? (
         <Campo
           rotulo="Taxa de entrega (R$)"
           keyboardType="decimal-pad"
@@ -199,14 +218,16 @@ function TaxaEntrega({ restaurante, aoMudar }: Props) {
           ) : null}
         </>
       )}
-      <Campo
-        rotulo="Entrega grátis a partir de (R$)"
-        keyboardType="decimal-pad"
-        placeholder="Sem entrega grátis"
-        value={gratis}
-        onChangeText={setGratis}
-        dica="Opcional. Pedidos com produtos a partir desse valor não pagam a entrega (dentro da sua área de entrega)."
-      />
+      {modo === 'gratis' ? null : (
+        <Campo
+          rotulo="Entrega grátis a partir de (R$)"
+          keyboardType="decimal-pad"
+          placeholder="Sem entrega grátis"
+          value={gratis}
+          onChangeText={setGratis}
+          dica="Opcional. Pedidos com produtos a partir desse valor não pagam a entrega (dentro da sua área de entrega)."
+        />
+      )}
       <Botao titulo="Salvar taxa de entrega" desativado={ocupado || !valido} onPress={salvar} />
       {salvo ? (
         <ThemedText type="small" themeColor="textSecondary">
