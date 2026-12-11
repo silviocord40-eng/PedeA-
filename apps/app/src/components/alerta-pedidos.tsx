@@ -22,7 +22,7 @@ function titulo(p: Pedido) {
 }
 
 function corpo(p: Pedido) {
-  const quem = p.modo === 'mesa' ? (p.nomeCliente ?? 'Pelo QR Code') : (p.enderecoEntrega ?? p.nomeCliente ?? 'Cliente');
+  const quem = p.modo === 'mesa' ? (p.nomeCliente ?? 'Pedido da mesa') : (p.enderecoEntrega ?? p.nomeCliente ?? 'Cliente');
   return `${quem} · ${formatarPreco(p.totalCentavos)}`;
 }
 

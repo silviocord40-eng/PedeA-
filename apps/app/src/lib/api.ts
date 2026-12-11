@@ -193,6 +193,8 @@ export interface MeuRestaurante {
   fotoUrl: string | null;
   /** O restaurante paga comissão aos garçons nos pedidos de mesa. */
   comissaoGarcons: boolean;
+  /** Mesas: "digital" = o cliente pede pelo QR Code; "manual" = o garçom anota e lança o pedido. */
+  cardapioMesa: CardapioMesa;
   slug: string;
   aceitaRetirada: boolean;
   tempoEntregaMin: number;
@@ -315,6 +317,8 @@ export interface Loja {
   /** Link de pedidos: /r/<slug>. */
   slug: string;
   aceitaRetirada: boolean;
+  /** Mesas: "digital" = o cliente pede pelo QR Code; "manual" = o garçom anota e lança o pedido. */
+  cardapioMesa?: CardapioMesa;
   tempoEntrega: { min: number; max: number };
   tempoRetirada: { min: number; max: number };
   descricao: string | null;
@@ -451,8 +455,20 @@ export interface Mesa {
   qrCodePng: string;
   /** Garçom padrão: os pedidos da mesa contam para a comissão dele. */
   garcomId: string | null;
+  /** Para o painel das mesas: livre, com pedido em andamento, ocupada ou pediu a conta. */
+  situacao: SituacaoMesa;
   conta: ContaMesa | null;
 }
+
+export type CardapioMesa = 'digital' | 'manual';
+export type SituacaoMesa = 'livre' | 'em_andamento' | 'ocupada' | 'pediu_conta';
+
+export const ROTULO_SITUACAO_MESA: Record<SituacaoMesa, string> = {
+  livre: 'Livre',
+  em_andamento: 'Em andamento',
+  ocupada: 'Ocupada',
+  pediu_conta: 'Pediu a conta',
+};
 
 export const ROTULO_STATUS: Record<StatusPedido, string> = {
   aguardando_pagamento: 'Aguardando pagamento',

@@ -211,6 +211,13 @@
       "when": 1796920489674,
       "tag": "0029_funcoes_criadas",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796958910005,
+      "tag": "0030_cardapio_mesa",
+      "breakpoints": true
     }
   ]
 }

@@ -113,8 +113,11 @@ export default function MesaTela() {
     return <Tela>{erro ? <Erro mensagem={erro} /> : <ActivityIndicator />}</Tela>;
   }
 
+  // Cardápio manual: o cliente consulta o cardápio e a comanda, e faz o pedido com o garçom.
+  const manual = pagina.restaurante.cardapioMesa === 'manual';
   const resumo = cardapio ? resumoDaSelecao(cardapio, selecao) : null;
   const rodape =
+    !manual &&
     resumo && (resumo.quantidade > 0 || resumo.pendentes.length > 0) ? (
       <>
         {resumo.pendentes.length ? (
@@ -139,10 +142,21 @@ export default function MesaTela() {
     <Tela rodape={rodape}>
       <CabecalhoLoja restaurante={pagina.restaurante}>
         <ThemedText themeColor="textSecondary">
-          Mesa {pagina.mesa.numero} · peça por aqui e pague no caixa ou na maquininha.
+          {manual
+            ? `Mesa ${pagina.mesa.numero} · veja o cardápio e faça o pedido com o garçom. Pague no caixa ou na maquininha.`
+            : `Mesa ${pagina.mesa.numero} · peça por aqui e pague no caixa ou na maquininha.`}
         </ThemedText>
       </CabecalhoLoja>
-      {!pagina.restaurante.aberto ? <Erro mensagem="O restaurante não está recebendo pedidos agora." /> : null}
+      {manual ? (
+        <Cartao>
+          <ThemedText type="smallBold">Chame o garçom para fazer o seu pedido</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Aqui você consulta o cardápio e acompanha a sua comanda.
+          </ThemedText>
+        </Cartao>
+      ) : !pagina.restaurante.aberto ? (
+        <Erro mensagem="O restaurante não está recebendo pedidos agora." />
+      ) : null}
 
       {pagina.conta?.pedidos.some((p) => !['servido', 'cancelado', 'recusado'].includes(p.status)) ? (
         <AtivarAvisos texto="Quer ser avisado quando o seu pedido ficar pronto?" />
@@ -162,18 +176,20 @@ export default function MesaTela() {
             Comanda fechada. Obrigado pela visita!
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            Se quiser pedir mais alguma coisa, é só escolher no cardápio abaixo.
+            {manual
+              ? 'Se quiser pedir mais alguma coisa, é só chamar o garçom.'
+              : 'Se quiser pedir mais alguma coisa, é só escolher no cardápio abaixo.'}
           </ThemedText>
         </Cartao>
       ) : null}
 
       {cardapio ? (
-        <CardapioCliente cardapio={cardapio} selecao={selecao} aoMudar={setSelecao} />
+        <CardapioCliente cardapio={cardapio} selecao={selecao} aoMudar={setSelecao} soLeitura={manual} />
       ) : (
         <ActivityIndicator />
       )}
 
-      {linhas.length > 0 ? (
+      {!manual && linhas.length > 0 ? (
         <Cartao>
           <ThemedText type="smallBold">Seu pedido</ThemedText>
           {linhas.map((l) => (

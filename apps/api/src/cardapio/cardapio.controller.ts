@@ -10,8 +10,10 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import { FIDELIDADE_MAXIMO, FIDELIDADE_MINIMO } from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
@@ -27,6 +29,7 @@ import {
   pontoOpcional,
 } from '../comum/validar.js';
 import { CardapioService, type DadosGrupo, type DadosItem } from './cardapio.service.js';
+import { cardapioEmHtml, cardapioEmPdf, nomeDoArquivo } from './impressao.js';
 
 function lerGrupo(corpo: unknown): DadosGrupo {
   const opcoesBrutas = (corpo as Record<string, unknown> | null | undefined)?.opcoes;
@@ -154,6 +157,26 @@ export class CardapioPublicoController {
   @Get(':id/cardapio')
   ver(@Param('id') id: string) {
     return this.cardapio.publico(id);
+  }
+
+  /** Cardápio em PDF para baixar (A4), com os itens disponíveis. */
+  @Get(':id/cardapio/pdf')
+  async pdf(@Param('id') id: string, @Res() res: Response) {
+    const dados = await this.cardapio.paraImprimir(id);
+    const pdf = await cardapioEmPdf(dados);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${nomeDoArquivo(dados.restaurante.nome)}"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(pdf);
+  }
+
+  /** Página do cardápio pronta para imprimir: já abre a janela de impressão (que também salva em PDF). */
+  @Get(':id/cardapio/imprimir')
+  async imprimir(@Param('id') id: string, @Res() res: Response) {
+    const dados = await this.cardapio.paraImprimir(id);
+    res.setHeader('Cache-Control', 'no-store');
+    // A logomarca fica em <api>/imagens/<id>: três pastas acima de /lojas/<id>/cardapio/imprimir.
+    res.type('html').send(cardapioEmHtml(dados, '../../../'));
   }
 
   /** Ex.: /lojas/<id>/taxa-entrega?latitude=-20.33&longitude=-40.29 → { taxaEntregaCentavos, distanciaMetros }. */

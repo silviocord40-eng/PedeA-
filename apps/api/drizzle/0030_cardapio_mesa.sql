@@ -1,0 +1,1 @@
+ALTER TABLE "restaurantes" ADD COLUMN "cardapio_mesa" text DEFAULT 'digital' NOT NULL;

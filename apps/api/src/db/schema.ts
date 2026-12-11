@@ -13,7 +13,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { FuncaoCriada, PermissoesCargos } from '@pedeai/shared';
+import type { CardapioMesa, FuncaoCriada, PermissoesCargos } from '@pedeai/shared';
 import type { Horario } from '../comum/horarios.js';
 
 /*
@@ -126,6 +126,11 @@ export const restaurantes = pgTable('restaurantes', {
   permissoesCargos: jsonb('permissoes_cargos').$type<PermissoesCargos>(),
   /** Funções que o dono criou, cada uma com o nome e os acessos dela. */
   funcoes: jsonb('funcoes').$type<FuncaoCriada[]>().notNull().default([]),
+  /**
+   * Atendimento das mesas: "digital" = o cliente pede pelo QR Code; "manual" = o cardápio é impresso,
+   * o garçom anota e lança o pedido no painel (o QR Code só mostra o cardápio e a comanda).
+   */
+  cardapioMesa: text('cardapio_mesa').$type<CardapioMesa>().notNull().default('digital'),
   /** O restaurante paga comissão aos garçons sobre os pedidos de mesa. */
   comissaoGarcons: boolean('comissao_garcons').notNull().default(false),
   fotoUrl: text('foto_url'),
