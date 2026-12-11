@@ -280,6 +280,7 @@ export default function PedidoTela() {
         <FalarComRestaurante
           nome={pedido.restaurante}
           whatsapp={pedido.whatsappRestaurante}
+          logoUrl={pedido.logoRestaurante}
           mensagem={`Olá, ${pedido.restaurante}! Sobre o meu pedido #${pedido.numero} pelo PedeAí:`}
         />
       ) : null}

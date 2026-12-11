@@ -358,6 +358,8 @@ export interface Pedido {
   restaurante?: string;
   /** WhatsApp da loja, no pedido do cliente: botão "Falar com o restaurante". */
   whatsappRestaurante?: string | null;
+  /** Logo da loja, no botão "Falar com o restaurante" do pedido. */
+  logoRestaurante?: string | null;
   modo: 'delivery' | 'retirada' | 'mesa';
   status: StatusPedido;
   enderecoEntrega: string | null;

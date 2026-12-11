@@ -758,6 +758,7 @@ export class PedidosService {
         nome: restaurantes.nome,
         whatsapp: restaurantes.whatsapp,
         telefone: restaurantes.telefone,
+        logoUrl: restaurantes.logoUrl,
       })
       .from(restaurantes)
       .where(eq(restaurantes.id, pedido.restauranteId));
@@ -767,6 +768,7 @@ export class PedidosService {
         ...detalhe,
         restaurante: loja?.nome,
         whatsappRestaurante: loja ? (loja.whatsapp ?? loja.telefone) : null,
+        logoRestaurante: loja?.logoUrl ?? null,
       },
       pedido,
       cliente,

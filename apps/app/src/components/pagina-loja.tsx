@@ -117,7 +117,7 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
       ) : (
         <Erro mensagem="Fechado agora. Você pode ver o cardápio." />
       )}
-      <FalarComRestaurante nome={r.nome} whatsapp={r.contatoWhatsapp ?? r.whatsapp} />
+      <FalarComRestaurante nome={r.nome} whatsapp={r.contatoWhatsapp ?? r.whatsapp} logoUrl={r.logoUrl} />
       {r.slug ? <BotaoAtalho slug={r.slug} nome={r.nome} /> : null}
       <ThemedText type="subtitle" style={{ marginTop: 8 }}>
         Cardápio

@@ -18,16 +18,24 @@ export function linkWhatsApp(numero: string, mensagem: string): string | null {
 interface Destino {
   link: string | null;
   rotulo: string;
+  /** Logo da loja, quando o botão fala com ela: aparece no lugar do ícone do WhatsApp. */
+  logoUrl?: string | null;
 }
 
-const LojaContext = createContext<{ definir: (loja: { nome: string; whatsapp: string } | null) => void } | null>(null);
+interface LojaDoBotao {
+  nome: string;
+  whatsapp: string;
+  logoUrl?: string | null;
+}
+
+const LojaContext = createContext<{ definir: (loja: LojaDoBotao | null) => void } | null>(null);
 const DestinoContext = createContext<Destino>({ link: null, rotulo: '' });
 
 export function WhatsAppProvider({ children }: { children: ReactNode }) {
-  const [loja, setLoja] = useState<{ nome: string; whatsapp: string } | null>(null);
+  const [loja, setLoja] = useState<LojaDoBotao | null>(null);
   const destino = useMemo<Destino>(() => {
     const daLoja = loja ? linkWhatsApp(loja.whatsapp, `Olá, ${loja.nome}! Vim pelo cardápio do PedeAí.`) : null;
-    if (daLoja) return { link: daLoja, rotulo: `Falar com ${loja!.nome} pelo WhatsApp` };
+    if (daLoja) return { link: daLoja, rotulo: `Falar com ${loja!.nome} pelo WhatsApp`, logoUrl: loja!.logoUrl };
     return {
       link: linkWhatsApp(NUMERO_PEDEAI, 'Olá, equipe PedeAí! Preciso de ajuda.'),
       rotulo: 'Falar com a equipe do PedeAí pelo WhatsApp',
@@ -46,13 +54,16 @@ export function useDestinoWhatsApp(): Destino {
 }
 
 /** Na página de uma loja, o botão fixo de WhatsApp fala com a loja (enquanto a página estiver aberta). */
-export function useWhatsAppDaLoja(loja: { nome: string; whatsapp?: string | null } | null | undefined) {
+export function useWhatsAppDaLoja(
+  loja: { nome: string; whatsapp?: string | null; logoUrl?: string | null } | null | undefined,
+) {
   const controle = useContext(LojaContext);
   const nome = loja?.nome;
   const whatsapp = loja?.whatsapp;
+  const logoUrl = loja?.logoUrl;
   useEffect(() => {
     if (!controle || !nome || !whatsapp) return;
-    controle.definir({ nome, whatsapp });
+    controle.definir({ nome, whatsapp, logoUrl });
     return () => controle.definir(null);
-  }, [controle, nome, whatsapp]);
+  }, [controle, nome, whatsapp, logoUrl]);
 }
