@@ -1,4 +1,8 @@
-import { type Acesso, AcessoAtual, LiberadoSoTelefone } from '../auth/acesso.js';
+import {
+  type Acesso,
+  AcessoAtual,
+  LiberadoSoTelefone,
+} from '../auth/acesso.js';
 import {
   BadRequestException,
   Body,
@@ -14,13 +18,31 @@ import {
   Sse,
   UseGuards,
 } from '@nestjs/common';
-import { defer, from, interval, map, merge, type Observable, switchMap } from 'rxjs';
-import { FORMAS_PAGAMENTO, STATUS_DA_COZINHA, type StatusPedido } from '@pedeai/shared';
+import {
+  defer,
+  from,
+  interval,
+  map,
+  merge,
+  type Observable,
+  switchMap,
+} from 'rxjs';
+import {
+  FORMAS_PAGAMENTO,
+  STATUS_DA_COZINHA,
+  type StatusPedido,
+} from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
 import { lerForma } from '../comandas/comandas.controller.js';
-import { inteiroAnulavel, inteiroObrigatorio, pontoOpcional, textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import {
+  inteiroAnulavel,
+  inteiroObrigatorio,
+  pontoOpcional,
+  textoObrigatorio,
+  textoOpcional,
+} from '../comum/validar.js';
 import type { FormaPagamento } from '../pagamentos/gateway.js';
 import { AvisosPedidos } from '../notificacoes/avisos-pedidos.js';
 import { PedidosService } from './pedidos.service.js';
@@ -28,18 +50,26 @@ import type { ItemSolicitado } from './precificar.js';
 
 function lerItens(corpo: unknown): ItemSolicitado[] {
   const itens = (corpo as Record<string, unknown> | null | undefined)?.itens;
-  if (!Array.isArray(itens) || itens.length === 0) throw new BadRequestException('O pedido está vazio.');
+  if (!Array.isArray(itens) || itens.length === 0)
+    throw new BadRequestException('O pedido está vazio.');
   return itens.map((i: Record<string, unknown>) => {
-    if (typeof i?.itemId !== 'string') throw new BadRequestException('Item do pedido sem itemId.');
+    if (typeof i?.itemId !== 'string')
+      throw new BadRequestException('Item do pedido sem itemId.');
     const adicionais = i.adicionais ?? [];
-    if (!Array.isArray(adicionais) || adicionais.some((a) => typeof a !== 'string')) {
+    if (
+      !Array.isArray(adicionais) ||
+      adicionais.some((a) => typeof a !== 'string')
+    ) {
       throw new BadRequestException('Adicionais devem ser uma lista de ids.');
     }
     return {
       itemId: i.itemId,
       quantidade: typeof i.quantidade === 'number' ? i.quantidade : 1,
       adicionais: adicionais as string[],
-      observacao: typeof i.observacao === 'string' ? i.observacao.slice(0, 200) : undefined,
+      observacao:
+        typeof i.observacao === 'string'
+          ? i.observacao.slice(0, 200)
+          : undefined,
     };
   });
 }
@@ -49,10 +79,13 @@ function lerItens(corpo: unknown): ItemSolicitado[] {
  * Ausente = usa todos os brindes que couberem no pedido; [] = guarda os brindes para depois.
  */
 function lerUsarBrindes(corpo: unknown): string[] | undefined {
-  const lista = (corpo as Record<string, unknown> | null | undefined)?.usarBrindes;
+  const lista = (corpo as Record<string, unknown> | null | undefined)
+    ?.usarBrindes;
   if (lista === undefined || lista === null) return undefined;
   if (!Array.isArray(lista) || lista.some((id) => typeof id !== 'string')) {
-    throw new BadRequestException('usarBrindes deve ser uma lista de ids de produtos.');
+    throw new BadRequestException(
+      'usarBrindes deve ser uma lista de ids de produtos.',
+    );
   }
   return lista as string[];
 }
@@ -76,15 +109,29 @@ export class ClientePedidosController {
   constructor(private readonly pedidos: PedidosService) {}
 
   @Post()
-  criar(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Body() corpo: unknown) {
-    const forma = textoObrigatorio(corpo, 'formaPagamento', 'a forma de pagamento');
+  criar(
+    @UsuarioAtual() u: Usuario,
+    @AcessoAtual() acesso: Acesso,
+    @Body() corpo: unknown,
+  ) {
+    const forma = textoObrigatorio(
+      corpo,
+      'formaPagamento',
+      'a forma de pagamento',
+    );
     if (!(FORMAS_PAGAMENTO as readonly string[]).includes(forma)) {
-      throw new BadRequestException(`Forma de pagamento deve ser uma destas: ${FORMAS_PAGAMENTO.join(', ')}.`);
+      throw new BadRequestException(
+        `Forma de pagamento deve ser uma destas: ${FORMAS_PAGAMENTO.join(', ')}.`,
+      );
     }
     return this.pedidos.criarDelivery(
       u,
       {
-        restauranteId: textoObrigatorio(corpo, 'restauranteId', 'o restaurante'),
+        restauranteId: textoObrigatorio(
+          corpo,
+          'restauranteId',
+          'o restaurante',
+        ),
         itens: lerItens(corpo),
         // "tipo": "entrega" (padrão) ou "retirada" (o cliente busca na loja).
         retirada: lerTipo(corpo) === 'retirada',
@@ -94,13 +141,32 @@ export class ClientePedidosController {
         nome: textoOpcional(corpo, 'nome'),
         formaPagamento: forma as FormaPagamento,
         cpf: textoOpcional(corpo, 'cpf'),
-        trocoParaCentavos: inteiroAnulavel(corpo, 'trocoParaCentavos', 'O troco', 1),
+        trocoParaCentavos: inteiroAnulavel(
+          corpo,
+          'trocoParaCentavos',
+          'O troco',
+          1,
+        ),
         observacao: textoOpcional(corpo, 'observacao'),
-        usarEnderecoSalvo: (corpo as Record<string, unknown> | null)?.usarEnderecoSalvo === true,
+        usarEnderecoSalvo:
+          (corpo as Record<string, unknown> | null)?.usarEnderecoSalvo === true,
         usarBrindes: lerUsarBrindes(corpo),
       },
       acesso,
     );
+  }
+
+  /** Antes de pagar: quanto custa a entrega neste endereço, ou 409 se ele fica fora da área do restaurante. */
+  @Post('cotar-entrega')
+  @HttpCode(200)
+  cotarEntrega(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+    return this.pedidos.cotarEntrega(u, {
+      restauranteId: textoObrigatorio(corpo, 'restauranteId', 'o restaurante'),
+      endereco: textoOpcional(corpo, 'endereco') ?? null,
+      ponto: pontoOpcional(corpo),
+      usarEnderecoSalvo:
+        (corpo as Record<string, unknown> | null)?.usarEnderecoSalvo === true,
+    });
   }
 
   @Get()
@@ -109,28 +175,46 @@ export class ClientePedidosController {
   }
 
   @Get(':id')
-  ver(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Param('id') id: string) {
+  ver(
+    @UsuarioAtual() u: Usuario,
+    @AcessoAtual() acesso: Acesso,
+    @Param('id') id: string,
+  ) {
     return this.pedidos.doCliente(u, id, acesso);
   }
 
   @Get(':id/pagamento')
-  pagamento(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Param('id') id: string) {
+  pagamento(
+    @UsuarioAtual() u: Usuario,
+    @AcessoAtual() acesso: Acesso,
+    @Param('id') id: string,
+  ) {
     return this.pedidos.pagamentoDoPedido(u, id, acesso);
   }
 
   /** Ex.: { "nota": 9, "observacao": "Chegou quentinho" }. Nota de 0 a 10; só depois que o pedido chega. */
   @Post(':id/avaliacao')
   @HttpCode(200)
-  avaliar(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Param('id') id: string, @Body() corpo: unknown) {
+  avaliar(
+    @UsuarioAtual() u: Usuario,
+    @AcessoAtual() acesso: Acesso,
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+  ) {
     const nota = inteiroObrigatorio(corpo, 'nota', 'A nota');
     if (nota > 10) throw new BadRequestException('A nota vai de 0 a 10.');
-    const observacao = textoOpcional(corpo, 'observacao')?.slice(0, 500) || null;
+    const observacao =
+      textoOpcional(corpo, 'observacao')?.slice(0, 500) || null;
     return this.pedidos.avaliarComoCliente(u, id, { nota, observacao }, acesso);
   }
 
   @Post(':id/cancelar')
   @HttpCode(200)
-  cancelar(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso, @Param('id') id: string) {
+  cancelar(
+    @UsuarioAtual() u: Usuario,
+    @AcessoAtual() acesso: Acesso,
+    @Param('id') id: string,
+  ) {
     return this.pedidos.cancelarComoCliente(u, id, acesso);
   }
 }
@@ -150,11 +234,17 @@ export class RestaurantePedidosController {
    * ou mudança, e um "ping" a cada 25 segundos para a conexão não cair.
    */
   @Sse('pedidos/ao-vivo')
-  aoVivo(@UsuarioAtual() u: Usuario): Observable<{ type: string; data: unknown }> {
-    return defer(() => from(this.cardapio.restauranteDoDono(u.id, 'pedidos', 'cozinha'))).pipe(
+  aoVivo(
+    @UsuarioAtual() u: Usuario,
+  ): Observable<{ type: string; data: unknown }> {
+    return defer(() =>
+      from(this.cardapio.restauranteDoDono(u.id, 'pedidos', 'cozinha')),
+    ).pipe(
       switchMap((restauranteId) =>
         merge(
-          this.avisos.doRestaurante(restauranteId).pipe(map((pedidoId) => ({ type: 'pedido', data: { pedidoId } }))),
+          this.avisos
+            .doRestaurante(restauranteId)
+            .pipe(map((pedidoId) => ({ type: 'pedido', data: { pedidoId } }))),
           interval(25_000).pipe(map(() => ({ type: 'ping', data: {} }))),
         ),
       ),
@@ -163,12 +253,21 @@ export class RestaurantePedidosController {
 
   @Get('pedidos')
   async listar(@UsuarioAtual() u: Usuario, @Query('todos') todos?: string) {
-    const restauranteId = await this.cardapio.restauranteDoDono(u.id, 'pedidos', 'cozinha');
-    const lista = await this.pedidos.listarDoRestaurante(restauranteId, todos !== 'sim');
+    const restauranteId = await this.cardapio.restauranteDoDono(
+      u.id,
+      'pedidos',
+      'cozinha',
+    );
+    const lista = await this.pedidos.listarDoRestaurante(
+      restauranteId,
+      todos !== 'sim',
+    );
     // Quem tem só o painel da cozinha vê apenas o que a cozinha tem para fazer: a produzir e em produção.
     const acesso = await this.cardapio.acesso(u.id);
     if (acesso && !acesso.dono && !acesso.areas.includes('pedidos'))
-      return lista.filter((p) => p.status === 'aceito' || p.status === 'em_preparo');
+      return lista.filter(
+        (p) => p.status === 'aceito' || p.status === 'em_preparo',
+      );
     return lista;
   }
 
@@ -179,12 +278,26 @@ export class RestaurantePedidosController {
    */
   @Post('pedidos/:id/status')
   @HttpCode(200)
-  async mudarStatus(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
-    const status = textoObrigatorio(corpo, 'status', 'o novo status') as StatusPedido;
-    if (!STATUS_DO_RESTAURANTE.includes(status)) throw new BadRequestException('Status inválido.');
-    const restauranteId = await this.cardapio.restauranteDoDono(u.id, 'pedidos', 'cozinha');
+  async mudarStatus(
+    @UsuarioAtual() u: Usuario,
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+  ) {
+    const status = textoObrigatorio(
+      corpo,
+      'status',
+      'o novo status',
+    ) as StatusPedido;
+    if (!STATUS_DO_RESTAURANTE.includes(status))
+      throw new BadRequestException('Status inválido.');
+    const restauranteId = await this.cardapio.restauranteDoDono(
+      u.id,
+      'pedidos',
+      'cozinha',
+    );
     // Quem tem só o painel da cozinha começa o preparo e marca como pronto; o resto é com quem cuida dos pedidos.
-    if (!STATUS_DA_COZINHA.includes(status)) await this.cardapio.restauranteDoDono(u.id, 'pedidos');
+    if (!STATUS_DA_COZINHA.includes(status))
+      await this.cardapio.restauranteDoDono(u.id, 'pedidos');
     return this.pedidos.mudarStatusComoRestaurante(
       restauranteId,
       id,
@@ -201,13 +314,20 @@ export class RestaurantePedidosController {
   @Delete('pedidos/:id')
   @HttpCode(204)
   async excluir(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    await this.pedidos.excluirComoDono(await this.cardapio.restauranteDoDono(u.id), id);
+    await this.pedidos.excluirComoDono(
+      await this.cardapio.restauranteDoDono(u.id),
+      id,
+    );
   }
 
   /** Troca o garçom de um pedido de mesa. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */
   @Post('pedidos/:id/garcom')
   @HttpCode(200)
-  async garcomDoPedido(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+  async garcomDoPedido(
+    @UsuarioAtual() u: Usuario,
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+  ) {
     return this.pedidos.definirGarcomDoPedido(
       await this.cardapio.restauranteDoDono(u.id, 'pedidos'),
       id,
@@ -217,7 +337,11 @@ export class RestaurantePedidosController {
 
   /** Garçom padrão da mesa. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */
   @Patch('mesas/:id')
-  async garcomDaMesa(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+  async garcomDaMesa(
+    @UsuarioAtual() u: Usuario,
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+  ) {
     return this.pedidos.definirGarcomDaMesa(
       await this.cardapio.restauranteDoDono(u.id, 'mesas'),
       id,
@@ -227,7 +351,9 @@ export class RestaurantePedidosController {
 
   @Get('mesas')
   async mesas(@UsuarioAtual() u: Usuario) {
-    return this.pedidos.listarMesas(await this.cardapio.restauranteDoDono(u.id, 'mesas'));
+    return this.pedidos.listarMesas(
+      await this.cardapio.restauranteDoDono(u.id, 'mesas'),
+    );
   }
 
   @Post('mesas')
@@ -241,7 +367,10 @@ export class RestaurantePedidosController {
   @Delete('mesas/:id')
   @HttpCode(204)
   async removerMesa(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    await this.pedidos.desativarMesa(await this.cardapio.restauranteDoDono(u.id, 'mesas'), id);
+    await this.pedidos.desativarMesa(
+      await this.cardapio.restauranteDoDono(u.id, 'mesas'),
+      id,
+    );
   }
 
   /**
@@ -249,7 +378,11 @@ export class RestaurantePedidosController {
    * Ex.: { "itens": [{ "itemId": "...", "quantidade": 2 }], "nome": "João", "observacao": "sem cebola" }.
    */
   @Post('mesas/:id/pedidos')
-  async lancarNaMesa(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+  async lancarNaMesa(
+    @UsuarioAtual() u: Usuario,
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+  ) {
     return this.pedidos.lancarPelaEquipe(
       await this.cardapio.restauranteDoDono(u.id, 'mesas'),
       id,
@@ -264,10 +397,19 @@ export class RestaurantePedidosController {
 
   @Post('mesas/:id/fechar-conta')
   @HttpCode(200)
-  async fecharConta(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+  async fecharConta(
+    @UsuarioAtual() u: Usuario,
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+  ) {
     // Opcional: { "forma": "debito" } registra como a mesa pagou nas comandas.
     const forma = lerForma(corpo) ?? null;
-    return this.pedidos.fecharConta(await this.cardapio.restauranteDoDono(u.id, 'mesas', 'caixa'), id, u.id, forma);
+    return this.pedidos.fecharConta(
+      await this.cardapio.restauranteDoDono(u.id, 'mesas', 'caixa'),
+      id,
+      u.id,
+      forma,
+    );
   }
 }
 
@@ -327,7 +469,10 @@ export class PagamentosController {
   /** Avisos do Asaas: Pix pago, cartão aprovado. Cadastre esta URL no painel do Asaas. */
   @Post('asaas/webhook')
   @HttpCode(200)
-  webhookAsaas(@Headers('asaas-access-token') token: string | undefined, @Body() corpo: unknown) {
+  webhookAsaas(
+    @Headers('asaas-access-token') token: string | undefined,
+    @Body() corpo: unknown,
+  ) {
     return this.pedidos.webhookAsaas(token, corpo);
   }
 }
@@ -347,7 +492,10 @@ export class EntregadorController {
   @Post('localizacao')
   @HttpCode(204)
   async localizacao(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
-    const { latitude, longitude } = (corpo ?? {}) as { latitude?: unknown; longitude?: unknown };
+    const { latitude, longitude } = (corpo ?? {}) as {
+      latitude?: unknown;
+      longitude?: unknown;
+    };
     if (
       typeof latitude !== 'number' ||
       typeof longitude !== 'number' ||
@@ -364,21 +512,34 @@ export class EntregadorController {
   /** Ex.: { "codigoEntrega": "1234" }. */
   @Post('entregas/:id/entregue')
   @HttpCode(200)
-  entregue(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
-    return this.pedidos.entregarComoEntregador(u, id, textoObrigatorio(corpo, 'codigoEntrega', 'o código de entrega'));
+  entregue(
+    @UsuarioAtual() u: Usuario,
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+  ) {
+    return this.pedidos.entregarComoEntregador(
+      u,
+      id,
+      textoObrigatorio(corpo, 'codigoEntrega', 'o código de entrega'),
+    );
   }
 }
 
 function lerGarcomId(corpo: unknown): string | null {
   const valor = (corpo as Record<string, unknown> | null | undefined)?.garcomId;
-  if (valor === undefined) throw new BadRequestException('Informe o garçom (garcomId), ou null para tirar.');
+  if (valor === undefined)
+    throw new BadRequestException(
+      'Informe o garçom (garcomId), ou null para tirar.',
+    );
   if (valor === null || valor === '') return null;
-  if (typeof valor !== 'string') throw new BadRequestException('Garçom inválido.');
+  if (typeof valor !== 'string')
+    throw new BadRequestException('Garçom inválido.');
   return valor;
 }
 
 function lerTipo(corpo: unknown): 'entrega' | 'retirada' {
   const tipo = textoOpcional(corpo, 'tipo') ?? 'entrega';
-  if (tipo !== 'entrega' && tipo !== 'retirada') throw new BadRequestException('Tipo deve ser entrega ou retirada.');
+  if (tipo !== 'entrega' && tipo !== 'retirada')
+    throw new BadRequestException('Tipo deve ser entrega ou retirada.');
   return tipo;
 }

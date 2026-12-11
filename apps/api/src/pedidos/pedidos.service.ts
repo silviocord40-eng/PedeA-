@@ -100,6 +100,51 @@ export class PedidosService {
 
   // ---------- Criação ----------
 
+  /** Sem ponto no mapa, procura o endereço digitado no Google só para medir a distância da entrega. */
+  private async pontoDaEntrega(
+    loja: { latitude: number | null; cidade: string; uf: string },
+    endereco: string | null,
+    ponto: { latitude: number; longitude: number } | null,
+  ): Promise<{ latitude: number; longitude: number } | null> {
+    if (ponto || loja.latitude === null || !endereco) return ponto;
+    return this.enderecos.pontoDoEndereco(
+      endereco.toLowerCase().includes(loja.cidade.toLowerCase())
+        ? endereco
+        : `${endereco}, ${loja.cidade} - ${loja.uf}`,
+    );
+  }
+
+  /**
+   * Taxa de entrega no endereço do cliente, antes de fechar o pedido: o carrinho avisa logo se o endereço
+   * (digitado, escolhido no mapa ou o salvo no cadastro) fica fora da área que o restaurante atende.
+   * Mesmo cálculo de criarDelivery; fora do raio, responde 409 com a distância.
+   */
+  async cotarEntrega(
+    cliente: Usuario,
+    dados: {
+      restauranteId: string;
+      endereco: string | null;
+      ponto: { latitude: number; longitude: number } | null;
+      usarEnderecoSalvo?: boolean;
+    },
+  ): Promise<{ taxaEntregaCentavos: number; distanciaMetros: number | null }> {
+    let { endereco, ponto } = dados;
+    if (dados.usarEnderecoSalvo) {
+      endereco = cliente.endereco ?? null;
+      ponto =
+        cliente.latitude != null && cliente.longitude != null
+          ? { latitude: cliente.latitude, longitude: cliente.longitude }
+          : null;
+    }
+    if (!endereco && !ponto)
+      throw new BadRequestException('Informe o endereço de entrega.');
+    const loja = await this.cardapio.lojaVisivel(dados.restauranteId);
+    return this.cardapio.taxaEntrega(
+      loja,
+      await this.pontoDaEntrega(loja, endereco, ponto),
+    );
+  }
+
   /**
    * Pedido de delivery ou retirada: calcula o preço e, se for pago pelo app, cria a cobrança e espera o
    * pagamento. Dinheiro e débito são pagos na entrega: o pedido chega ao restaurante na hora.
@@ -160,20 +205,9 @@ export class PedidosService {
     if (!retirada && !dados.endereco)
       throw new BadRequestException('Informe o endereço de entrega.');
     const modo = retirada ? 'retirada' : 'delivery';
-    // Sem ponto no mapa, procura o endereço digitado no Google só para medir a distância da entrega.
-    let pontoEntrega = retirada ? null : (dados.ponto ?? null);
-    if (
-      !retirada &&
-      !pontoEntrega &&
-      loja.latitude !== null &&
-      dados.endereco
-    ) {
-      pontoEntrega = await this.enderecos.pontoDoEndereco(
-        dados.endereco.toLowerCase().includes(loja.cidade.toLowerCase())
-          ? dados.endereco
-          : `${dados.endereco}, ${loja.cidade} - ${loja.uf}`,
-      );
-    }
+    const pontoEntrega = retirada
+      ? null
+      : await this.pontoDaEntrega(loja, dados.endereco, dados.ponto ?? null);
     const {
       taxaEntregaCentavos: taxaCalculada,
       distanciaMetros: distanciaEntregaMetros,
@@ -374,12 +408,18 @@ export class PedidosService {
    * Quem pede na mesa não precisa de login. Se mandar o token de uma sessão válida, o pedido fica ligado a ele.
    * Token inválido ou vencido não impede o pedido: só não liga.
    */
-  async clienteDoToken(authorization: string | undefined): Promise<string | null> {
+  async clienteDoToken(
+    authorization: string | undefined,
+  ): Promise<string | null> {
     const [tipo, token] = (authorization ?? '').split(' ');
     if (tipo !== 'Bearer' || !token) return null;
     const lido = await lerToken(token, this.config.jwtSecret);
     if (!lido) return null;
-    const [u] = await this.db.select({ id: usuarios.id }).from(usuarios).where(eq(usuarios.id, lido.id)).limit(1);
+    const [u] = await this.db
+      .select({ id: usuarios.id })
+      .from(usuarios)
+      .where(eq(usuarios.id, lido.id))
+      .limit(1);
     return u?.id ?? null;
   }
 
@@ -412,14 +452,22 @@ export class PedidosService {
   ) {
     const mesa = await this.mesaDoRestaurante(restauranteId, mesaId);
     const loja = await this.cardapio.lojaVisivel(restauranteId);
-    return this.lancarNaMesa(mesa, loja, dados, { clienteId: null, ator: 'restaurante', usuarioId });
+    return this.lancarNaMesa(mesa, loja, dados, {
+      clienteId: null,
+      ator: 'restaurante',
+      usuarioId,
+    });
   }
 
   private async lancarNaMesa(
     mesa: typeof mesas.$inferSelect,
     loja: typeof restaurantes.$inferSelect,
     dados: { itens: ItemSolicitado[]; nome?: string; observacao?: string },
-    origem: { clienteId: string | null; ator: 'cliente' | 'restaurante'; usuarioId?: string },
+    origem: {
+      clienteId: string | null;
+      ator: 'cliente' | 'restaurante';
+      usuarioId?: string;
+    },
   ) {
     const { linhas, subtotalCentavos } = precificar(
       dados.itens,
@@ -468,14 +516,12 @@ export class PedidosService {
       await tx
         .insert(itensPedido)
         .values(linhas.map((l) => ({ ...l, pedidoId: p.id })));
-      await tx
-        .insert(historicoStatusPedido)
-        .values({
-          pedidoId: p.id,
-          para: p.status,
-          ator: origem.ator,
-          usuarioId: origem.usuarioId ?? null,
-        });
+      await tx.insert(historicoStatusPedido).values({
+        pedidoId: p.id,
+        para: p.status,
+        ator: origem.ator,
+        usuarioId: origem.usuarioId ?? null,
+      });
       await this.comandas.abrir(tx, p);
       return p;
     });
@@ -913,10 +959,17 @@ export class PedidosService {
     const desde = new Map<string, Date>();
     if (lista.length === 0) return { mesas: mesasPorPedido, desde };
     const ids = lista.map((p) => p.id);
-    const idsContas = [...new Set(lista.map((p) => p.contaMesaId).filter((id): id is string => !!id))];
+    const idsContas = [
+      ...new Set(
+        lista.map((p) => p.contaMesaId).filter((id): id is string => !!id),
+      ),
+    ];
     const [doHistorico, dasContas] = await Promise.all([
       this.db
-        .select({ pedidoId: historicoStatusPedido.pedidoId, em: max(historicoStatusPedido.criadoEm) })
+        .select({
+          pedidoId: historicoStatusPedido.pedidoId,
+          em: max(historicoStatusPedido.criadoEm),
+        })
         .from(historicoStatusPedido)
         .where(inArray(historicoStatusPedido.pedidoId, ids))
         .groupBy(historicoStatusPedido.pedidoId),
@@ -928,10 +981,13 @@ export class PedidosService {
             .where(inArray(contasMesa.id, idsContas))
         : Promise.resolve([]),
     ]);
-    for (const h of doHistorico) if (h.em) desde.set(h.pedidoId, new Date(h.em));
+    for (const h of doHistorico)
+      if (h.em) desde.set(h.pedidoId, new Date(h.em));
     const numeroDaConta = new Map(dasContas.map((c) => [c.contaId, c.numero]));
     for (const p of lista) {
-      const numero = p.contaMesaId ? numeroDaConta.get(p.contaMesaId) : undefined;
+      const numero = p.contaMesaId
+        ? numeroDaConta.get(p.contaMesaId)
+        : undefined;
       if (numero) mesasPorPedido.set(p.id, numero);
     }
     return { mesas: mesasPorPedido, desde };
@@ -1461,4 +1517,3 @@ function mesmoSegredo(a: string, b: string): boolean {
   const hb = createHash('sha256').update(b).digest();
   return timingSafeEqual(ha, hb);
 }
-

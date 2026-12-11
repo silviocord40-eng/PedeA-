@@ -56,8 +56,15 @@ describe('taxa de entrega por distância', () => {
 
   async function lojaAberta(corpo: object) {
     const admin = await entrar('27999990000', 'Admin');
-    const { dono, id } = await loja('27955550003', 'Pastel do Zé', '11.222.333/0001-81');
-    await http().post(`/admin/restaurantes/${id}/aprovar`).set('Authorization', admin).expect(200);
+    const { dono, id } = await loja(
+      '27955550003',
+      'Pastel do Zé',
+      '11.222.333/0001-81',
+    );
+    await http()
+      .post(`/admin/restaurantes/${id}/aprovar`)
+      .set('Authorization', admin)
+      .expect(200);
     await http()
       .patch('/restaurantes/meu')
       .set('Authorization', dono)
@@ -79,7 +86,7 @@ describe('taxa de entrega por distância', () => {
           itens: [{ itemId: item.body.id, quantidade: 1 }],
           ...corpo,
         });
-    return { dono, id, pedir, itemId: item.body.id as string };
+    return { dono, id, pedir, cliente, itemId: item.body.id as string };
   }
 
   const LOJA = { latitude: -20.33, longitude: -40.29 };
@@ -89,7 +96,11 @@ describe('taxa de entrega por distância', () => {
 
   it('só cobra por distância com a loja marcada no mapa', async () => {
     const { dono } = await lojaAberta({});
-    await http().patch('/restaurantes/meu').set('Authorization', dono).send({ taxaPorKmCentavos: 150 }).expect(400);
+    await http()
+      .patch('/restaurantes/meu')
+      .set('Authorization', dono)
+      .send({ taxaPorKmCentavos: 150 })
+      .expect(400);
     const r = await http()
       .patch('/restaurantes/meu')
       .set('Authorization', dono)
@@ -107,7 +118,11 @@ describe('taxa de entrega por distância', () => {
       distanciaInclusaMetros: 2000,
     });
     // Não dá para tirar a loja do mapa enquanto cobra por distância.
-    await http().patch('/restaurantes/meu').set('Authorization', dono).send({ local: null }).expect(400);
+    await http()
+      .patch('/restaurantes/meu')
+      .set('Authorization', dono)
+      .send({ local: null })
+      .expect(400);
     await http()
       .patch('/restaurantes/meu')
       .set('Authorization', dono)
@@ -131,7 +146,10 @@ describe('taxa de entrega por distância', () => {
     });
     expect(cardapio.body.restaurante.latitude).toBeUndefined();
 
-    const cotacao = await http().get(`/lojas/${id}/taxa-entrega`).query(PERTO).expect(200);
+    const cotacao = await http()
+      .get(`/lojas/${id}/taxa-entrega`)
+      .query(PERTO)
+      .expect(200);
     expect(cotacao.body.taxaEntregaCentavos).toBe(800); // R$ 5 + 2 km a mais × R$ 1,50
     expect(cotacao.body.distanciaMetros).toBeGreaterThan(3300);
     await http().get(`/lojas/${id}/taxa-entrega`).query(LONGE).expect(409);
@@ -180,12 +198,55 @@ describe('taxa de entrega por distância', () => {
     expect(cardapio.body.restaurante.entregaGratisAcimaCentavos).toBe(2000);
     // 1 pastel (R$ 10,00): paga a entrega; 2 pastéis (R$ 20,00): entrega grátis.
     const paga = await pedir({ endereco: 'Rua B, 20', ...PERTO }).expect(201);
-    expect(paga.body).toMatchObject({ taxaEntregaCentavos: 800, totalCentavos: 1800 });
+    expect(paga.body).toMatchObject({
+      taxaEntregaCentavos: 800,
+      totalCentavos: 1800,
+    });
     const gratis = await pedir({
       endereco: 'Rua B, 20',
       ...PERTO,
       itens: [{ itemId, quantidade: 2 }],
     }).expect(201);
-    expect(gratis.body).toMatchObject({ taxaEntregaCentavos: 0, totalCentavos: 2000 });
+    expect(gratis.body).toMatchObject({
+      taxaEntregaCentavos: 0,
+      totalCentavos: 2000,
+    });
+  });
+  it('avisa antes do pagamento quando o endereço fica fora da área', async () => {
+    const { id, cliente, pedir } = await lojaAberta({
+      local: LOJA,
+      taxaEntregaCentavos: 700,
+      raioEntregaMetros: 5000,
+    });
+    const cotar = (corpo: object) =>
+      http()
+        .post('/pedidos/cotar-entrega')
+        .set('Authorization', cliente)
+        .send({ restauranteId: id, ...corpo });
+    // Precisa estar logado.
+    await http()
+      .post('/pedidos/cotar-entrega')
+      .send({ restauranteId: id, ...PERTO })
+      .expect(401);
+    const dentro = await cotar({ endereco: 'Rua B, 20', ...PERTO }).expect(200);
+    expect(dentro.body).toEqual({
+      taxaEntregaCentavos: 700,
+      distanciaMetros: null,
+    });
+    const fora = await cotar({ endereco: 'Rua C, 30', ...LONGE }).expect(409);
+    expect(fora.body.message).toMatch(/entrega até 5 km/);
+    // Sem endereço nenhum, nada a cotar.
+    await cotar({}).expect(400);
+
+    // Endereço salvo no cadastro (o app só o vê mascarado): a cotação usa o ponto salvo.
+    await http()
+      .patch('/auth/eu')
+      .set('Authorization', cliente)
+      .send({ endereco: 'Rua C, 30', ...LONGE })
+      .expect(200);
+    const salvoFora = await cotar({ usarEnderecoSalvo: true }).expect(409);
+    expect(salvoFora.body.message).toBe(fora.body.message);
+    // E o pedido, se chegar a ser enviado, continua recusado pelo mesmo motivo.
+    await pedir({ usarEnderecoSalvo: true }).expect(409);
   });
 });
