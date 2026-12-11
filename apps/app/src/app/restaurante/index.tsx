@@ -79,6 +79,8 @@ export default function MeuRestauranteTela() {
   const atalhos = [
     // Com o acesso "Minhas entregas" (padrão da função Entregador), as entregas dele vêm primeiro.
     ...(!acesso.dono && acesso.areas.includes('entregas') ? [MINHAS_ENTREGAS] : []),
+    // Com o cardápio manual nas mesas, o garçom faz o pedido pelo celular e escolhe a mesa.
+    ...(restaurante.cardapioMesa === 'manual' && acesso.areas.includes('mesas') ? [FAZER_PEDIDO] : []),
     ...ATALHOS.filter((a) => (a.area ? acesso.areas.includes(a.area) : acesso.dono)),
   ];
   return (
@@ -137,7 +139,7 @@ const ATALHOS: Atalho[] = [
   {
     icone: 'receipt-outline',
     cor: '#E8590C',
-    titulo: 'Pedidos',
+    titulo: 'Acompanhar pedidos',
     dica: 'Delivery, retirada e mesa',
     rota: '/restaurante/pedidos',
     area: 'pedidos',
@@ -255,6 +257,15 @@ const ATALHOS: Atalho[] = [
     area: 'mesas',
   },
 ];
+
+const FAZER_PEDIDO: Atalho = {
+  icone: 'create-outline',
+  cor: '#F76707',
+  titulo: 'Fazer pedido',
+  dica: 'Escolha a mesa e lance o pedido',
+  rota: '/restaurante/fazer-pedido',
+  area: 'mesas',
+};
 
 const MINHAS_ENTREGAS: Atalho = {
   icone: 'bicycle-outline',
