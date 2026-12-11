@@ -26,7 +26,7 @@ export const ROTULO_AREA: Record<Area, string> = {
   /** As entregas que o restaurante escolheu para o próprio profissional fazer. */
   entregas: 'Minhas entregas',
   clientes: 'Clientes',
-  relatorios: 'Relatórios gerenciais',
+  relatorios: 'Relatórios financeiros',
   loja: 'Minha loja (dados, horários, abrir e fechar)',
 };
 

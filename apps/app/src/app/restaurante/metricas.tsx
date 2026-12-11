@@ -164,7 +164,7 @@ export default function MetricasTela() {
 
   return (
     <Tela>
-      <ThemedText type="subtitle">Relatórios gerenciais</ThemedText>
+      <ThemedText type="subtitle">Relatórios financeiros</ThemedText>
 
       <Filtro opcoes={PERIODOS} valor={periodo} aoMudar={setPeriodo} rotulo="Período" />
       <Filtro opcoes={MODOS} valor={modo} aoMudar={setModo} rotulo="Tipo de pedido" />
@@ -416,41 +416,6 @@ export default function MetricasTela() {
             </Cartao>
           ) : null}
 
-          {dados.produtos.length > 0 ? (
-            <Cartao>
-              <ThemedText type="smallBold">Tabela de produtos</ThemedText>
-              <View style={estilos.linhaTabela}>
-                <ThemedText type="smallBold" style={{ flex: 2 }}>
-                  Produto
-                </ThemedText>
-                <ThemedText type="smallBold" style={estilos.num}>
-                  Qtd.
-                </ThemedText>
-                <ThemedText type="smallBold" style={estilos.num}>
-                  Faturou
-                </ThemedText>
-                <ThemedText type="smallBold" style={estilos.num}>
-                  Lucro
-                </ThemedText>
-              </View>
-              {dados.produtos.map((p) => (
-                <View key={p.itemId ?? p.nome} style={estilos.linhaTabela}>
-                  <ThemedText type="small" style={{ flex: 2 }} numberOfLines={2}>
-                    {p.nome}
-                  </ThemedText>
-                  <ThemedText type="small" style={estilos.num}>
-                    {p.quantidade}
-                  </ThemedText>
-                  <ThemedText type="small" style={estilos.num}>
-                    {formatarPreco(p.faturamentoCentavos)}
-                  </ThemedText>
-                  <ThemedText type="small" style={estilos.num}>
-                    {p.lucroCentavos === null ? '—' : formatarPreco(p.lucroCentavos)}
-                  </ThemedText>
-                </View>
-              ))}
-            </Cartao>
-          ) : null}
         </View>
       ) : null}
     </Tela>

@@ -590,7 +590,7 @@ export const ROTULO_AREA: Record<Area, string> = {
   entregadores: 'Entregadores',
   entregas: 'Minhas entregas',
   clientes: 'Clientes',
-  relatorios: 'Relatórios gerenciais',
+  relatorios: 'Relatórios financeiros',
   loja: 'Minha loja e taxa de entrega (dados, horários, abrir e fechar)',
 };
 export const AREAS = Object.keys(ROTULO_AREA) as Area[];
