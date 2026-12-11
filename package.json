@@ -12,6 +12,7 @@
     "typecheck": "pnpm -r typecheck",
     "api": "pnpm --filter api start:dev",
     "app": "pnpm --filter app start",
-    "web": "pnpm --filter app web"
+    "web": "pnpm --filter app web",
+    "lint": "expo lint"
   }
 }

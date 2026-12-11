@@ -391,6 +391,9 @@ export interface Pedido {
   entregador?: Entregador | null;
   /** Garçom que atendeu (pedidos de mesa). */
   garcom?: { id: string; nome: string } | null;
+  /** Painel do restaurante: número da mesa (pedidos de mesa) e desde quando o pedido está no status atual. */
+  mesaNumero?: string | null;
+  statusDesde?: string;
   /** Comanda do pedido para o caixa (só no painel do restaurante). */
   comanda?: { id: string; numero: number; situacao: SituacaoComanda } | null;
   itens: {
@@ -597,9 +600,19 @@ export interface Metricas {
 
 /** Partes do painel que o dono libera para cada função (mesma lista de @pedeai/shared). */
 export type Area =
-  'pedidos' | 'mesas' | 'caixa' | 'cardapio' | 'entregadores' | 'entregas' | 'clientes' | 'relatorios' | 'loja';
+  | 'pedidos'
+  | 'cozinha'
+  | 'mesas'
+  | 'caixa'
+  | 'cardapio'
+  | 'entregadores'
+  | 'entregas'
+  | 'clientes'
+  | 'relatorios'
+  | 'loja';
 export const ROTULO_AREA: Record<Area, string> = {
   pedidos: 'Acompanhar pedidos',
+  cozinha: 'Painel da cozinha (começar o preparo e marcar como pronto)',
   mesas: 'Mesas e QR Code',
   caixa: 'Caixa (fechar comandas)',
   cardapio: 'Cardápio',

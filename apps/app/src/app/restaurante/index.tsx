@@ -33,7 +33,15 @@ export default function MeuRestauranteTela() {
     useCallback(() => {
       if (!token) return;
       api<MeuRestaurante>('/restaurantes/meu', { token })
-        .then((restaurante) => setEstado({ tipo: 'ok', restaurante }))
+        .then((restaurante) => {
+          // Quem só tem o painel da cozinha vai direto para ele: é a tela de trabalho dessa pessoa.
+          const { acesso } = restaurante;
+          if (!acesso.dono && acesso.areas.length === 1 && acesso.areas[0] === 'cozinha') {
+            router.replace('/restaurante/cozinha');
+            return;
+          }
+          setEstado({ tipo: 'ok', restaurante });
+        })
         .catch((e) => {
           if (e instanceof ErroApi && e.status === 404) setEstado({ tipo: 'sem-restaurante' });
           else
@@ -99,7 +107,7 @@ export default function MeuRestauranteTela() {
           {acesso.cargo ? ROTULO_CARGO[acesso.cargo] : 'profissional'}.
         </ThemedText>
       )}
-      {acesso.dono || acesso.areas.includes('pedidos') ? (
+      {acesso.dono || acesso.areas.includes('pedidos') || acesso.areas.includes('cozinha') ? (
         <AtivarAvisos texto="Ative os avisos para ouvir um alerta e ver uma notificação a cada pedido novo de delivery, retirada ou mesa." />
       ) : null}
       {aprovado ? null : <SituacaoCadastro situacao={restaurante.situacao} />}
@@ -143,6 +151,14 @@ const ATALHOS: Atalho[] = [
     dica: 'Delivery, retirada e mesa',
     rota: '/restaurante/pedidos',
     area: 'pedidos',
+  },
+  {
+    icone: 'flame-outline',
+    cor: '#C92A2A',
+    titulo: 'Cozinha',
+    dica: 'Pedidos a produzir e em produção',
+    rota: '/restaurante/cozinha',
+    area: 'cozinha',
   },
   {
     icone: 'cash-outline',

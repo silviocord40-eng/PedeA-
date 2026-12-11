@@ -41,6 +41,7 @@ import {
   gte,
   inArray,
   isNull,
+  max,
   notInArray,
 } from 'drizzle-orm';
 import QRCode from 'qrcode';
@@ -890,11 +891,50 @@ export class PedidosService {
       .where(and(...condicoes))
       .orderBy(ativos ? asc(pedidos.criadoEm) : desc(pedidos.criadoEm))
       .limit(100);
-    const [comItens, doPedido] = await Promise.all([
+    const [comItens, doPedido, cozinha] = await Promise.all([
       this.comItens(lista),
       this.comandas.dosPedidos(lista.map((p) => p.id)),
+      this.dadosDaCozinha(lista),
     ]);
-    return comItens.map((p) => ({ ...p, comanda: doPedido.get(p.id) ?? null }));
+    return comItens.map((p) => ({
+      ...p,
+      comanda: doPedido.get(p.id) ?? null,
+      mesaNumero: cozinha.mesas.get(p.id) ?? null,
+      statusDesde: cozinha.desde.get(p.id) ?? p.criadoEm,
+    }));
+  }
+
+  /**
+   * Para o painel da cozinha: o número da mesa de cada pedido de mesa e desde quando o pedido está no status atual
+   * (a última mudança no histórico), para mostrar há quanto tempo está na fila ou no fogo.
+   */
+  private async dadosDaCozinha(lista: Pedido[]) {
+    const mesasPorPedido = new Map<string, string>();
+    const desde = new Map<string, Date>();
+    if (lista.length === 0) return { mesas: mesasPorPedido, desde };
+    const ids = lista.map((p) => p.id);
+    const idsContas = [...new Set(lista.map((p) => p.contaMesaId).filter((id): id is string => !!id))];
+    const [doHistorico, dasContas] = await Promise.all([
+      this.db
+        .select({ pedidoId: historicoStatusPedido.pedidoId, em: max(historicoStatusPedido.criadoEm) })
+        .from(historicoStatusPedido)
+        .where(inArray(historicoStatusPedido.pedidoId, ids))
+        .groupBy(historicoStatusPedido.pedidoId),
+      idsContas.length > 0
+        ? this.db
+            .select({ contaId: contasMesa.id, numero: mesas.numero })
+            .from(contasMesa)
+            .innerJoin(mesas, eq(mesas.id, contasMesa.mesaId))
+            .where(inArray(contasMesa.id, idsContas))
+        : Promise.resolve([]),
+    ]);
+    for (const h of doHistorico) if (h.em) desde.set(h.pedidoId, new Date(h.em));
+    const numeroDaConta = new Map(dasContas.map((c) => [c.contaId, c.numero]));
+    for (const p of lista) {
+      const numero = p.contaMesaId ? numeroDaConta.get(p.contaMesaId) : undefined;
+      if (numero) mesasPorPedido.set(p.id, numero);
+    }
+    return { mesas: mesasPorPedido, desde };
   }
 
   async detalhe(pedidoId: string, opcoes: { comCodigoEntrega?: boolean } = {}) {

@@ -75,6 +75,7 @@ Para ligar:
 | `POST /pedidos/:id/cancelar` | Cliente | Cancela enquanto não pagou |
 | `GET /restaurantes/meu/pedidos` | Dono | Painel: pedidos em andamento (`?todos=sim` para o histórico) |
 | `POST /restaurantes/meu/pedidos/:id/status` | Dono | Aceitar, recusar, em preparo, pronto, saiu para entrega (com `entregadorId`), entregue (com `codigoEntrega`), servido ou cancelar (com estorno automático) |
+| `GET /restaurantes/meu/pedidos` (painel da cozinha) | Cozinha | Cada pedido traz `mesaNumero` e `statusDesde` (desde quando está no status atual). O painel da cozinha mostra só os pedidos a produzir (`aceito`) e em produção (`em_preparo`). Quem tem só o acesso "Painel da cozinha" muda o status apenas para `em_preparo` e `pronto` |
 | `DELETE /restaurantes/meu/pedidos/:id` | Dono | Exclui de vez o pedido e a comanda dele (pedido pago pelo app precisa ser cancelado antes, para estornar) |
 | `GET/POST/PATCH/DELETE /restaurantes/meu/entregadores` | Dono | Entregadores da loja: nome, telefone, marca e modelo da moto |
 | `GET/POST/PATCH/DELETE /restaurantes/meu/documentos[/:id]` | Dono | Documentação: lista, envia (multipart, campo `arquivo` até 10 MB e `nome`), renomeia e exclui arquivos |

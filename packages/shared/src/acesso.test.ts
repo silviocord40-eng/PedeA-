@@ -26,3 +26,12 @@ describe('funções criadas pelo dono', () => {
     expect(areasDoProfissional('garcom', null, { garcom: ['cardapio'] }, funcoes)).toEqual(['cardapio']);
   });
 });
+
+describe('painel da cozinha', () => {
+  it('cozinheiro e auxiliar de cozinha têm a cozinha por padrão, sem perder os pedidos', () => {
+    expect(areasDoCargo('cozinheiro')).toEqual(['pedidos', 'cozinha']);
+    expect(areasDoCargo('auxiliar_cozinha')).toEqual(['pedidos', 'cozinha']);
+    expect(areasDoCargo('gerente')).toContain('cozinha');
+    expect(areasDoCargo('garcom')).not.toContain('cozinha');
+  });
+});
