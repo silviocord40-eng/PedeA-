@@ -320,6 +320,8 @@ export interface Loja {
   descricao: string | null;
   /** WhatsApp da loja; null = o botão fixo fala com a equipe do PedeAí. */
   whatsapp?: string | null;
+  /** Botão "Falar com o restaurante": WhatsApp da loja ou, sem ele, o celular do cadastro. */
+  contatoWhatsapp?: string | null;
   horarios: Horario[];
   /** Pix e cartão pelo app: só lojas com conta de recebimento (o dinheiro vai direto para elas). */
   pagamentoOnline?: boolean;

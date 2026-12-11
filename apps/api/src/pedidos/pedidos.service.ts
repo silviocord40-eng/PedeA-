@@ -269,14 +269,12 @@ export class PedidosService {
       await tx
         .insert(itensPedido)
         .values(linhas.map((l) => ({ ...l, pedidoId: p.id })));
-      await tx
-        .insert(historicoStatusPedido)
-        .values({
-          pedidoId: p.id,
-          para: p.status,
-          ator: 'cliente',
-          usuarioId: cliente.id,
-        });
+      await tx.insert(historicoStatusPedido).values({
+        pedidoId: p.id,
+        para: p.status,
+        ator: 'cliente',
+        usuarioId: cliente.id,
+      });
       // Pago na entrega: o pedido já chega ao restaurante, com a comanda para o caixa.
       // Pago pelo app: a comanda abre quando o pagamento for confirmado.
       if (p.status !== 'aguardando_pagamento') await this.comandas.abrir(tx, p);
@@ -628,15 +626,13 @@ export class PedidosService {
         'O pedido mudou enquanto você mexia nele. Atualize a tela.',
       );
 
-    await this.db
-      .insert(historicoStatusPedido)
-      .values({
-        pedidoId: pedido.id,
-        de: pedido.status,
-        para,
-        ator,
-        usuarioId: usuarioId ?? null,
-      });
+    await this.db.insert(historicoStatusPedido).values({
+      pedidoId: pedido.id,
+      de: pedido.status,
+      para,
+      ator,
+      usuarioId: usuarioId ?? null,
+    });
     if (para === 'pago') await this.comandas.abrir(this.db, atualizado);
     if (para === 'recusado' || para === 'cancelado')
       await this.comandas.cancelarDoPedido(pedido.id);
@@ -756,8 +752,13 @@ export class PedidosService {
     if (pedido.clienteId !== cliente.id)
       throw new NotFoundException('Pedido não encontrado.');
     // Nome e WhatsApp da loja: o cliente fala com o restaurante pela tela do pedido.
+    // Sem WhatsApp cadastrado, vale o celular da loja (do cadastro).
     const [loja] = await this.db
-      .select({ nome: restaurantes.nome, whatsapp: restaurantes.whatsapp })
+      .select({
+        nome: restaurantes.nome,
+        whatsapp: restaurantes.whatsapp,
+        telefone: restaurantes.telefone,
+      })
       .from(restaurantes)
       .where(eq(restaurantes.id, pedido.restauranteId));
     const detalhe = await this.detalhe(pedido.id, { comCodigoEntrega: true });
@@ -765,7 +766,7 @@ export class PedidosService {
       {
         ...detalhe,
         restaurante: loja?.nome,
-        whatsappRestaurante: loja?.whatsapp ?? null,
+        whatsappRestaurante: loja ? (loja.whatsapp ?? loja.telefone) : null,
       },
       pedido,
       cliente,
