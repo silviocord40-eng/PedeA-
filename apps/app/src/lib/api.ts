@@ -611,7 +611,7 @@ export type Area =
   | 'relatorios'
   | 'loja';
 export const ROTULO_AREA: Record<Area, string> = {
-  pedidos: 'Pedidos',
+  pedidos: 'Acompanhar pedidos',
   cozinha: 'Painel da cozinha (começar o preparo e marcar como pronto)',
   mesas: 'Mesas e QR Code',
   caixa: 'Caixa (fechar comandas)',

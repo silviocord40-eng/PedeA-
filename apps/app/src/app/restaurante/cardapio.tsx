@@ -131,8 +131,8 @@ export default function CardapioTela() {
           />
           <ThemedText type="small" themeColor="textSecondary">
             {loja.cardapioMesa === 'manual'
-              ? 'Cardápio manual: o cliente recebe o cardápio impresso e o garçom anota o pedido e lança no app, em Pedidos > Mesas. O QR Code da mesa só mostra o cardápio e a comanda.'
-              : 'Cardápio digital: o cliente escaneia o QR Code da mesa, escolhe no cardápio e o pedido chega direto em Pedidos.'}
+              ? 'Cardápio manual: o cliente recebe o cardápio impresso e o garçom anota o pedido e lança pelo celular, em Fazer pedido no painel. O QR Code da mesa só mostra o cardápio e a comanda.'
+              : 'Cardápio digital: o cliente escaneia o QR Code da mesa, escolhe no cardápio e o pedido chega direto em Acompanhar pedidos.'}
           </ThemedText>
           {!loja.acesso.dono ? (
             <ThemedText type="small" themeColor="textSecondary">

@@ -3,7 +3,6 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { AtivarAvisos } from '@/components/ativar-avisos';
-import { PainelMesas } from '@/components/painel-mesas';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -13,7 +12,6 @@ import {
   type Entregador,
   ErroApi,
   type Funcionario,
-  type Mesa,
   type MeuRestaurante,
   type Pedido,
   ROTULO_STATUS,
@@ -79,19 +77,6 @@ export default function PainelPedidos() {
   const [modo, setModo] = useState<FiltroModo>('todos');
   const [busca, setBusca] = useState('');
   const [dono, setDono] = useState(false);
-  /** Painel das mesas: null = a função não tem acesso às mesas. */
-  const [mesas, setMesas] = useState<Mesa[] | null>(null);
-  const [cardapioManual, setCardapioManual] = useState(false);
-  const [aba, setAba] = useState<'pedidos' | 'mesas'>('pedidos');
-
-  const carregarMesas = useCallback(async () => {
-    if (!token) return;
-    try {
-      setMesas(await api<Mesa[]>('/restaurantes/meu/mesas', { token }));
-    } catch {
-      setMesas(null);
-    }
-  }, [token]);
 
   const carregar = useCallback(async () => {
     if (!token) return;
@@ -106,11 +91,10 @@ export default function PainelPedidos() {
       for (const p of ativos) porId.set(p.id, p);
       setLista([...porId.values()]);
       setErro(null);
-      carregarMesas();
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
-  }, [token, carregarMesas]);
+  }, [token]);
 
   useEffect(() => {
     carregar();
@@ -120,10 +104,7 @@ export default function PainelPedidos() {
         .catch(() => {});
     if (token)
       api<MeuRestaurante>('/restaurantes/meu', { token })
-        .then((r) => {
-          setDono(r.acesso.dono);
-          setCardapioManual(r.cardapioMesa === 'manual');
-        })
+        .then((r) => setDono(r.acesso.dono))
         .catch(() => {});
     if (token)
       api<Funcionario[]>('/restaurantes/meu/funcionarios', { token })
@@ -153,7 +134,7 @@ export default function PainelPedidos() {
     <Tela>
       <View style={estilos.topo}>
         <ThemedText type="subtitle" style={{ flex: 1 }}>
-          Pedidos
+          Acompanhar pedidos
         </ThemedText>
         <ThemedText type="small" style={{ color: aoVivo ? tema.success : tema.textSecondary }}>
           {aoVivo ? '● Ao vivo' : '○ Reconectando…'}
@@ -163,24 +144,7 @@ export default function PainelPedidos() {
       <Erro mensagem={erro} />
       {!lista && !erro ? <ActivityIndicator /> : null}
 
-      {mesas ? (
-        <Pilulas
-          opcoes={[
-            { valor: 'pedidos' as const, rotulo: 'Pedidos' },
-            {
-              valor: 'mesas' as const,
-              rotulo: `Mesas (${mesas.filter((m) => m.situacao !== 'livre').length} de ${mesas.length} ocupadas)`,
-            },
-          ]}
-          valor={aba}
-          aoEscolher={setAba}
-        />
-      ) : null}
-      {aba === 'mesas' && mesas ? (
-        <PainelMesas mesas={mesas} token={token!} cardapioManual={cardapioManual} aoMudar={carregar} />
-      ) : null}
-
-      {lista && aba === 'pedidos' ? (
+      {lista ? (
         <View style={{ gap: Spacing.two }}>
           <Pilulas opcoes={opcoesEtapa} valor={etapa} aoEscolher={setEtapa} />
           <Pilulas opcoes={MODOS} valor={modo} aoEscolher={setModo} />
@@ -205,14 +169,14 @@ export default function PainelPedidos() {
         </View>
       ) : null}
 
-      {aba === 'pedidos' && lista && visiveis.length === 0 ? (
+      {lista && visiveis.length === 0 ? (
         <ThemedText themeColor="textSecondary">
           {lista.length === 0
             ? 'Nenhum pedido agora. Os novos aparecem aqui na hora.'
             : 'Nenhum pedido com esses filtros.'}
         </ThemedText>
       ) : null}
-      {(aba === 'pedidos' ? visiveis : []).map((p, i) => {
+      {visiveis.map((p, i) => {
         const e = etapaDoPedido(p);
         const novaEtapa = i === 0 || etapaDoPedido(visiveis[i - 1]) !== e;
         return (
