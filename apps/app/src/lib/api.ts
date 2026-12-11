@@ -354,6 +354,8 @@ export interface Pedido {
   numero: string;
   restauranteId: string;
   restaurante?: string;
+  /** WhatsApp da loja, no pedido do cliente: botão "Falar com o restaurante". */
+  whatsappRestaurante?: string | null;
   modo: 'delivery' | 'retirada' | 'mesa';
   status: StatusPedido;
   enderecoEntrega: string | null;
