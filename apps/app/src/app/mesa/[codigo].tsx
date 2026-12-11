@@ -22,6 +22,7 @@ import {
 } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { useAvisoDeStatus } from '@/lib/use-aviso-de-status';
+import { useSessao } from '@/lib/sessao';
 import { useIntervalo } from '@/lib/use-intervalo';
 import { useWhatsAppDaLoja } from '@/lib/whatsapp';
 
@@ -36,6 +37,7 @@ export default function MesaTela() {
   const { codigo } = useLocalSearchParams<{ codigo: string }>();
   const navegacao = useNavigation();
   const tema = useTheme();
+  const sessao = useSessao();
   const [pagina, setPagina] = useState<PaginaMesa | null>(null);
   const [cardapio, setCardapio] = useState<CardapioPublico | null>(null);
   useWhatsAppDaLoja(cardapio?.restaurante);
@@ -84,6 +86,8 @@ export default function MesaTela() {
     try {
       await api(`/mesas/${codigo}/pedidos`, {
         metodo: 'POST',
+        // Logado no app: o pedido entra em Meus pedidos. Sem login, pede do mesmo jeito.
+        token: sessao.token,
         corpo: {
           nome: nome || undefined,
           observacao: observacao || undefined,

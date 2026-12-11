@@ -46,6 +46,7 @@ import QRCode from 'qrcode';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
 import { ComandasService } from '../comandas/comandas.service.js';
+import { lerToken } from '../auth/tokens.js';
 import { idValido } from '../comum/validar.js';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
@@ -367,9 +368,23 @@ export class PedidosService {
   }
 
   /** Pedido feito pelo QR Code da mesa: vai direto para a cozinha; paga-se no caixa ou na maquininha. */
+  /**
+   * Quem pede na mesa não precisa de login. Se mandar o token de uma sessão válida, o pedido fica ligado a ele.
+   * Token inválido ou vencido não impede o pedido: só não liga.
+   */
+  async clienteDoToken(authorization: string | undefined): Promise<string | null> {
+    const [tipo, token] = (authorization ?? '').split(' ');
+    if (tipo !== 'Bearer' || !token) return null;
+    const lido = await lerToken(token, this.config.jwtSecret);
+    if (!lido) return null;
+    const [u] = await this.db.select({ id: usuarios.id }).from(usuarios).where(eq(usuarios.id, lido.id)).limit(1);
+    return u?.id ?? null;
+  }
+
   async criarNaMesa(
     codigoQr: string,
     dados: { itens: ItemSolicitado[]; nome?: string; observacao?: string },
+    clienteId: string | null = null,
   ) {
     const { mesa, loja } = await this.mesaPorCodigo(codigoQr);
     if (!loja.aberto)
@@ -411,6 +426,8 @@ export class PedidosService {
           modo: 'mesa',
           status: statusInicial('mesa'),
           contaMesaId: conta.id,
+          // Cliente logado no app: o pedido da mesa entra em Meus pedidos, na fidelidade e em Clientes da loja.
+          clienteId,
           nomeCliente: dados.nome ?? null,
           garcomId: garcom?.id ?? null,
           comissaoPontosBase: comissao,

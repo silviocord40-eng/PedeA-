@@ -261,13 +261,22 @@ export class MesaPublicaController {
     return this.pedidos.pedirFechamento(codigo, lerForma(corpo) ?? null);
   }
 
+  /** Sem login; com o token do cliente (opcional), o pedido aparece em Meus pedidos dele. */
   @Post(':codigo/pedidos')
-  pedir(@Param('codigo') codigo: string, @Body() corpo: unknown) {
-    return this.pedidos.criarNaMesa(codigo, {
-      itens: lerItens(corpo),
-      nome: textoOpcional(corpo, 'nome'),
-      observacao: textoOpcional(corpo, 'observacao'),
-    });
+  async pedir(
+    @Param('codigo') codigo: string,
+    @Body() corpo: unknown,
+    @Headers('authorization') authorization?: string,
+  ) {
+    return this.pedidos.criarNaMesa(
+      codigo,
+      {
+        itens: lerItens(corpo),
+        nome: textoOpcional(corpo, 'nome'),
+        observacao: textoOpcional(corpo, 'observacao'),
+      },
+      await this.pedidos.clienteDoToken(authorization),
+    );
   }
 }
 
