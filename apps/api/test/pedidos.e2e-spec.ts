@@ -211,9 +211,9 @@ describe('pedidos', () => {
       .expect(400);
     expect(visto.body.codigoEntrega).toMatch(/^\d{4}$/);
     expect(visto.body.entregador).toBeNull();
-    // "Falar com o restaurante": o pedido traz o nome e o WhatsApp da loja (sem WhatsApp, o botão some).
+    // "Falar com o restaurante": o pedido traz o nome e o WhatsApp da loja (sem WhatsApp, o celular do cadastro).
     expect(visto.body.restaurante).toBe('Moqueca da Praia');
-    expect(visto.body.whatsappRestaurante).toBeNull();
+    expect(visto.body.whatsappRestaurante).toBe('+5527998887766');
     await http()
       .patch('/restaurantes/meu')
       .set('Authorization', loja.dono)

@@ -68,13 +68,22 @@ export class CardapioService {
    * Restaurante de quem está logado: o dono, ou um profissional com acesso ao painel.
    * Sem áreas, só o dono passa; com áreas, o profissional precisa ter acesso a pelo menos uma delas.
    */
-  async restauranteDoDono(usuarioId: string, ...areas: Area[]): Promise<string> {
+  async restauranteDoDono(
+    usuarioId: string,
+    ...areas: Area[]
+  ): Promise<string> {
     const acesso = await this.acesso(usuarioId);
-    if (!acesso) throw new NotFoundException('Cadastre seu restaurante antes de montar o cardápio.');
+    if (!acesso)
+      throw new NotFoundException(
+        'Cadastre seu restaurante antes de montar o cardápio.',
+      );
     if (acesso.dono) return acesso.restauranteId;
-    if (areas.length === 0) throw new ForbiddenException('Só o dono do restaurante pode fazer isso.');
+    if (areas.length === 0)
+      throw new ForbiddenException('Só o dono do restaurante pode fazer isso.');
     if (!areas.some((a) => acesso.areas.includes(a))) {
-      throw new ForbiddenException('Sua função não tem acesso a esta parte do painel. Fale com o dono do restaurante.');
+      throw new ForbiddenException(
+        'Sua função não tem acesso a esta parte do painel. Fale com o dono do restaurante.',
+      );
     }
     return acesso.restauranteId;
   }
@@ -82,13 +91,26 @@ export class CardapioService {
   /** De qual restaurante é o usuário, se é o dono e, sendo profissional, o que a função dele pode acessar. */
   async acesso(
     usuarioId: string,
-  ): Promise<{ restauranteId: string; dono: boolean; cargo: Cargo | null; nome: string | null; areas: Area[] } | null> {
+  ): Promise<{
+    restauranteId: string;
+    dono: boolean;
+    cargo: Cargo | null;
+    nome: string | null;
+    areas: Area[];
+  } | null> {
     const [dono] = await this.db
       .select({ id: restaurantes.id })
       .from(restaurantes)
       .where(eq(restaurantes.donoId, usuarioId))
       .limit(1);
-    if (dono) return { restauranteId: dono.id, dono: true, cargo: null, nome: null, areas: [...AREAS] };
+    if (dono)
+      return {
+        restauranteId: dono.id,
+        dono: true,
+        cargo: null,
+        nome: null,
+        areas: [...AREAS],
+      };
     const [f] = await this.db
       .select({
         restauranteId: funcionarios.restauranteId,
@@ -101,11 +123,18 @@ export class CardapioService {
       })
       .from(funcionarios)
       .innerJoin(restaurantes, eq(restaurantes.id, funcionarios.restauranteId))
-      .where(and(eq(funcionarios.usuarioId, usuarioId), eq(funcionarios.ativo, true)))
+      .where(
+        and(
+          eq(funcionarios.usuarioId, usuarioId),
+          eq(funcionarios.ativo, true),
+        ),
+      )
       .limit(1);
     if (!f) return null;
     if (!f.habilitado) {
-      throw new ForbiddenException('Seu acesso ao painel está desabilitado. Fale com o dono do restaurante.');
+      throw new ForbiddenException(
+        'Seu acesso ao painel está desabilitado. Fale com o dono do restaurante.',
+      );
     }
     const cargo = f.cargo as Cargo;
     return {
@@ -119,17 +148,33 @@ export class CardapioService {
 
   // ---------- Categorias ----------
 
-  async criarCategoria(restauranteId: string, nome: string, ordem?: number): Promise<Categoria> {
+  async criarCategoria(
+    restauranteId: string,
+    nome: string,
+    ordem?: number,
+  ): Promise<Categoria> {
     const [c] = await this.db
       .insert(categorias)
-      .values({ restauranteId, nome, ordem: ordem ?? (await this.proximaOrdemCategoria(restauranteId)) })
+      .values({
+        restauranteId,
+        nome,
+        ordem: ordem ?? (await this.proximaOrdemCategoria(restauranteId)),
+      })
       .returning();
     return c;
   }
 
-  async editarCategoria(restauranteId: string, id: string, dados: { nome?: string; ordem?: number; ativa?: boolean }) {
+  async editarCategoria(
+    restauranteId: string,
+    id: string,
+    dados: { nome?: string; ordem?: number; ativa?: boolean },
+  ) {
     await this.categoriaDoRestaurante(restauranteId, id);
-    const [c] = await this.db.update(categorias).set(dados).where(eq(categorias.id, id)).returning();
+    const [c] = await this.db
+      .update(categorias)
+      .set(dados)
+      .where(eq(categorias.id, id))
+      .returning();
     return c;
   }
 
@@ -141,8 +186,12 @@ export class CardapioService {
 
   // ---------- Itens ----------
 
-  async criarItem(restauranteId: string, dados: DadosItem & { nome: string; precoCentavos: number }): Promise<Item> {
-    if (dados.categoriaId) await this.categoriaDoRestaurante(restauranteId, dados.categoriaId);
+  async criarItem(
+    restauranteId: string,
+    dados: DadosItem & { nome: string; precoCentavos: number },
+  ): Promise<Item> {
+    if (dados.categoriaId)
+      await this.categoriaDoRestaurante(restauranteId, dados.categoriaId);
     const [item] = await this.db
       .insert(itensCardapio)
       .values({
@@ -162,11 +211,21 @@ export class CardapioService {
     return item;
   }
 
-  async editarItem(restauranteId: string, id: string, dados: DadosItem): Promise<Item> {
+  async editarItem(
+    restauranteId: string,
+    id: string,
+    dados: DadosItem,
+  ): Promise<Item> {
     await this.itemDoRestaurante(restauranteId, id);
-    if (dados.categoriaId) await this.categoriaDoRestaurante(restauranteId, dados.categoriaId);
-    if (Object.keys(dados).length === 0) throw new BadRequestException('Nada para alterar.');
-    const [item] = await this.db.update(itensCardapio).set(dados).where(eq(itensCardapio.id, id)).returning();
+    if (dados.categoriaId)
+      await this.categoriaDoRestaurante(restauranteId, dados.categoriaId);
+    if (Object.keys(dados).length === 0)
+      throw new BadRequestException('Nada para alterar.');
+    const [item] = await this.db
+      .update(itensCardapio)
+      .set(dados)
+      .where(eq(itensCardapio.id, id))
+      .returning();
     return item;
   }
 
@@ -178,11 +237,20 @@ export class CardapioService {
   // ---------- Adicionais ----------
 
   validarGrupo(grupo: DadosGrupo): void {
-    if (grupo.opcoes.length === 0) throw new BadRequestException('O grupo precisa de pelo menos uma opção.');
-    if (grupo.maximo < 1) throw new BadRequestException('O máximo de escolhas deve ser pelo menos 1.');
-    if (grupo.minimo > grupo.maximo) throw new BadRequestException('O mínimo não pode ser maior que o máximo.');
+    if (grupo.opcoes.length === 0)
+      throw new BadRequestException('O grupo precisa de pelo menos uma opção.');
+    if (grupo.maximo < 1)
+      throw new BadRequestException(
+        'O máximo de escolhas deve ser pelo menos 1.',
+      );
+    if (grupo.minimo > grupo.maximo)
+      throw new BadRequestException(
+        'O mínimo não pode ser maior que o máximo.',
+      );
     if (grupo.minimo > grupo.opcoes.length) {
-      throw new BadRequestException('O mínimo não pode ser maior que o número de opções.');
+      throw new BadRequestException(
+        'O mínimo não pode ser maior que o número de opções.',
+      );
     }
   }
 
@@ -192,18 +260,33 @@ export class CardapioService {
     return this.db.transaction(async (tx) => {
       const [g] = await tx
         .insert(gruposAdicionais)
-        .values({ itemId, nome: grupo.nome, minimo: grupo.minimo, maximo: grupo.maximo })
+        .values({
+          itemId,
+          nome: grupo.nome,
+          minimo: grupo.minimo,
+          maximo: grupo.maximo,
+        })
         .returning();
       const opcoes = await tx
         .insert(adicionais)
-        .values(grupo.opcoes.map((o) => ({ grupoId: g.id, nome: o.nome, precoCentavos: o.precoCentavos })))
+        .values(
+          grupo.opcoes.map((o) => ({
+            grupoId: g.id,
+            nome: o.nome,
+            precoCentavos: o.precoCentavos,
+          })),
+        )
         .returning();
       return { ...g, adicionais: opcoes };
     });
   }
 
   /** Substitui o grupo inteiro (nome, limites e opções). */
-  async substituirGrupo(restauranteId: string, grupoId: string, grupo: DadosGrupo) {
+  async substituirGrupo(
+    restauranteId: string,
+    grupoId: string,
+    grupo: DadosGrupo,
+  ) {
     await this.grupoDoRestaurante(restauranteId, grupoId);
     this.validarGrupo(grupo);
     return this.db.transaction(async (tx) => {
@@ -215,7 +298,13 @@ export class CardapioService {
       await tx.delete(adicionais).where(eq(adicionais.grupoId, grupoId));
       const opcoes = await tx
         .insert(adicionais)
-        .values(grupo.opcoes.map((o) => ({ grupoId, nome: o.nome, precoCentavos: o.precoCentavos })))
+        .values(
+          grupo.opcoes.map((o) => ({
+            grupoId,
+            nome: o.nome,
+            precoCentavos: o.precoCentavos,
+          })),
+        )
         .returning();
       return { ...g, adicionais: opcoes };
     });
@@ -223,7 +312,9 @@ export class CardapioService {
 
   async apagarGrupo(restauranteId: string, grupoId: string): Promise<void> {
     await this.grupoDoRestaurante(restauranteId, grupoId);
-    await this.db.delete(gruposAdicionais).where(eq(gruposAdicionais.id, grupoId));
+    await this.db
+      .delete(gruposAdicionais)
+      .where(eq(gruposAdicionais.id, grupoId));
   }
 
   // ---------- Leitura ----------
@@ -240,7 +331,10 @@ export class CardapioService {
       .from(itensCardapio)
       .where(
         soDisponiveis
-          ? and(eq(itensCardapio.restauranteId, restauranteId), eq(itensCardapio.disponivel, true))
+          ? and(
+              eq(itensCardapio.restauranteId, restauranteId),
+              eq(itensCardapio.disponivel, true),
+            )
           : eq(itensCardapio.restauranteId, restauranteId),
       )
       .orderBy(asc(itensCardapio.ordem), asc(itensCardapio.nome));
@@ -274,23 +368,37 @@ export class CardapioService {
       ...item,
       grupos: grupos
         .filter((g) => g.itemId === item.id)
-        .map((g) => ({ ...g, adicionais: opcoes.filter((o) => o.grupoId === g.id) })),
+        .map((g) => ({
+          ...g,
+          adicionais: opcoes.filter((o) => o.grupoId === g.id),
+        })),
     }));
 
-    const porCategoria = cats.map((c) => ({ ...c, itens: comAdicionais.filter((i) => i.categoriaId === c.id) }));
+    const porCategoria = cats.map((c) => ({
+      ...c,
+      itens: comAdicionais.filter((i) => i.categoriaId === c.id),
+    }));
     const semCategoria = comAdicionais.filter((i) => !i.categoriaId);
     return {
       // Para o cliente, categoria desativada some com todos os itens dela.
-      categorias: soDisponiveis ? porCategoria.filter((c) => c.ativa && c.itens.length > 0) : porCategoria,
+      categorias: soDisponiveis
+        ? porCategoria.filter((c) => c.ativa && c.itens.length > 0)
+        : porCategoria,
       semCategoria,
     };
   }
 
   /** Loja que pode aparecer para o cliente: aprovada e com assinatura em dia. */
   async lojaVisivel(restauranteId: string) {
-    if (!idValido(restauranteId)) throw new NotFoundException('Restaurante não encontrado.');
-    const [loja] = await this.db.select().from(restaurantes).where(eq(restaurantes.id, restauranteId)).limit(1);
-    if (!loja || loja.situacao !== 'aprovado') throw new NotFoundException('Restaurante não encontrado.');
+    if (!idValido(restauranteId))
+      throw new NotFoundException('Restaurante não encontrado.');
+    const [loja] = await this.db
+      .select()
+      .from(restaurantes)
+      .where(eq(restaurantes.id, restauranteId))
+      .limit(1);
+    if (!loja || loja.situacao !== 'aprovado')
+      throw new NotFoundException('Restaurante não encontrado.');
 
     const [assinatura] = await this.db
       .select()
@@ -298,7 +406,9 @@ export class CardapioService {
       .where(eq(assinaturas.restauranteId, restauranteId))
       .limit(1);
     if (!assinatura || !lojaPodeVender(assinatura, new Date())) {
-      throw new ForbiddenException('Este restaurante está temporariamente indisponível no PedeAí.');
+      throw new ForbiddenException(
+        'Este restaurante está temporariamente indisponível no PedeAí.',
+      );
     }
     return loja;
   }
@@ -330,6 +440,8 @@ export class CardapioService {
       descricao: loja.descricao,
       /** Botão fixo de WhatsApp da página da loja; null = usa o da equipe do PedeAí. */
       whatsapp: loja.whatsapp,
+      /** Botão "Falar com o restaurante": o WhatsApp da loja ou, sem ele, o celular do cadastro. */
+      contatoWhatsapp: loja.whatsapp ?? loja.telefone,
       horarios: loja.horarios,
       slug: loja.slug,
       aceitaRetirada: loja.aceitaRetirada,
@@ -341,12 +453,16 @@ export class CardapioService {
       /** Cobrança por distância: a taxa acima é a base, que cobre `inclusaMetros`. null = taxa fixa. */
       taxaPorDistancia:
         loja.taxaPorKmCentavos !== null
-          ? { porKmCentavos: loja.taxaPorKmCentavos, inclusaMetros: loja.distanciaInclusaMetros }
+          ? {
+              porKmCentavos: loja.taxaPorKmCentavos,
+              inclusaMetros: loja.distanciaInclusaMetros,
+            }
           : null,
       raioEntregaMetros: loja.latitude !== null ? loja.raioEntregaMetros : null,
       entregaGratisAcimaCentavos: loja.entregaGratisAcimaCentavos,
       /** Pix e cartão pelo app: só para lojas com conta de recebimento (o dinheiro vai direto para elas). */
-      pagamentoOnline: !this.gateway.exigeContaRecebedor || !!loja.contaGatewayId,
+      pagamentoOnline:
+        !this.gateway.exigeContaRecebedor || !!loja.contaGatewayId,
       /** O pagamento pelo app pede o CPF de quem paga. */
       cpfNoPagamentoOnline: this.gateway.exigeCpf,
     };
@@ -367,14 +483,19 @@ export class CardapioService {
       raioMetros: loja.raioEntregaMetros,
     };
     const daLoja =
-      loja.latitude !== null && loja.longitude !== null ? { latitude: loja.latitude, longitude: loja.longitude } : null;
+      loja.latitude !== null && loja.longitude !== null
+        ? { latitude: loja.latitude, longitude: loja.longitude }
+        : null;
     if (!daLoja || !ponto) {
       if (daLoja && regra.porKmCentavos !== null) {
         throw new BadRequestException(
           'Este restaurante cobra a entrega pela distância: escolha o endereço na lista ou use sua localização.',
         );
       }
-      return { taxaEntregaCentavos: regra.taxaBaseCentavos, distanciaMetros: null };
+      return {
+        taxaEntregaCentavos: regra.taxaBaseCentavos,
+        distanciaMetros: null,
+      };
     }
     const distancia = distanciaMetros(daLoja, ponto);
     const taxa = calcularTaxaEntrega(regra, distancia);
@@ -403,16 +524,25 @@ export class CardapioService {
       .from(restaurantes)
       .where(eq(restaurantes.slug, slug.toLowerCase()))
       .limit(1);
-    if (!loja) throw new NotFoundException('Restaurante não encontrado. Confira o link.');
+    if (!loja)
+      throw new NotFoundException(
+        'Restaurante não encontrado. Confira o link.',
+      );
     return this.publico(loja.id);
   }
 
   /** Cardápio que o cliente vê: só lojas aprovadas, com assinatura em dia, e só itens disponíveis. */
   async publico(restauranteId: string) {
     const loja = await this.lojaVisivel(restauranteId);
-    const { categorias: cats, semCategoria } = await this.montar(restauranteId, true);
+    const { categorias: cats, semCategoria } = await this.montar(
+      restauranteId,
+      true,
+    );
     // O custo do item é só do dono: nunca vai para o cliente.
-    const semCusto = <T extends { custoCentavos: number | null }>({ custoCentavos: _custo, ...item }: T) => item;
+    const semCusto = <T extends { custoCentavos: number | null }>({
+      custoCentavos: _custo,
+      ...item
+    }: T) => item;
     return {
       restaurante: this.resumoLoja(loja),
       categorias: cats.map((c) => ({ ...c, itens: c.itens.map(semCusto) })),
@@ -430,35 +560,57 @@ export class CardapioService {
     return cats.reduce((max, c) => Math.max(max, c.ordem + 1), 0);
   }
 
-  private async categoriaDoRestaurante(restauranteId: string, id: string): Promise<Categoria> {
+  private async categoriaDoRestaurante(
+    restauranteId: string,
+    id: string,
+  ): Promise<Categoria> {
     if (!idValido(id)) throw new NotFoundException('Categoria não encontrada.');
     const [c] = await this.db
       .select()
       .from(categorias)
-      .where(and(eq(categorias.id, id), eq(categorias.restauranteId, restauranteId)))
+      .where(
+        and(eq(categorias.id, id), eq(categorias.restauranteId, restauranteId)),
+      )
       .limit(1);
     if (!c) throw new NotFoundException('Categoria não encontrada.');
     return c;
   }
 
-  private async itemDoRestaurante(restauranteId: string, id: string): Promise<Item> {
+  private async itemDoRestaurante(
+    restauranteId: string,
+    id: string,
+  ): Promise<Item> {
     if (!idValido(id)) throw new NotFoundException('Item não encontrado.');
     const [i] = await this.db
       .select()
       .from(itensCardapio)
-      .where(and(eq(itensCardapio.id, id), eq(itensCardapio.restauranteId, restauranteId)))
+      .where(
+        and(
+          eq(itensCardapio.id, id),
+          eq(itensCardapio.restauranteId, restauranteId),
+        ),
+      )
       .limit(1);
     if (!i) throw new NotFoundException('Item não encontrado.');
     return i;
   }
 
-  private async grupoDoRestaurante(restauranteId: string, grupoId: string): Promise<void> {
-    if (!idValido(grupoId)) throw new NotFoundException('Grupo de adicionais não encontrado.');
+  private async grupoDoRestaurante(
+    restauranteId: string,
+    grupoId: string,
+  ): Promise<void> {
+    if (!idValido(grupoId))
+      throw new NotFoundException('Grupo de adicionais não encontrado.');
     const [g] = await this.db
       .select({ id: gruposAdicionais.id })
       .from(gruposAdicionais)
       .innerJoin(itensCardapio, eq(itensCardapio.id, gruposAdicionais.itemId))
-      .where(and(eq(gruposAdicionais.id, grupoId), eq(itensCardapio.restauranteId, restauranteId)))
+      .where(
+        and(
+          eq(gruposAdicionais.id, grupoId),
+          eq(itensCardapio.restauranteId, restauranteId),
+        ),
+      )
       .limit(1);
     if (!g) throw new NotFoundException('Grupo de adicionais não encontrado.');
   }

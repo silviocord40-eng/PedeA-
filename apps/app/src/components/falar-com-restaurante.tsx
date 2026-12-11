@@ -8,7 +8,7 @@ const VERDE_WHATSAPP = '#25D366';
 
 /**
  * "Falar com o restaurante": abre uma conversa no WhatsApp da loja, com uma mensagem já escrita.
- * Só aparece quando a loja cadastrou o WhatsApp (Minha loja); sem ele, não há com quem falar.
+ * Usa o WhatsApp da loja (Minha loja) ou, sem ele, o celular do cadastro da loja.
  */
 export function FalarComRestaurante({
   nome,
