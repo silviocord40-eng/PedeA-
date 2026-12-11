@@ -170,7 +170,9 @@ function Resumo({ resumo }: { resumo: Caixa['resumo'] }) {
           <ThemedText type="small" themeColor="textSecondary">
             A receber
           </ThemedText>
-          <ThemedText type="subtitle">{formatarPreco(resumo.abertas.totalCentavos)}</ThemedText>
+          <ThemedText type="subtitle" style={estilos.valorResumo} numberOfLines={1} adjustsFontSizeToFit>
+            {formatarPreco(resumo.abertas.totalCentavos)}
+          </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             {resumo.abertas.quantidade} {resumo.abertas.quantidade === 1 ? 'comanda aberta' : 'comandas abertas'}
           </ThemedText>
@@ -179,7 +181,9 @@ function Resumo({ resumo }: { resumo: Caixa['resumo'] }) {
           <ThemedText type="small" themeColor="textSecondary">
             Recebido no dia
           </ThemedText>
-          <ThemedText type="subtitle">{formatarPreco(resumo.fechadas.totalCentavos)}</ThemedText>
+          <ThemedText type="subtitle" style={estilos.valorResumo} numberOfLines={1} adjustsFontSizeToFit>
+            {formatarPreco(resumo.fechadas.totalCentavos)}
+          </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             {resumo.fechadas.quantidade} {resumo.fechadas.quantidade === 1 ? 'comanda fechada' : 'comandas fechadas'}
           </ThemedText>
@@ -383,4 +387,5 @@ function CartaoComanda({
 
 const estilos = StyleSheet.create({
   linha: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
+  valorResumo: { fontSize: 22, lineHeight: 30 },
 });
