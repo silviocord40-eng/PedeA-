@@ -38,6 +38,7 @@ export class FuncionariosController {
    */
   @Post()
   async criar(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+    const restauranteId = await this.cardapio.restauranteDoDono(u.id);
     const dados: DadosFuncionario = {
       nome: textoObrigatorio(corpo, 'nome', 'o nome do funcionário'),
       telefone: textoAnulavel(corpo, 'telefone') ?? null,
@@ -52,7 +53,11 @@ export class FuncionariosController {
       marcaMoto: textoAnulavel(corpo, 'marcaMoto') ?? null,
       modeloMoto: textoAnulavel(corpo, 'modeloMoto') ?? null,
     };
-    return this.funcionarios.criar(await this.cardapio.restauranteDoDono(u.id), dados, textoOpcional(corpo, 'senha'));
+    // Todo profissional entra no painel com o celular e a senha: os dois são obrigatórios.
+    const senha = textoOpcional(corpo, 'senha');
+    if (!dados.telefone) throw new BadRequestException('Informe o celular do profissional para ele entrar no painel.');
+    if (!senha) throw new BadRequestException('Crie uma senha para o profissional entrar no painel.');
+    return this.funcionarios.criar(restauranteId, dados, senha);
   }
 
   @Patch(':id')
@@ -77,8 +82,15 @@ export class FuncionariosController {
     if (mudancas.cargo && mudancas.cargo !== 'garcom' && mudancas.comissaoPercentual === undefined) {
       mudancas.comissaoPercentual = null;
     }
-    // "senha": texto cria ou troca a senha; null tira o acesso ao painel; ausente não muda.
-    const senha = (corpo as Record<string, unknown> | null)?.senha === null ? null : textoOpcional(corpo, 'senha');
+    // "senha": texto cria ou troca a senha; ausente não muda. A senha é obrigatória, então não dá para apagá-la:
+    // para bloquear alguém, desabilite o profissional.
+    if ((corpo as Record<string, unknown> | null)?.senha === null) {
+      throw new BadRequestException('A senha do painel é obrigatória. Para bloquear o profissional, desabilite-o.');
+    }
+    if ((corpo as Record<string, unknown> | null)?.telefone === null) {
+      throw new BadRequestException('O celular do profissional é obrigatório para entrar no painel.');
+    }
+    const senha = textoOpcional(corpo, 'senha');
     return this.funcionarios.atualizar(await this.cardapio.restauranteDoDono(u.id), id, mudancas, senha);
   }
 
