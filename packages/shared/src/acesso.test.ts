@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { areasDoCargo, areasDoProfissional, permissoesCompletas } from './acesso.js';
+import { type Area, areasDoCargo, areasDoProfissional, permissoesCompletas } from './acesso.js';
 
 describe('acessos por função', () => {
   it('usa o padrão quando o dono não escolheu', () => {
@@ -33,5 +33,17 @@ describe('painel da cozinha', () => {
     expect(areasDoCargo('auxiliar_cozinha')).toEqual(['pedidos', 'cozinha']);
     expect(areasDoCargo('gerente')).toContain('cozinha');
     expect(areasDoCargo('garcom')).not.toContain('cozinha');
+  });
+});
+
+describe('acessos escolhidos no cadastro do profissional', () => {
+  const funcoes = [{ id: 'f1', nome: 'Barman', areas: ['pedidos', 'caixa'] as Area[] }];
+  it('valem por cima da função, criada ou padrão', () => {
+    expect(areasDoProfissional('garcom', null, null, funcoes, ['cardapio', 'pedidos'])).toEqual(['pedidos', 'cardapio']);
+    expect(areasDoProfissional('outro', 'f1', null, funcoes, ['mesas'])).toEqual(['mesas']);
+    expect(areasDoProfissional('gerente', null, null, null, [])).toEqual([]);
+  });
+  it('sem escolha própria, seguem a função', () => {
+    expect(areasDoProfissional('outro', 'f1', null, funcoes, null)).toEqual(['pedidos', 'caixa']);
   });
 });

@@ -204,4 +204,74 @@ describe('acesso dos profissionais com senha e permissões por função', () => 
       .expect(200);
     await http().patch('/restaurantes/meu').set('Authorization', dono).send({ funcoes: [] }).expect(200);
   });
+
+  it('o dono escolhe acessos só para um profissional, por cima da função', async () => {
+    const admin = await entrar('27999990000', 'Admin');
+    const { dono, id } = await loja(
+      '27955550052',
+      'Cantina da Lu',
+      '11.222.333/0001-81',
+    );
+    await http()
+      .post(`/admin/restaurantes/${id}/aprovar`)
+      .set('Authorization', admin)
+      .expect(200);
+
+    const bia = await http()
+      .post('/restaurantes/meu/funcionarios')
+      .set('Authorization', dono)
+      .send({
+        nome: 'Bia',
+        cargo: 'garcom',
+        telefone: '27911110052',
+        senha: 'segredo1',
+        areas: ['pedidos', 'caixa'],
+      })
+      .expect(201);
+    expect(bia.body).toMatchObject({
+      areas: ['pedidos', 'caixa'],
+      acessos: ['pedidos', 'caixa'],
+    });
+
+    const token = `Bearer ${(await login('27911110052', 'segredo1')).body.token}`;
+    const meu = await http()
+      .get('/restaurantes/meu')
+      .set('Authorization', token)
+      .expect(200);
+    expect(meu.body.acesso.areas).toEqual(['pedidos', 'caixa']);
+    await http()
+      .get('/restaurantes/meu/mesas')
+      .set('Authorization', token)
+      .expect(403);
+
+    await http()
+      .patch(`/restaurantes/meu/funcionarios/${bia.body.id}`)
+      .set('Authorization', dono)
+      .send({ areas: ['nada'] })
+      .expect(400);
+
+    // Mudar outro dado não mexe nos acessos dela.
+    const editada = await http()
+      .patch(`/restaurantes/meu/funcionarios/${bia.body.id}`)
+      .set('Authorization', dono)
+      .send({ endereco: 'Rua A, 10' })
+      .expect(200);
+    expect(editada.body.areas).toEqual(['pedidos', 'caixa']);
+
+    // null volta para os acessos da função (garçom: pedidos e mesas).
+    const voltou = await http()
+      .patch(`/restaurantes/meu/funcionarios/${bia.body.id}`)
+      .set('Authorization', dono)
+      .send({ areas: null })
+      .expect(200);
+    expect(voltou.body).toMatchObject({
+      areas: null,
+      acessos: ['pedidos', 'mesas'],
+    });
+    const depois = await http()
+      .get('/restaurantes/meu')
+      .set('Authorization', token)
+      .expect(200);
+    expect(depois.body.acesso.areas).toEqual(['pedidos', 'mesas']);
+  });
 });

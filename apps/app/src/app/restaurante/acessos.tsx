@@ -30,7 +30,7 @@ export default function AcessosTela() {
       <ThemedText type="subtitle">Funções e acessos</ThemedText>
       <ThemedText themeColor="textSecondary">
         Crie as funções da sua equipe e marque o que cada uma pode acessar no painel. Depois, em Profissionais, escolha a
-        função de cada pessoa. Só você cria funções e muda os acessos.
+        função de cada pessoa e, se precisar, acessos diferentes só para ela. Só você cria funções e muda os acessos.
       </ThemedText>
       {restaurante.acesso.dono ? (
         <FuncoesEAcessos restaurante={restaurante} aoMudar={aoMudar} />

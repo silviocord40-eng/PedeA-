@@ -8,12 +8,15 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   api,
+  type Area,
+  AREAS,
   type Cargo,
   ErroApi,
   type FuncaoCriada,
   type Funcionario,
   type MeuRestaurante,
   nomeDoCargo,
+  ROTULO_AREA,
   ROTULO_CARGO,
 } from '@/lib/api';
 import { mascaraCelular } from '@/lib/formatar';
@@ -26,6 +29,8 @@ const VAZIO = {
   cargoDescricao: '',
   funcaoId: null as string | null,
   funcaoDescricao: '',
+  /** Acessos escolhidos só para esta pessoa; null = segue os da função. */
+  areas: null as Area[] | null,
   endereco: '',
   comissao: '',
   fotoUrl: null as string | null,
@@ -55,6 +60,7 @@ export default function FuncionariosTela() {
   const [lista, setLista] = useState<Funcionario[] | null>(null);
   const [comComissao, setComComissao] = useState<boolean | null>(null);
   const [funcoes, setFuncoes] = useState<FuncaoCriada[]>([]);
+  const [permissoes, setPermissoes] = useState<Partial<Record<Cargo, Area[]>>>({});
   const [form, setForm] = useState(VAZIO);
   const [editando, setEditando] = useState<string | null>(null);
   const [removendo, setRemovendo] = useState<string | null>(null);
@@ -71,6 +77,7 @@ export default function FuncionariosTela() {
       setLista(equipe);
       setComComissao(loja.comissaoGarcons);
       setFuncoes(loja.funcoes ?? []);
+      setPermissoes(loja.permissoesCargos ?? {});
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
@@ -89,6 +96,25 @@ export default function FuncionariosTela() {
       setComComissao(!ligar);
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
+  }
+
+  // Acessos da função escolhida (criada pelo dono ou pronta do PedeAí).
+  const funcaoEscolhida = form.funcaoId ? funcoes.find((fn) => fn.id === form.funcaoId) : undefined;
+  const areasDaFuncao: Area[] = funcaoEscolhida
+    ? funcaoEscolhida.areas
+    : form.cargo
+      ? (permissoes[form.cargo] ?? [])
+      : [];
+  const nomeDaFuncao = funcaoEscolhida?.nome ?? (form.cargo === 'outro' ? form.cargoDescricao.trim() : form.cargo ? ROTULO_CARGO[form.cargo] : '');
+  const areasDoForm = form.areas ?? areasDaFuncao;
+  const primeiroNome = form.nome.trim().split(/\s+/)[0] || 'este profissional';
+
+  function mudarArea(area: Area, ligar: boolean) {
+    setForm((f) => {
+      const atuais = f.areas ?? areasDaFuncao;
+      const novas = ligar ? [...atuais, area] : atuais.filter((a) => a !== area);
+      return { ...f, areas: AREAS.filter((a) => novas.includes(a)) };
+    });
   }
 
   const garcom = form.cargo === 'garcom';
@@ -117,6 +143,7 @@ export default function FuncionariosTela() {
           cargoDescricao: form.cargo === 'outro' && !form.funcaoId ? form.cargoDescricao : null,
           funcaoId: form.cargo === 'outro' ? form.funcaoId : null,
           funcaoDescricao: form.funcaoDescricao.trim() || null,
+          areas: form.areas,
           endereco: form.endereco.trim() || null,
           // Com a comissão desligada, o valor guardado não muda.
           ...(garcom && comComissao ? { comissaoPercentual: comissao ?? null } : {}),
@@ -170,6 +197,7 @@ export default function FuncionariosTela() {
       cargoDescricao: f.funcaoId ? '' : (f.cargoDescricao ?? ''),
       funcaoId: f.funcaoId ?? null,
       funcaoDescricao: f.funcaoDescricao ?? '',
+      areas: f.areas ?? null,
       endereco: f.endereco ?? '',
       comissao: f.comissaoPercentual ? String(f.comissaoPercentual).replace('.', ',') : '',
       fotoUrl: f.fotoUrl,
@@ -233,7 +261,7 @@ export default function FuncionariosTela() {
           }
         />
         <ThemedText type="small" themeColor="textSecondary">
-          Crie funções e escolha o que cada uma acessa no ícone Funções e acessos do painel.
+          Para criar uma função nova (ex.: Barman), use o ícone Funções e acessos do painel.
         </ThemedText>
       </View>
       {form.cargo === 'outro' && !form.funcaoId ? (
@@ -251,6 +279,40 @@ export default function FuncionariosTela() {
         onChangeText={(funcaoDescricao) => setForm((f) => ({ ...f, funcaoDescricao }))}
         multiline
       />
+      {form.cargo ? (
+        <View style={{ gap: Spacing.two }}>
+          <ThemedText type="smallBold">Acessos no painel</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {form.areas
+              ? `Acessos escolhidos só para ${primeiroNome}. Mudar a função não muda estes acessos.`
+              : `Seguindo os acessos da função${nomeDaFuncao ? ` ${nomeDaFuncao}` : ''}. Mude as chaves para escolher só para ${primeiroNome}.`}
+          </ThemedText>
+          {AREAS.map((area) => (
+            <View key={area} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
+              <ThemedText type="small" style={{ flex: 1 }}>
+                {ROTULO_AREA[area]}
+              </ThemedText>
+              <Switch
+                accessibilityLabel={`${primeiroNome}: ${ROTULO_AREA[area]}`}
+                value={areasDoForm.includes(area)}
+                onValueChange={(v) => mudarArea(area, v)}
+                trackColor={{ true: tema.primary, false: tema.border }}
+                thumbColor="#ffffff"
+              />
+            </View>
+          ))}
+          {form.areas ? (
+            <Botao
+              titulo={`Usar os acessos da função${nomeDaFuncao ? ` ${nomeDaFuncao}` : ''}`}
+              variante="secundario"
+              onPress={() => setForm((f) => ({ ...f, areas: null }))}
+            />
+          ) : null}
+          <ThemedText type="small" themeColor="textSecondary">
+            Valem quando o profissional entra no painel com o celular e a senha (campo abaixo).
+          </ThemedText>
+        </View>
+      ) : null}
       {entregador ? (
         <>
           <Campo
@@ -350,8 +412,9 @@ export default function FuncionariosTela() {
     <Tela>
       <ThemedText type="subtitle">Profissionais</ThemedText>
       <ThemedText themeColor="textSecondary">
-        Sua equipe e a função de cada um. Use a chave para desabilitar alguém por um tempo: ele não entra no painel, mas
-        continua nos relatórios. O que cada função acessa no painel fica no ícone Funções e acessos.
+        Sua equipe, com a função e os acessos de cada um. Os acessos seguem a função, mas você pode escolher outros só
+        para uma pessoa no cadastro dela. Use a chave para desabilitar alguém por um tempo: ele não entra no painel, mas
+        continua nos relatórios.
       </ThemedText>
 
       {editando ? null : formulario}
@@ -383,6 +446,14 @@ export default function FuncionariosTela() {
                 {f.temAcesso && f.habilitado !== false ? (
                   <ThemedText type="small" style={{ color: tema.success }}>
                     Entra no painel com o celular e a senha
+                  </ThemedText>
+                ) : null}
+                {f.acessos ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {f.acessos.length
+                      ? `Acessa: ${f.acessos.map((a) => ROTULO_AREA[a].replace(/ \(.*\)$/, '')).join(', ')}`
+                      : 'Sem acesso a nenhuma parte do painel'}
+                    {f.areas ? ' (escolhidos só para esta pessoa)' : ''}
                   </ThemedText>
                 ) : null}
                 {f.funcaoDescricao ? (

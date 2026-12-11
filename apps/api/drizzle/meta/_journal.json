@@ -218,6 +218,13 @@
       "when": 1796958910005,
       "tag": "0030_cardapio_mesa",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797017069721,
+      "tag": "0031_acessos_do_profissional",
+      "breakpoints": true
     }
   ]
 }

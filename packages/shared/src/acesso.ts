@@ -77,13 +77,18 @@ export interface FuncaoCriada {
   areas: Area[];
 }
 
-/** O que um profissional acessa: a função criada pelo dono, se tiver uma; senão, a função padrão. */
+/**
+ * O que um profissional acessa: os acessos escolhidos só para ele no cadastro, se tiver;
+ * senão, os da função criada pelo dono; senão, os da função padrão.
+ */
 export function areasDoProfissional(
   cargo: Cargo,
   funcaoId: string | null | undefined,
   escolhidas?: PermissoesCargos | null,
   funcoes?: FuncaoCriada[] | null,
+  proprias?: readonly Area[] | null,
 ): Area[] {
+  if (proprias) return AREAS.filter((a) => proprias.includes(a));
   const criada = funcaoId ? funcoes?.find((f) => f.id === funcaoId) : undefined;
   if (criada) return AREAS.filter((a) => criada.areas.includes(a));
   return areasDoCargo(cargo, escolhidas);

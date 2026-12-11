@@ -14,6 +14,7 @@ import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
 import { booleanoOpcional, fotoAnulavel, textoAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import { type Area, AREAS } from '@pedeai/shared';
 import { type Cargo, CARGOS, type DadosFuncionario, FuncionariosService } from './funcionarios.service.js';
 
 /** Cadastro da equipe do restaurante (garçons, cozinha, caixa...). */
@@ -44,6 +45,7 @@ export class FuncionariosController {
       cargoDescricao: textoAnulavel(corpo, 'cargoDescricao') ?? null,
       funcaoId: textoAnulavel(corpo, 'funcaoId') ?? null,
       funcaoDescricao: textoAnulavel(corpo, 'funcaoDescricao') ?? null,
+      areas: lerAreas(corpo) ?? null,
       endereco: textoAnulavel(corpo, 'endereco') ?? null,
       comissaoPercentual: lerComissao(corpo) ?? null,
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl') ?? null,
@@ -62,6 +64,7 @@ export class FuncionariosController {
       cargoDescricao: textoAnulavel(corpo, 'cargoDescricao'),
       funcaoId: textoAnulavel(corpo, 'funcaoId'),
       funcaoDescricao: textoAnulavel(corpo, 'funcaoDescricao'),
+      areas: lerAreas(corpo),
       endereco: textoAnulavel(corpo, 'endereco'),
       comissaoPercentual: lerComissao(corpo),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
@@ -95,6 +98,16 @@ function lerCargo(corpo: unknown): Cargo | undefined {
   if (cargo === undefined) return undefined;
   if (!(CARGOS as readonly string[]).includes(cargo)) throw new BadRequestException('Cargo inválido.');
   return cargo as Cargo;
+}
+
+/** Acessos ao painel só deste profissional: lista de áreas; null volta para os da função. */
+function lerAreas(corpo: unknown): Area[] | null | undefined {
+  const valor = (corpo as Record<string, unknown> | null | undefined)?.areas;
+  if (valor === undefined || valor === null) return valor;
+  if (!Array.isArray(valor) || valor.some((a) => !(AREAS as readonly unknown[]).includes(a))) {
+    throw new BadRequestException('Acessos inválidos.');
+  }
+  return valor as Area[];
 }
 
 /** Comissão em %, número com até 2 casas (ex.: 10 ou 2.5). null apaga. */

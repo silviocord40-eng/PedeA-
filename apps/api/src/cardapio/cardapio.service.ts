@@ -116,6 +116,7 @@ export class CardapioService {
         restauranteId: funcionarios.restauranteId,
         cargo: funcionarios.cargo,
         funcaoId: funcionarios.funcaoId,
+        areas: funcionarios.areas,
         nome: funcionarios.nome,
         habilitado: funcionarios.habilitado,
         permissoes: restaurantes.permissoesCargos,
@@ -142,7 +143,7 @@ export class CardapioService {
       dono: false,
       cargo,
       nome: f.nome,
-      areas: areasDoProfissional(cargo, f.funcaoId, f.permissoes, f.funcoes),
+      areas: areasDoProfissional(cargo, f.funcaoId, f.permissoes, f.funcoes, f.areas),
     };
   }
 

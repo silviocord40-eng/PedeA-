@@ -1,5 +1,14 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { CARGOS, type Cargo, type FuncaoCriada, normalizarTelefone } from '@pedeai/shared';
+import {
+  AREAS,
+  type Area,
+  areasDoProfissional,
+  CARGOS,
+  type Cargo,
+  type FuncaoCriada,
+  normalizarTelefone,
+  type PermissoesCargos,
+} from '@pedeai/shared';
 import { gerarHashSenha, senhaValida } from '../auth/auth.service.js';
 import { and, asc, eq, ne } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
@@ -20,6 +29,8 @@ export interface DadosFuncionario {
   funcaoId?: string | null;
   /** Descrição da função, em texto livre. */
   funcaoDescricao: string | null;
+  /** Acessos ao painel só desta pessoa. null = segue os da função. */
+  areas?: Area[] | null;
   endereco: string | null;
   /** Em %, ex.: 10 ou 2,5. Só vale para garçom. */
   comissaoPercentual: number | null;
@@ -32,6 +43,7 @@ export interface DadosFuncionario {
 }
 
 type Funcionario = typeof funcionarios.$inferSelect;
+type AcessosDaLoja = { funcoes: FuncaoCriada[]; permissoes: PermissoesCargos | null };
 type Entregador = typeof entregadores.$inferSelect;
 
 /** Equipe do restaurante: cargos e comissão dos garçons. */
@@ -46,24 +58,27 @@ export class FuncionariosService {
       .leftJoin(entregadores, eq(entregadores.id, funcionarios.entregadorId))
       .where(and(eq(funcionarios.restauranteId, restauranteId), eq(funcionarios.ativo, true)))
       .orderBy(asc(funcionarios.nome));
-    return lista.map(({ f, e }) => publicarFuncionario(f, e));
+    const loja = await this.loja(restauranteId);
+    return lista.map(({ f, e }) => publicarFuncionario(f, e, loja));
   }
 
   async criar(restauranteId: string, dados: DadosFuncionario, senha?: string) {
-    const valores = paraBanco(dados, await this.funcoes(restauranteId));
+    const loja = await this.loja(restauranteId);
+    const valores = paraBanco(dados, loja.funcoes);
     if (valores.cargo === 'entregador') await this.celularDeEntregadorLivre(restauranteId, valores.telefone!, null);
     const usuarioId = senha ? await this.contaDeAcesso(valores.nome, valores.telefone, senha, null) : null;
     const [f] = await this.db
       .insert(funcionarios)
       .values({ restauranteId, ...valores, usuarioId })
       .returning();
-    return publicarFuncionario(f!, await this.sincronizarEntregador(f!, dados));
+    return publicarFuncionario(f!, await this.sincronizarEntregador(f!, dados), loja);
   }
 
   async atualizar(restauranteId: string, id: string, mudancas: Partial<DadosFuncionario>, senha?: string | null) {
     const registro = await this.doRestaurante(restauranteId, id);
     const dados = { ...publicarFuncionario(registro), ...mudancas } as DadosFuncionario;
-    const valores = paraBanco(dados, await this.funcoes(restauranteId));
+    const loja = await this.loja(restauranteId);
+    const valores = paraBanco(dados, loja.funcoes);
     if (valores.cargo === 'entregador') await this.celularDeEntregadorLivre(restauranteId, valores.telefone!, registro);
     let usuarioId = registro.usuarioId;
     if (senha === null) {
@@ -79,7 +94,7 @@ export class FuncionariosService {
       .set({ ...valores, usuarioId, ...(mudancas.habilitado === undefined ? {} : { habilitado: mudancas.habilitado }) })
       .where(eq(funcionarios.id, id))
       .returning();
-    return publicarFuncionario(f!, await this.sincronizarEntregador(f!, mudancas));
+    return publicarFuncionario(f!, await this.sincronizarEntregador(f!, mudancas), loja);
   }
 
   async remover(restauranteId: string, id: string) {
@@ -95,13 +110,14 @@ export class FuncionariosService {
     await this.sincronizarEntregador(removido!, {});
   }
 
-  private async funcoes(restauranteId: string): Promise<FuncaoCriada[]> {
+  /** Funções criadas e acessos das funções padrão da loja. */
+  private async loja(restauranteId: string): Promise<AcessosDaLoja> {
     const [r] = await this.db
-      .select({ funcoes: restaurantes.funcoes })
+      .select({ funcoes: restaurantes.funcoes, permissoes: restaurantes.permissoesCargos })
       .from(restaurantes)
       .where(eq(restaurantes.id, restauranteId))
       .limit(1);
-    return r?.funcoes ?? [];
+    return { funcoes: r?.funcoes ?? [], permissoes: r?.permissoes ?? null };
   }
 
   /** Não deixa dois profissionais da loja serem entregadores com o mesmo celular. */
@@ -268,13 +284,14 @@ function paraBanco(d: DadosFuncionario, funcoes: FuncaoCriada[]) {
     cargoDescricao: d.cargo === 'outro' ? d.cargoDescricao!.trim() : null,
     funcaoId,
     funcaoDescricao: d.funcaoDescricao?.trim() || null,
+    areas: d.areas ? AREAS.filter((a) => d.areas!.includes(a)) : null,
     endereco: d.endereco?.trim() || null,
     comissaoPontosBase: garcom && d.comissaoPercentual ? Math.round(d.comissaoPercentual * 100) : null,
     fotoUrl: d.fotoUrl,
   };
 }
 
-export function publicarFuncionario(f: Funcionario, entregador?: Entregador | null) {
+export function publicarFuncionario(f: Funcionario, entregador?: Entregador | null, loja?: AcessosDaLoja) {
   return {
     id: f.id,
     nome: f.nome,
@@ -283,6 +300,12 @@ export function publicarFuncionario(f: Funcionario, entregador?: Entregador | nu
     cargoDescricao: f.cargoDescricao,
     funcaoId: f.funcaoId,
     funcaoDescricao: f.funcaoDescricao,
+    /** Acessos escolhidos só para esta pessoa; null = segue a função. */
+    areas: f.areas ?? null,
+    /** O que a pessoa acessa de fato no painel. */
+    ...(loja
+      ? { acessos: areasDoProfissional(f.cargo as Cargo, f.funcaoId, loja.permissoes, loja.funcoes, f.areas) }
+      : {}),
     endereco: f.endereco,
     comissaoPercentual: f.comissaoPontosBase === null ? null : f.comissaoPontosBase / 100,
     fotoUrl: f.fotoUrl,
