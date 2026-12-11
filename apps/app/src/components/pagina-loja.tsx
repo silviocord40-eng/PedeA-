@@ -5,6 +5,7 @@ import { ActivityIndicator } from 'react-native';
 import { BotaoAtalho } from '@/components/botao-atalho';
 import { CabecalhoLoja } from '@/components/cabecalho-loja';
 import { CardapioCliente } from '@/components/cardapio-cliente';
+import { FalarComRestaurante } from '@/components/falar-com-restaurante';
 import { resumoDaSelecao, type Selecao } from '@/components/escolher-item';
 import { PedidosEmAndamento } from '@/components/pedidos-em-andamento';
 import { ThemedText } from '@/components/themed-text';
@@ -116,6 +117,7 @@ export function PaginaLoja({ caminho }: { caminho: string }) {
       ) : (
         <Erro mensagem="Fechado agora. Você pode ver o cardápio." />
       )}
+      <FalarComRestaurante nome={r.nome} whatsapp={r.whatsapp} />
       {r.slug ? <BotaoAtalho slug={r.slug} nome={r.nome} /> : null}
       <ThemedText type="subtitle" style={{ marginTop: 8 }}>
         Cardápio
