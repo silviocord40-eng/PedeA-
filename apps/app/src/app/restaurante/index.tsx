@@ -193,14 +193,6 @@ const ATALHOS: Atalho[] = [
     area: null,
   },
   {
-    icone: 'key-outline',
-    cor: '#5F3DC4',
-    titulo: 'Funções e acessos',
-    dica: 'O que cada função vê no painel',
-    rota: '/restaurante/acessos',
-    area: null,
-  },
-  {
     icone: 'person-circle-outline',
     cor: '#1C7ED6',
     titulo: 'Clientes',

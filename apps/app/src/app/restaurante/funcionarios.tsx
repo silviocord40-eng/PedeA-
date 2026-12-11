@@ -254,7 +254,7 @@ export default function FuncionariosTela() {
           }
         />
         <ThemedText type="small" themeColor="textSecondary">
-          Para criar uma função nova (ex.: Barman), use o ícone Funções e acessos do painel.
+          Para uma função nova (ex.: Barman), escolha “Outro”, escreva o nome e marque os acessos abaixo.
         </ThemedText>
       </View>
       {form.cargo === 'outro' && !form.funcaoId ? (
