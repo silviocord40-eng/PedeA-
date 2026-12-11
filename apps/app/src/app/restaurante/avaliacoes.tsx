@@ -187,7 +187,7 @@ export default function AvaliacoesTela() {
                 <ThemedText type="smallBold">Satisfação dos clientes</ThemedText>
                 <Pizza
                   titulo="Satisfação dos clientes"
-                  total={r.media === null ? '—' : decimal(r.media)}
+                  total={plural(r.avaliacoes, 'avaliação', 'avaliações')}
                   fatias={[
                     {
                       chave: 'promotores',
