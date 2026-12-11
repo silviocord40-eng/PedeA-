@@ -140,7 +140,7 @@ describe('link do restaurante, retirada na loja e tempo de entrega', () => {
       enderecoEntrega: null,
     });
     await http().post(`/pagamentos/simulado/${p.body.pagamento.id}/confirmar`).expect(200);
-    for (const status of ['aceito', 'em_preparo', 'pronto']) {
+    for (const status of ['em_preparo', 'pronto']) {
       await http()
         .post(`/restaurantes/meu/pedidos/${p.body.id}/status`)
         .set('Authorization', dono)

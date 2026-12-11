@@ -2,7 +2,7 @@ import type { Pedido, StatusPedido } from '@/lib/api';
 
 /**
  * Painel da cozinha: só o que a cozinha tem para fazer, em duas colunas.
- * - A produzir: aceitos pelo restaurante, esperando alguém começar.
+ * - A produzir: pagos pelo app (vão direto) ou aceitos pelo restaurante, esperando alguém começar.
  * - Em produção: em preparo.
  * Ao marcar como pronto, o pedido sai da cozinha e segue no painel de Pedidos (servir, despachar, retirar).
  */

@@ -86,7 +86,7 @@ export function PedidosEmAndamento({
                 ? 'Aguardando o pagamento'
                 : naEntrega
                   ? `${ROTULO_STATUS[p.status]} · você paga na entrega`
-                  : `✓ Pagamento confirmado · ${p.status === 'pago' ? 'aguardando o restaurante aceitar' : ROTULO_STATUS[p.status]}`}
+                  : `✓ Pagamento confirmado · ${p.status === 'pago' ? 'indo para a cozinha' : ROTULO_STATUS[p.status]}`}
             </ThemedText>
             {p.codigoEntrega && !pagar ? (
               <ThemedText>

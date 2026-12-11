@@ -225,8 +225,12 @@ function CartaoPedido({
   const [entregadorId, setEntregadorId] = useState<string | null>(null);
   const [codigo, setCodigo] = useState('');
   const [excluindo, setExcluindo] = useState(false);
+  const [cancelando, setCancelando] = useState(false);
   const passo = proximo(pedido);
   const podeRecusar = pedido.status === 'pago' || pedido.status === 'recebido';
+  // Depois de ir para a cozinha, o pedido ainda pode ser cancelado até ficar pronto (o pago pelo app é estornado).
+  const podeCancelar = pedido.status === 'aceito' || pedido.status === 'em_preparo';
+  const pagoPeloApp = pedido.modo !== 'mesa' && !pagaNaEntrega(pedido.formaPagamento);
 
   async function mudar(status: StatusPedido, extras: Record<string, string> = {}) {
     setErro(null);
@@ -448,6 +452,39 @@ function CartaoPedido({
 
       {podeRecusar ? (
         <Botao titulo="Recusar" variante="secundario" desativado={ocupado} onPress={() => mudar('recusado')} />
+      ) : null}
+      {podeCancelar && cancelando ? (
+        <View style={{ gap: Spacing.one }}>
+          <ThemedText type="small" style={{ color: tema.danger }}>
+            Cancelar o pedido #{pedido.numero}?{' '}
+            {pagoPeloApp
+              ? 'O cliente recebe o estorno do valor pago pelo app e é avisado.'
+              : pedido.modo === 'mesa'
+                ? 'O pedido sai da cozinha.'
+                : 'O cliente é avisado.'}
+          </ThemedText>
+          <View style={estilos.topo}>
+            <Botao titulo="Voltar" variante="secundario" desativado={ocupado} onPress={() => setCancelando(false)} />
+            <Botao
+              titulo="Sim, cancelar"
+              carregando={ocupado}
+              onPress={async () => {
+                await mudar('cancelado');
+                setCancelando(false);
+              }}
+            />
+          </View>
+        </View>
+      ) : podeCancelar ? (
+        <Botao
+          titulo="Cancelar pedido"
+          variante="secundario"
+          desativado={ocupado}
+          onPress={() => {
+            setErro(null);
+            setCancelando(true);
+          }}
+        />
       ) : null}
       {dono && excluindo ? (
         <View style={{ gap: Spacing.one }}>

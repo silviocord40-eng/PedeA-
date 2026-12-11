@@ -11,7 +11,7 @@ export function textoDoStatus(p: Resumo, status: StatusPedido = p.status): strin
   const n = p.numero;
   switch (status) {
     case 'pago':
-      return `Pagamento confirmado! O pedido #${n} foi enviado ao restaurante.`;
+      return `Pagamento confirmado! O pedido #${n} já foi para a cozinha do restaurante.`;
     case 'aceito':
       return `O restaurante aceitou o pedido #${n}.`;
     case 'em_preparo':
@@ -51,7 +51,9 @@ export function useAvisoDeStatus(pedidos: Resumo[] | null | undefined, opcoes: {
     for (const p of pedidos) {
       const era = antes.get(p.id);
       if (!era || era === p.status) continue;
-      const texto = textoDoStatus(p);
+      // O pedido pago vai sozinho para a cozinha logo depois do pagamento: um aviso só, o de pagamento confirmado.
+      if (era === 'pago' && p.status === 'aceito') continue;
+      const texto = textoDoStatus(p, era === 'aguardando_pagamento' && p.status === 'aceito' ? 'pago' : p.status);
       if (texto) avisar('PedeAí', texto, { som: true });
     }
   }, [pedidos, semPush]);
