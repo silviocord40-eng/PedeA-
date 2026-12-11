@@ -599,7 +599,7 @@ export interface Metricas {
 export type Area =
   'pedidos' | 'mesas' | 'caixa' | 'cardapio' | 'entregadores' | 'entregas' | 'clientes' | 'relatorios' | 'loja';
 export const ROTULO_AREA: Record<Area, string> = {
-  pedidos: 'Pedidos',
+  pedidos: 'Acompanhar pedidos',
   mesas: 'Mesas e QR Code',
   caixa: 'Caixa (fechar comandas)',
   cardapio: 'Cardápio',

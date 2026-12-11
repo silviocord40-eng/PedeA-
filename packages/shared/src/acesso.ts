@@ -17,7 +17,7 @@ export const AREAS = [
 export type Area = (typeof AREAS)[number];
 
 export const ROTULO_AREA: Record<Area, string> = {
-  pedidos: 'Pedidos',
+  pedidos: 'Acompanhar pedidos',
   mesas: 'Mesas e QR Code',
   /** Comandas de cada pedido: o caixa recebe e fecha. */
   caixa: 'Caixa (fechar comandas)',
