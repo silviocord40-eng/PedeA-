@@ -163,10 +163,13 @@ export class RestaurantePedidosController {
 
   @Get('pedidos')
   async listar(@UsuarioAtual() u: Usuario, @Query('todos') todos?: string) {
-    return this.pedidos.listarDoRestaurante(
-      await this.cardapio.restauranteDoDono(u.id, 'pedidos', 'cozinha'),
-      todos !== 'sim',
-    );
+    const restauranteId = await this.cardapio.restauranteDoDono(u.id, 'pedidos', 'cozinha');
+    const lista = await this.pedidos.listarDoRestaurante(restauranteId, todos !== 'sim');
+    // Quem tem só o painel da cozinha vê apenas o que a cozinha tem para fazer: a produzir e em produção.
+    const acesso = await this.cardapio.acesso(u.id);
+    if (acesso && !acesso.dono && !acesso.areas.includes('pedidos'))
+      return lista.filter((p) => p.status === 'aceito' || p.status === 'em_preparo');
+    return lista;
   }
 
   /**

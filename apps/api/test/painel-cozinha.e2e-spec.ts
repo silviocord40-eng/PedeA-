@@ -84,7 +84,8 @@ describe('painel da cozinha', () => {
     const mudar = (quem: string, status: string) =>
       http().post(`/restaurantes/meu/pedidos/${pedido.body.id}/status`).set('Authorization', quem).send({ status });
 
-    // Aceitar é com quem cuida dos pedidos.
+    // Antes do aceite, a cozinha não vê o pedido; aceitar é com quem cuida dos pedidos.
+    expect((await http().get('/restaurantes/meu/pedidos').set('Authorization', cozinha).expect(200)).body).toEqual([]);
     await mudar(cozinha, 'aceito').expect(403);
     await mudar(dono, 'aceito').expect(200);
 
@@ -97,10 +98,14 @@ describe('painel da cozinha', () => {
     expect(aceitoEm).toBeGreaterThanOrEqual(new Date(fila[0].criadoEm).getTime());
 
     await mudar(cozinha, 'em_preparo').expect(200);
-    await mudar(cozinha, 'pronto').expect(200);
     fila = (await http().get('/restaurantes/meu/pedidos').set('Authorization', cozinha).expect(200)).body;
-    expect(fila[0].status).toBe('pronto');
+    expect(fila[0].status).toBe('em_preparo');
     expect(new Date(fila[0].statusDesde).getTime()).toBeGreaterThanOrEqual(aceitoEm);
+    await mudar(cozinha, 'pronto').expect(200);
+    // Pronto sai da cozinha; quem cuida dos pedidos continua vendo.
+    expect((await http().get('/restaurantes/meu/pedidos').set('Authorization', cozinha).expect(200)).body).toEqual([]);
+    fila = (await http().get('/restaurantes/meu/pedidos').set('Authorization', dono).expect(200)).body;
+    expect(fila[0].status).toBe('pronto');
 
     // Servir, cancelar e o resto do painel continuam fora do alcance da cozinha.
     await mudar(cozinha, 'servido').expect(403);

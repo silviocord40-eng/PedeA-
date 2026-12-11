@@ -33,7 +33,15 @@ export default function MeuRestauranteTela() {
     useCallback(() => {
       if (!token) return;
       api<MeuRestaurante>('/restaurantes/meu', { token })
-        .then((restaurante) => setEstado({ tipo: 'ok', restaurante }))
+        .then((restaurante) => {
+          // Quem só tem o painel da cozinha vai direto para ele: é a tela de trabalho dessa pessoa.
+          const { acesso } = restaurante;
+          if (!acesso.dono && acesso.areas.length === 1 && acesso.areas[0] === 'cozinha') {
+            router.replace('/restaurante/cozinha');
+            return;
+          }
+          setEstado({ tipo: 'ok', restaurante });
+        })
         .catch((e) => {
           if (e instanceof ErroApi && e.status === 404) setEstado({ tipo: 'sem-restaurante' });
           else
@@ -146,7 +154,7 @@ const ATALHOS: Atalho[] = [
     icone: 'flame-outline',
     cor: '#C92A2A',
     titulo: 'Cozinha',
-    dica: 'Fila do que preparar, com o tempo',
+    dica: 'Pedidos a produzir e em produção',
     rota: '/restaurante/cozinha',
     area: 'cozinha',
   },
