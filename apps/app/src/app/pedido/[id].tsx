@@ -5,6 +5,7 @@ import { ActivityIndicator, Linking, Pressable, View } from 'react-native';
 import { AcompanharPedido } from '@/components/acompanhar-pedido';
 import { AvaliarPedido } from '@/components/avaliar-pedido';
 import { Miniatura } from '@/components/campo-foto';
+import { FalarComRestaurante } from '@/components/falar-com-restaurante';
 import { MapaEntregador } from '@/components/mapa-entregador';
 import { linkDaPosicao } from '@/components/mapa-url';
 import { ThemedText } from '@/components/themed-text';
@@ -267,6 +268,13 @@ export default function PedidoTela() {
           </ThemedText>
         ) : null}
       </Cartao>
+      {pedido.restaurante ? (
+        <FalarComRestaurante
+          nome={pedido.restaurante}
+          whatsapp={pedido.whatsappRestaurante}
+          mensagem={`Olá, ${pedido.restaurante}! Sobre o meu pedido #${pedido.numero} pelo PedeAí:`}
+        />
+      ) : null}
       {/* A avaliação fica no fim da tela, depois dos itens e do pagamento. */}
       <AvaliarPedido pedido={pedido} token={token} aoAvaliar={setPedido} />
       <Erro mensagem={erro} />

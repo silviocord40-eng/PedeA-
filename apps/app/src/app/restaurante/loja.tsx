@@ -116,7 +116,7 @@ function DadosLoja({ restaurante, aoMudar }: Props) {
         onChangeText={(t) => setWhatsapp(mascaraCelular(t))}
         dica={
           whatsappOk
-            ? 'O botão verde de WhatsApp do seu cardápio abre uma conversa com este número. Vazio, ele fala com a equipe do PedeAí.'
+            ? 'O cliente fala com a loja por este número: no botão "Falar com o restaurante" do cardápio e do pedido, e no botão verde do canto. Vazio, o botão do canto fala com a equipe do PedeAí.'
             : 'Informe o número com DDD.'
         }
       />
