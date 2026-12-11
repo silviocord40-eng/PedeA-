@@ -377,7 +377,7 @@ export default function FuncionariosTela() {
             ? 'Para entrar no painel, informe o celular do profissional.'
             : form.senha && form.senha.length < 6
               ? 'A senha precisa ter pelo menos 6 caracteres.'
-              : 'Com celular e senha, o profissional entra no PedeAí como "Restaurante" e vê só o que a função dele permite.'
+              : 'Com celular e senha, o profissional entra no PedeAí como "Restaurante" e vê só o que os acessos acima permitem.'
         }
       />
       {editando && form.temAcesso ? (
