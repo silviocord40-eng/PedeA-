@@ -241,7 +241,7 @@ const ATALHOS: Atalho[] = [
   {
     icone: 'bar-chart-outline',
     cor: '#2F9E44',
-    titulo: 'Relatórios gerenciais',
+    titulo: 'Relatórios financeiros',
     dica: 'Vendas, lucro e comissões',
     rota: '/restaurante/metricas',
     area: 'relatorios',

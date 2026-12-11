@@ -71,7 +71,7 @@ const VAZIO = {
   numeroNf: '',
 };
 
-/** Despesas do restaurante, mês a mês. Entram no lucro líquido dos relatórios gerenciais. */
+/** Despesas do restaurante, mês a mês. Entram no lucro líquido dos relatórios financeiros. */
 export default function DespesasTela() {
   const { token } = useExigirLogin();
   const tema = useTheme();
@@ -184,7 +184,7 @@ export default function DespesasTela() {
     <Tela>
       <ThemedText type="subtitle">Despesas</ThemedText>
       <ThemedText themeColor="textSecondary">
-        Lance os gastos do restaurante. Eles entram no lucro líquido dos relatórios gerenciais.
+        Lance os gastos do restaurante. Eles entram no lucro líquido dos relatórios financeiros.
       </ThemedText>
 
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>

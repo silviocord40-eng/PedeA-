@@ -7,7 +7,7 @@ import { type CategoriaDespesa, type DadosDespesa, DespesasService } from './des
 
 /**
  * Despesas do restaurante. Ex.: { "descricao": "Aluguel", "categoria": "aluguel", "valorCentavos": 350000,
- * "tipo": "fixa", "data": "2026-12" }. Quem acessa os relatórios gerenciais também lança as despesas.
+ * "tipo": "fixa", "data": "2026-12" }. Quem acessa os relatórios financeiros também lança as despesas.
  */
 @Controller('restaurantes/meu/despesas')
 @UseGuards(AutenticadoGuard)

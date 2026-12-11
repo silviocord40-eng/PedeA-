@@ -164,7 +164,7 @@ export default function MetricasTela() {
 
   return (
     <Tela>
-      <ThemedText type="subtitle">Relatórios gerenciais</ThemedText>
+      <ThemedText type="subtitle">Relatórios financeiros</ThemedText>
 
       <Filtro opcoes={PERIODOS} valor={periodo} aoMudar={setPeriodo} rotulo="Período" />
       <Filtro opcoes={MODOS} valor={modo} aoMudar={setModo} rotulo="Tipo de pedido" />
