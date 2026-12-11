@@ -257,6 +257,14 @@ const ATALHOS: Atalho[] = [
     area: 'relatorios',
   },
   {
+    icone: 'star-outline',
+    cor: '#F59F00',
+    titulo: 'Avaliações',
+    dica: 'Notas e comentários dos clientes',
+    rota: '/restaurante/avaliacoes',
+    area: 'relatorios',
+  },
+  {
     icone: 'qr-code-outline',
     cor: '#495057',
     titulo: 'Mesas e QR Code',
