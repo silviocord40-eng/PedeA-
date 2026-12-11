@@ -159,6 +159,17 @@ describe('métricas', () => {
 
     const soMesa = await http().get('/restaurantes/meu/metricas?modo=mesa').set('Authorization', loja.dono).expect(200);
     expect(soMesa.body.resumo).toMatchObject({ pedidos: 1, faturamentoCentavos: 17980, cancelados: 0 });
+    // Filtrado por mesa: só a mesa, e o faturamento de cada mesa.
+    expect(soMesa.body.porModo).toEqual({ mesa: { pedidos: 1, faturamentoCentavos: 17980 } });
+    expect(soMesa.body.porMesa).toEqual([{ mesaId: mesa.body.id, numero: '1', pedidos: 1, faturamentoCentavos: 17980 }]);
+    expect(m.body.porMesa).toHaveLength(1);
+
+    // Filtrado por delivery: nada de mesa.
+    const soDelivery = await http().get('/restaurantes/meu/metricas?modo=delivery').set('Authorization', loja.dono).expect(200);
+    expect(soDelivery.body.resumo).toMatchObject({ pedidos: 1, faturamentoCentavos: 10890, cancelados: 1 });
+    expect(soDelivery.body.porModo).toEqual({ delivery: { pedidos: 1, faturamentoCentavos: 10890 } });
+    expect(soDelivery.body.porMesa).toEqual([]);
+    expect(Object.keys(soDelivery.body.porPagamento)).toEqual(['pix']);
 
     const passado = await http()
       .get('/restaurantes/meu/metricas?de=2020-01-01&ate=2020-01-31')
