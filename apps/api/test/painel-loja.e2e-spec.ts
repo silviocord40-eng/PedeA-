@@ -162,6 +162,7 @@ describe('painel: dados da loja, horários, cardápio e profissionais', () => {
         nome: 'Ana',
         cargo: 'garcom',
         telefone: '27999991111',
+        senha: 'segredo1',
         endereco: 'Rua C, 3',
         funcaoDescricao: 'Atende o salão.',
       })

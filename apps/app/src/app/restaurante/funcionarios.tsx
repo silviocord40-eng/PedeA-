@@ -124,10 +124,10 @@ export default function FuncionariosTela() {
     form.nome.trim() &&
     form.cargo &&
     (form.cargo !== 'outro' || form.funcaoId || form.cargoDescricao.trim()) &&
-    (entregador ? form.telefone.replace(/\D/g, '').length === 11 : true) &&
-    (!form.telefone || form.telefone.replace(/\D/g, '').length === 11) &&
+    form.telefone.replace(/\D/g, '').length === 11 &&
     (!garcom || !comComissao || comissao !== undefined) &&
-    (!form.senha || (form.senha.length >= 6 && form.telefone.replace(/\D/g, '').length === 11));
+    // A senha do painel é obrigatória: quem ainda não tem precisa criar uma.
+    (form.senha ? form.senha.length >= 6 : !!editando && form.temAcesso);
 
   async function salvar() {
     setErro(null);
@@ -138,7 +138,7 @@ export default function FuncionariosTela() {
         token,
         corpo: {
           nome: form.nome,
-          telefone: form.telefone.replace(/\D/g, '') || null,
+          telefone: form.telefone.replace(/\D/g, ''),
           cargo: form.cargo,
           cargoDescricao: form.cargo === 'outro' && !form.funcaoId ? form.cargoDescricao : null,
           funcaoId: form.cargo === 'outro' ? form.funcaoId : null,
@@ -161,17 +161,6 @@ export default function FuncionariosTela() {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     } finally {
       setOcupado(false);
-    }
-  }
-
-  async function tirarAcesso(id: string) {
-    setErro(null);
-    try {
-      await api(`/restaurantes/meu/funcionarios/${id}`, { metodo: 'PATCH', token, corpo: { senha: null } });
-      setForm((f) => ({ ...f, temAcesso: false, senha: '' }));
-      await carregar();
-    } catch (e) {
-      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
   }
 
@@ -234,12 +223,16 @@ export default function FuncionariosTela() {
         autoCapitalize="words"
       />
       <Campo
-        rotulo={entregador ? 'Celular' : 'Celular (opcional)'}
+        rotulo="Celular"
         placeholder="(27) 99999-0000"
         keyboardType="phone-pad"
         value={form.telefone}
         onChangeText={(t) => setForm((f) => ({ ...f, telefone: mascaraCelular(t) }))}
-        dica={entregador ? 'O entregador entra no app de entregas com este celular.' : undefined}
+        dica={
+          entregador
+            ? 'O entregador entra no app de entregas com este celular.'
+            : 'O profissional entra no painel com este celular e a senha.'
+        }
       />
       <Campo
         rotulo="Endereço (opcional)"
@@ -368,21 +361,18 @@ export default function FuncionariosTela() {
         />
       ) : null}
       <CampoSenha
-        rotulo={form.temAcesso ? 'Nova senha (deixe vazio para manter)' : 'Senha para entrar no painel (opcional)'}
+        rotulo={form.temAcesso ? 'Nova senha (deixe vazio para manter)' : 'Senha para entrar no painel'}
         placeholder="Pelo menos 6 letras ou números"
         value={form.senha}
         onChangeText={(senha) => setForm((f) => ({ ...f, senha }))}
         dica={
-          form.senha && !form.telefone
-            ? 'Para entrar no painel, informe o celular do profissional.'
+          !form.temAcesso && !form.senha
+            ? 'Obrigatória: crie uma senha para o profissional entrar no painel.'
             : form.senha && form.senha.length < 6
               ? 'A senha precisa ter pelo menos 6 caracteres.'
               : 'Com celular e senha, o profissional entra no PedeAí como "Restaurante" e vê só o que os acessos acima permitem.'
         }
       />
-      {editando && form.temAcesso ? (
-        <Botao titulo="Tirar o acesso ao painel" variante="secundario" onPress={() => tirarAcesso(editando)} />
-      ) : null}
       <CampoFoto
         rotulo="Foto (opcional)"
         valor={form.fotoUrl}

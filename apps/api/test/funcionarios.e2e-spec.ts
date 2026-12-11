@@ -61,7 +61,13 @@ describe('funcionários, garçom da mesa e comissão', () => {
 
   it('cadastra a equipe com cargos e valida a comissão', async () => {
     const { dono } = await loja();
-    const f = (corpo: object) => http().post('/restaurantes/meu/funcionarios').set('Authorization', dono).send(corpo);
+    let n = 0;
+    // Todo profissional precisa de celular e senha para entrar no painel.
+    const f = (corpo: object) =>
+      http()
+        .post('/restaurantes/meu/funcionarios')
+        .set('Authorization', dono)
+        .send({ telefone: `279666600${String(++n).padStart(2, '0')}`, senha: 'segredo1', ...corpo });
 
     const ana = await f({ nome: 'Ana', cargo: 'garcom', comissaoPercentual: 10, telefone: '27955550001' }).expect(201);
     expect(ana.body).toMatchObject({
@@ -80,6 +86,13 @@ describe('funcionários, garçom da mesa e comissão', () => {
     await f({ nome: 'X', cargo: 'garcom', comissaoPercentual: 31 }).expect(400);
     await f({ nome: 'X', cargo: 'garcom', comissaoPercentual: 2.555 }).expect(400);
     await f({ nome: 'X', cargo: 'garcom', telefone: '123' }).expect(400);
+    // Sem senha ou sem celular não cadastra: a senha do painel é obrigatória.
+    await f({ nome: 'X', cargo: 'garcom', senha: undefined }).expect(400);
+    await f({ nome: 'X', cargo: 'garcom', senha: '' }).expect(400);
+    await f({ nome: 'X', cargo: 'garcom', telefone: undefined }).expect(400);
+    // Também não dá para apagar a senha ou o celular depois.
+    await http().patch(`/restaurantes/meu/funcionarios/${ana.body.id}`).set('Authorization', dono).send({ senha: null }).expect(400);
+    await http().patch(`/restaurantes/meu/funcionarios/${ana.body.id}`).set('Authorization', dono).send({ telefone: null }).expect(400);
 
     // Deixou de ser garçom: perde a comissão.
     const mudou = await http()
@@ -109,7 +122,13 @@ describe('funcionários, garçom da mesa e comissão', () => {
 
   it('garçom padrão da mesa, troca no pedido e comissão nas métricas', async () => {
     const { dono, itemId } = await loja();
-    const f = (corpo: object) => http().post('/restaurantes/meu/funcionarios').set('Authorization', dono).send(corpo);
+    let n = 0;
+    // Todo profissional precisa de celular e senha para entrar no painel.
+    const f = (corpo: object) =>
+      http()
+        .post('/restaurantes/meu/funcionarios')
+        .set('Authorization', dono)
+        .send({ telefone: `279666600${String(++n).padStart(2, '0')}`, senha: 'segredo1', ...corpo });
     const ana = (await f({ nome: 'Ana', cargo: 'garcom', comissaoPercentual: 10 }).expect(201)).body.id as string;
     const bia = (await f({ nome: 'Bia', cargo: 'garcom', comissaoPercentual: 5 }).expect(201)).body.id as string;
     const beto = (await f({ nome: 'Beto', cargo: 'cozinheiro' }).expect(201)).body.id as string;
@@ -264,7 +283,7 @@ describe('funcionários, garçom da mesa e comissão', () => {
     const beto = await http()
       .post(url)
       .set('Authorization', dono)
-      .send({ nome: 'Beto', cargo: 'entregador', telefone: '27955550001', marcaMoto: 'Honda', modeloMoto: 'CG 160' })
+      .send({ nome: 'Beto', cargo: 'entregador', telefone: '27955550001', senha: 'segredo1', marcaMoto: 'Honda', modeloMoto: 'CG 160' })
       .expect(201);
     expect(beto.body).toMatchObject({ cargo: 'entregador', marcaMoto: 'Honda', modeloMoto: 'CG 160' });
     let lista = (await http().get('/restaurantes/meu/entregadores').set('Authorization', dono).expect(200)).body;
@@ -274,7 +293,7 @@ describe('funcionários, garçom da mesa e comissão', () => {
     await http()
       .post(url)
       .set('Authorization', dono)
-      .send({ nome: 'Outro', cargo: 'entregador', telefone: '27955550001' })
+      .send({ nome: 'Outro', cargo: 'entregador', telefone: '27955550001', senha: 'segredo1' })
       .expect(409);
 
     // Editar o nome e a moto chega na lista de despacho.
