@@ -566,6 +566,8 @@ export interface Metricas {
     margemPercentual: number | null;
   }[];
   porModo: Partial<Record<'delivery' | 'retirada' | 'mesa', { pedidos: number; faturamentoCentavos: number }>>;
+  /** Faturamento de cada mesa (só pedidos de mesa), do maior para o menor. */
+  porMesa: { mesaId: string | null; numero: string | null; pedidos: number; faturamentoCentavos: number }[];
   porPagamento: Partial<
     Record<FormaPagamento | 'no_local', { pedidos: number; faturamentoCentavos: number }>
   >;

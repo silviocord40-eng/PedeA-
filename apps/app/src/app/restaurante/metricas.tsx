@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
-import { type Barra, BarrasHorizontais, BarrasVerticais } from '@/components/graficos';
+import { type Barra, BarrasHorizontais, BarrasVerticais, Pizza } from '@/components/graficos';
 import { Filtro, Numero } from '@/components/painel';
 import { ThemedText } from '@/components/themed-text';
 import { Cartao, Erro, Tela } from '@/components/ui';
@@ -34,6 +34,8 @@ const RANKINGS: { valor: Ranking; rotulo: string }[] = [
   { valor: 'quantidade', rotulo: 'Mais pedidos' },
   { valor: 'lucro', rotulo: 'Lucro' },
 ];
+const NOME_MODO = { delivery: 'Delivery', retirada: 'Retirada', mesa: 'Mesa' } as const;
+const FORMAS = ['pix', 'cartao', 'pix_entrega', 'credito_entrega', 'debito', 'dinheiro', 'no_local'] as const;
 const NOME_PAGAMENTO = {
   pix: 'Pix',
   cartao: 'Crédito',
@@ -149,6 +151,16 @@ export default function MetricasTela() {
   }, [dados, ranking]);
 
   const r = dados?.resumo;
+  // O relatório segue o tipo de pedido dos dados carregados: cada tipo mostra só o que é dele.
+  const modoDados = dados?.periodo.modo ?? 'todos';
+  const barrasPagamento: Barra[] = dados
+    ? FORMAS.filter((f) => (dados.porPagamento[f]?.pedidos ?? 0) > 0).map((f) => ({
+        chave: f,
+        rotulo: NOME_PAGAMENTO[f],
+        valor: dados.porPagamento[f]!.faturamentoCentavos,
+        detalhe: `${formatarPreco(dados.porPagamento[f]!.faturamentoCentavos)} · ${plural(dados.porPagamento[f]!.pedidos, 'pedido', 'pedidos')}`,
+      }))
+    : [];
 
   return (
     <Tela>
@@ -187,9 +199,106 @@ export default function MetricasTela() {
               }
             />
             <Numero rotulo="Cancelados" valor={String(r.cancelados)} />
+            {modoDados === 'delivery' ? (
+              <Numero rotulo="Taxas de entrega" valor={formatarPreco(r.taxasEntregaCentavos)} />
+            ) : null}
+            {modoDados === 'mesa' ? (
+              <Numero
+                rotulo="Mesas atendidas"
+                valor={String(dados.porMesa.filter((m) => m.mesaId).length)}
+                nota={
+                  dados.porMesa.length
+                    ? `média de ${formatarPreco(Math.round(r.faturamentoCentavos / dados.porMesa.length))} por mesa`
+                    : undefined
+                }
+              />
+            ) : null}
           </View>
 
-          <Resultado dados={dados} />
+          {modoDados === 'todos' ? (
+            <Cartao>
+              <ThemedText type="smallBold">Faturamento por modalidade</ThemedText>
+              <Pizza
+                titulo="Faturamento por modalidade"
+                total={formatarPreco(r.faturamentoCentavos)}
+                fatias={(['delivery', 'retirada', 'mesa'] as const).map((m, i) => ({
+                  chave: m,
+                  cor: i,
+                  rotulo: NOME_MODO[m],
+                  valor: dados.porModo[m]?.faturamentoCentavos ?? 0,
+                  detalhe: `${formatarPreco(dados.porModo[m]?.faturamentoCentavos ?? 0)} · ${plural(dados.porModo[m]?.pedidos ?? 0, 'pedido', 'pedidos')}`,
+                }))}
+              />
+              <View style={{ gap: Spacing.one }}>
+                {(['delivery', 'retirada', 'mesa'] as const).map((m) => (
+                  <View key={m} style={estilos.linhaTabela}>
+                    <ThemedText type="small" style={{ flex: 2 }}>
+                      Total faturado em {NOME_MODO[m]}
+                    </ThemedText>
+                    <ThemedText type="smallBold" style={estilos.num}>
+                      {formatarPreco(dados.porModo[m]?.faturamentoCentavos ?? 0)}
+                    </ThemedText>
+                  </View>
+                ))}
+              </View>
+            </Cartao>
+          ) : null}
+
+          {modoDados === 'mesa' ? (
+            <Cartao>
+              <ThemedText type="smallBold">Faturamento por mesa</ThemedText>
+              <Pizza
+                titulo="Faturamento por mesa"
+                total={formatarPreco(r.faturamentoCentavos)}
+                rotuloOutras="Outras mesas"
+                detalheOutras={(n, v) => `${formatarPreco(v)} · ${plural(n, 'mesa', 'mesas')}`}
+                fatias={dados.porMesa.map((m) => ({
+                  chave: m.mesaId ?? 'sem_mesa',
+                  rotulo: m.numero ? `Mesa ${m.numero}` : 'Sem mesa',
+                  valor: m.faturamentoCentavos,
+                  detalhe: `${formatarPreco(m.faturamentoCentavos)} · ${plural(m.pedidos, 'pedido', 'pedidos')}`,
+                }))}
+              />
+              {dados.porMesa.length > 0 ? (
+                <View style={{ gap: Spacing.one }}>
+                  <View style={estilos.linhaTabela}>
+                    <ThemedText type="smallBold" style={{ flex: 2 }}>
+                      Mesa
+                    </ThemedText>
+                    <ThemedText type="smallBold" style={estilos.num}>
+                      Pedidos
+                    </ThemedText>
+                    <ThemedText type="smallBold" style={estilos.num}>
+                      Faturou
+                    </ThemedText>
+                  </View>
+                  {dados.porMesa.map((m) => (
+                    <View key={m.mesaId ?? 'sem_mesa'} style={estilos.linhaTabela}>
+                      <ThemedText type="small" style={{ flex: 2 }}>
+                        {m.numero ? `Mesa ${m.numero}` : 'Sem mesa'}
+                      </ThemedText>
+                      <ThemedText type="small" style={estilos.num}>
+                        {m.pedidos}
+                      </ThemedText>
+                      <ThemedText type="small" style={estilos.num}>
+                        {formatarPreco(m.faturamentoCentavos)}
+                      </ThemedText>
+                    </View>
+                  ))}
+                  <View style={estilos.linhaTabela}>
+                    <ThemedText type="smallBold" style={{ flex: 2 }}>
+                      Total faturado em Mesa
+                    </ThemedText>
+                    <ThemedText type="smallBold" style={estilos.num}>
+                      {formatarPreco(r.faturamentoCentavos)}
+                    </ThemedText>
+                  </View>
+                </View>
+              ) : null}
+            </Cartao>
+          ) : null}
+
+          {modoDados === 'todos' ? <Resultado dados={dados} /> : null}
 
           <View style={estilos.grade}>
             <Numero
@@ -241,30 +350,15 @@ export default function MetricasTela() {
             />
           </Cartao>
 
-          <Cartao>
-            <ThemedText type="smallBold">Por tipo de pedido</ThemedText>
-            <BarrasHorizontais
-              titulo="Faturamento por tipo de pedido"
-              barras={(['delivery', 'retirada', 'mesa'] as const).map((m) => ({
-                chave: m,
-                rotulo: { delivery: 'Delivery', retirada: 'Retirada', mesa: 'Mesa' }[m],
-                valor: dados.porModo[m]?.faturamentoCentavos ?? 0,
-                detalhe: `${formatarPreco(dados.porModo[m]?.faturamentoCentavos ?? 0)} · ${plural(dados.porModo[m]?.pedidos ?? 0, 'pedido', 'pedidos')}`,
-              }))}
-            />
-            <ThemedText type="smallBold">Por forma de pagamento</ThemedText>
-            <BarrasHorizontais
-              titulo="Faturamento por forma de pagamento"
-              barras={(['pix', 'cartao', 'pix_entrega', 'credito_entrega', 'debito', 'dinheiro', 'no_local'] as const).map((f) => ({
-                chave: f,
-                rotulo: NOME_PAGAMENTO[f],
-                valor: dados.porPagamento[f]?.faturamentoCentavos ?? 0,
-                detalhe: `${formatarPreco(dados.porPagamento[f]?.faturamentoCentavos ?? 0)} · ${plural(dados.porPagamento[f]?.pedidos ?? 0, 'pedido', 'pedidos')}`,
-              }))}
-            />
-          </Cartao>
+          {/* Na mesa o pagamento é sempre no local: o gráfico não diria nada. */}
+          {modoDados !== 'mesa' && barrasPagamento.length > 0 ? (
+            <Cartao>
+              <ThemedText type="smallBold">Por forma de pagamento</ThemedText>
+              <BarrasHorizontais titulo="Faturamento por forma de pagamento" barras={barrasPagamento} />
+            </Cartao>
+          ) : null}
 
-          {dados.comissoes && dados.periodo.modo !== 'delivery' ? (
+          {dados.comissoes && (modoDados === 'todos' || modoDados === 'mesa') ? (
             <Cartao>
               <ThemedText type="smallBold">Comissão dos garçons</ThemedText>
               {dados.comissoes.garcons.length === 0 ? (

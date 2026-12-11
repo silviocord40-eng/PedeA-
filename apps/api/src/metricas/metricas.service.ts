@@ -2,7 +2,15 @@ import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { and, eq, gte, inArray, lt } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.js';
 import { DespesasService } from '../despesas/despesas.service.js';
-import { funcionarios, historicoStatusPedido, itensPedido, pedidos, restaurantes } from '../db/schema.js';
+import {
+  contasMesa,
+  funcionarios,
+  historicoStatusPedido,
+  itensPedido,
+  mesas,
+  pedidos,
+  restaurantes,
+} from '../db/schema.js';
 
 /** Pedidos que contam como venda: pagos (delivery) ou recebidos (mesa), e não cancelados/recusados. */
 const VENDAS = ['pago', 'recebido', 'aceito', 'em_preparo', 'pronto', 'em_rota', 'entregue', 'servido'] as const;
@@ -213,6 +221,39 @@ export class MetricasService {
       })
       .sort((a, b) => b.comissaoCentavos - a.comissaoCentavos || b.vendasCentavos - a.vendasCentavos);
     const semGarcom = daMesa.filter((p) => !p.garcomId);
+
+    // ---- Por mesa (faturamento de cada mesa no período) ----
+    const idsContas = [...new Set(daMesa.map((p) => p.contaMesaId).filter((id): id is string => !!id))];
+    const contas = idsContas.length
+      ? await this.db
+          .select({ contaId: contasMesa.id, mesaId: mesas.id, numero: mesas.numero })
+          .from(contasMesa)
+          .innerJoin(mesas, eq(mesas.id, contasMesa.mesaId))
+          .where(inArray(contasMesa.id, idsContas))
+      : [];
+    const mesaDaConta = new Map(contas.map((c) => [c.contaId, c]));
+    const porMesaMapa = new Map<
+      string,
+      { mesaId: string | null; numero: string | null; pedidos: number; faturamentoCentavos: number }
+    >();
+    for (const p of daMesa) {
+      const m = p.contaMesaId ? mesaDaConta.get(p.contaMesaId) : undefined;
+      const chave = m?.mesaId ?? 'sem_mesa';
+      const atual = porMesaMapa.get(chave) ?? {
+        mesaId: m?.mesaId ?? null,
+        numero: m?.numero ?? null,
+        pedidos: 0,
+        faturamentoCentavos: 0,
+      };
+      atual.pedidos += 1;
+      atual.faturamentoCentavos += p.totalCentavos;
+      porMesaMapa.set(chave, atual);
+    }
+    const porMesa = [...porMesaMapa.values()].sort(
+      (a, b) =>
+        b.faturamentoCentavos - a.faturamentoCentavos ||
+        (a.numero ?? '').localeCompare(b.numero ?? '', 'pt-BR', { numeric: true }),
+    );
     const [loja] = await this.db
       .select({ comissaoGarcons: restaurantes.comissaoGarcons })
       .from(restaurantes)
@@ -271,6 +312,8 @@ export class MetricasService {
       porHora,
       produtos,
       porModo: grupo((p) => p.modo),
+      /** Faturamento de cada mesa (só pedidos de mesa), do maior para o menor. */
+      porMesa,
       // Na mesa, o pagamento é no caixa ou na maquininha: fica como "no local".
       porPagamento: grupo((p) => (p.modo === 'mesa' ? 'no_local' : (p.formaPagamento ?? null))),
       // Só para quem trabalha com comissão dos garçons.
