@@ -3,6 +3,7 @@ import { useColorScheme, View } from 'react-native';
 
 // Fica atento desde o início ao aviso do navegador de que o atalho pode ser instalado.
 import '@/lib/atalho';
+import { AlertaPedidos } from '@/components/alerta-pedidos';
 import { BotaoConfiguracoes } from '@/components/botao-configuracoes';
 import { BotaoWhatsApp } from '@/components/botao-whatsapp';
 import { CarrinhoProvider } from '@/lib/carrinho';
@@ -55,6 +56,7 @@ export default function Layout() {
                 <Stack.Screen name="configuracoes/senha" options={{ title: 'Trocar senha', headerRight: () => null }} />
               </Stack>
               <BotaoWhatsApp />
+              <AlertaPedidos />
             </View>
           </ThemeProvider>
         </WhatsAppProvider>

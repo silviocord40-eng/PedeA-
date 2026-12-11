@@ -2,3 +2,6 @@
 export async function registrarCelular(_tokenSessao: string) {}
 export async function esquecerCelular(_tokenSessao: string) {}
 export function useAbrirAoTocar() {}
+export function pushAtivo(): boolean {
+  return false;
+}

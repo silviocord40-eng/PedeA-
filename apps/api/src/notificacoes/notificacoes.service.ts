@@ -1,8 +1,17 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { StatusPedido } from '@pedeai/shared';
-import { and, eq, inArray } from 'drizzle-orm';
+import { type Ator, type Area, type Cargo, type StatusPedido, areasDoProfissional } from '@pedeai/shared';
+import { and, eq, inArray, isNotNull } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.js';
-import { dispositivos, entregadores, pedidos, restaurantes, usuarios } from '../db/schema.js';
+import {
+  contasMesa,
+  dispositivos,
+  entregadores,
+  funcionarios,
+  mesas,
+  pedidos,
+  restaurantes,
+  usuarios,
+} from '../db/schema.js';
 import { AvisosPedidos } from './avisos-pedidos.js';
 import { EnviadorPush, type MensagemPush } from './enviador-push.js';
 
@@ -17,6 +26,8 @@ const PARA_O_CLIENTE: Partial<Record<StatusPedido, (numero: string, extra: strin
   entregue: (n) => `Pedido #${n} entregue. Bom apetite!`,
   recusado: (n) => `O restaurante não pôde aceitar o pedido #${n}. O valor volta para você.`,
 };
+
+const PAGO_PELO_APP = new Set(['pix', 'cartao']);
 
 /** Textos que mudam quando o cliente vai buscar na loja. */
 const NA_RETIRADA: Partial<Record<StatusPedido, (numero: string) => string>> = {
@@ -54,55 +65,37 @@ export class NotificacoesService {
   /** O cliente da mesa pediu, pelo QR Code, para fechar a comanda: atualiza os painéis e avisa o dono. */
   aoPedirFechamento(dados: { restauranteId: string; pedidoId: string; mesa: string; totalCentavos: number; forma: string | null }) {
     this.avisos.emitir(dados.restauranteId, dados.pedidoId);
-    this.db
-      .select({ donoId: restaurantes.donoId })
-      .from(restaurantes)
-      .where(eq(restaurantes.id, dados.restauranteId))
-      .then(([loja]) =>
-        loja
-          ? this.enviarPara([loja.donoId], {
-              titulo: `Mesa ${dados.mesa} pediu para fechar a comanda`,
-              corpo: `Total: R$ ${(dados.totalCentavos / 100).toFixed(2).replace('.', ',')}${
-                dados.forma ? ` · vai pagar com ${ROTULO_FORMA[dados.forma] ?? dados.forma}` : ''
-              }`,
-              dados: { tela: 'restaurante/caixa' },
-            })
-          : undefined,
+    this.equipe(dados.restauranteId, 'caixa')
+      .then((ids) =>
+        this.enviarPara(ids, {
+          titulo: `Mesa ${dados.mesa} pediu para fechar a comanda`,
+          corpo: `Total: ${reais(dados.totalCentavos)}${
+            dados.forma ? ` · vai pagar com ${ROTULO_FORMA[dados.forma] ?? dados.forma}` : ''
+          }`,
+          dados: { tela: 'restaurante/caixa' },
+        }),
       )
       .catch((e) => this.logger.warn(`Falha ao notificar: ${e}`));
   }
 
   /** Chamado depois de cada mudança de status (e quando nasce um pedido de mesa). */
-  aoMudarStatus(pedido: Pedido, para: StatusPedido) {
+  aoMudarStatus(pedido: Pedido, para: StatusPedido, ator?: Ator) {
     this.avisos.emitir(pedido.restauranteId, pedido.id);
-    this.avisar(pedido, para).catch((e) => this.logger.warn(`Falha ao notificar: ${e}`));
+    this.avisar(pedido, para, ator).catch((e) => this.logger.warn(`Falha ao notificar: ${e}`));
   }
 
-  private async avisar(pedido: Pedido, para: StatusPedido) {
+  private async avisar(pedido: Pedido, para: StatusPedido, ator?: Ator) {
     const numero = pedido.id.slice(0, 4).toUpperCase();
 
     // Pedido novo chegou para o restaurante: pago pelo app depois de pago; mesa e pagamento na entrega, na hora.
+    // Vai para o dono e para todos da equipe que cuidam dos pedidos.
     if (para === 'pago' || para === 'recebido') {
-      const [loja] = await this.db
-        .select({ donoId: restaurantes.donoId })
-        .from(restaurantes)
-        .where(eq(restaurantes.id, pedido.restauranteId));
-      if (loja)
-        await this.enviarPara([loja.donoId], {
-          titulo: `Pedido novo #${numero}`,
-          corpo:
-            pedido.modo === 'mesa'
-              ? 'Pedido feito na mesa pelo QR Code.'
-              : (pedido.modo === 'retirada'
-                  ? 'O cliente vai retirar na loja.'
-                  : `Delivery para ${pedido.enderecoEntrega ?? ''}`) +
-                ({
-                  dinheiro: ' Pagamento em dinheiro.',
-                  debito: ' Pagamento no débito (levar maquininha).',
-                  credito_entrega: ' Pagamento no crédito (levar maquininha).',
-                  pix_entrega: ' Pagamento por Pix na hora.',
-                }[pedido.formaPagamento as string] ?? ''),
-          dados: { tela: 'restaurante/pedidos', pedidoId: pedido.id },
+      await this.enviarPara(await this.equipe(pedido.restauranteId, 'pedidos'), await this.pedidoNovo(pedido, numero));
+      if (para === 'pago' && pedido.clienteId && pedido.modo !== 'mesa')
+        await this.enviarPara([pedido.clienteId], {
+          titulo: 'PedeAí',
+          corpo: `Pagamento confirmado! O pedido #${numero} foi enviado ao restaurante.`,
+          dados: { tela: 'pedido', pedidoId: pedido.id },
         });
       return;
     }
@@ -122,7 +115,13 @@ export class NotificacoesService {
       }
     }
 
-    const texto = (pedido.modo === 'retirada' ? NA_RETIRADA[para] : undefined) ?? PARA_O_CLIENTE[para];
+    const cancelouLoja = para === 'cancelado' && ator === 'restaurante';
+    const texto = cancelouLoja
+      ? (n: string) =>
+          `O restaurante cancelou o pedido #${n}.${
+            PAGO_PELO_APP.has(pedido.formaPagamento ?? '') ? ' Se você já pagou, o valor volta para você.' : ''
+          }`
+      : ((pedido.modo === 'retirada' ? NA_RETIRADA[para] : undefined) ?? PARA_O_CLIENTE[para]);
     if (pedido.modo !== 'mesa' && pedido.clienteId && texto) {
       await this.enviarPara([pedido.clienteId], {
         titulo: 'PedeAí',
@@ -132,7 +131,68 @@ export class NotificacoesService {
     }
   }
 
+  /** Título e texto do aviso de pedido novo: diz se é delivery, retirada ou de qual mesa. */
+  private async pedidoNovo(pedido: Pedido, numero: string): Promise<MensagemPush> {
+    const dados = { tela: 'restaurante/pedidos', pedidoId: pedido.id };
+    const total = `Total: ${reais(pedido.totalCentavos)}.`;
+    if (pedido.modo === 'mesa') {
+      const [mesa] = pedido.contaMesaId
+        ? await this.db
+            .select({ numero: mesas.numero })
+            .from(contasMesa)
+            .innerJoin(mesas, eq(mesas.id, contasMesa.mesaId))
+            .where(eq(contasMesa.id, pedido.contaMesaId))
+        : [];
+      return {
+        titulo: mesa ? `Pedido novo na mesa ${mesa.numero}` : `Pedido novo na mesa #${numero}`,
+        corpo: `${pedido.nomeCliente ? `${pedido.nomeCliente} pediu pelo QR Code. ` : 'Pedido feito pelo QR Code. '}${total}`,
+        dados,
+      };
+    }
+    const pagamento =
+      {
+        dinheiro: ' Pagamento em dinheiro.',
+        debito: ' Pagamento no débito (levar maquininha).',
+        credito_entrega: ' Pagamento no crédito (levar maquininha).',
+        pix_entrega: ' Pagamento por Pix na hora.',
+        pix: ' Já pago pelo app.',
+        cartao: ' Já pago pelo app.',
+      }[pedido.formaPagamento as string] ?? '';
+    if (pedido.modo === 'retirada')
+      return { titulo: `Pedido para retirar #${numero}`, corpo: `O cliente vai buscar na loja. ${total}${pagamento}`, dados };
+    return {
+      titulo: `Delivery novo #${numero}`,
+      corpo: `Para ${pedido.enderecoEntrega ?? 'o endereço do cliente'}. ${total}${pagamento}`,
+      dados,
+    };
+  }
+
+  /** Dono e profissionais habilitados, com conta no app, cuja função dá acesso à área. */
+  private async equipe(restauranteId: string, area: Area): Promise<string[]> {
+    const [loja] = await this.db
+      .select({ donoId: restaurantes.donoId, permissoes: restaurantes.permissoesCargos, funcoes: restaurantes.funcoes })
+      .from(restaurantes)
+      .where(eq(restaurantes.id, restauranteId));
+    if (!loja) return [];
+    const time = await this.db
+      .select({ usuarioId: funcionarios.usuarioId, cargo: funcionarios.cargo, funcaoId: funcionarios.funcaoId })
+      .from(funcionarios)
+      .where(
+        and(
+          eq(funcionarios.restauranteId, restauranteId),
+          eq(funcionarios.ativo, true),
+          eq(funcionarios.habilitado, true),
+          isNotNull(funcionarios.usuarioId),
+        ),
+      );
+    const ids = time
+      .filter((f) => areasDoProfissional(f.cargo as Cargo, f.funcaoId, loja.permissoes, loja.funcoes).includes(area))
+      .map((f) => f.usuarioId!);
+    return [...new Set([loja.donoId, ...ids])];
+  }
+
   private async enviarPara(usuarioIds: string[], mensagem: MensagemPush) {
+    if (!usuarioIds.length) return;
     const lista = await this.db
       .select({ token: dispositivos.token })
       .from(dispositivos)
@@ -144,5 +204,7 @@ export class NotificacoesService {
       );
   }
 }
+
+const reais = (centavos: number) => `R$ ${(centavos / 100).toFixed(2).replace('.', ',')}`;
 
 const ROTULO_FORMA: Record<string, string> = { dinheiro: 'dinheiro', debito: 'débito', credito: 'crédito', pix: 'Pix' };
