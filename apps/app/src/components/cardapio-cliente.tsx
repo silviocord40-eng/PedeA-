@@ -16,12 +16,15 @@ export function CardapioCliente({
   selecao,
   aoMudar,
   fidelidade,
+  soLeitura = false,
 }: {
   cardapio: Cardapio;
   selecao: Selecao;
   aoMudar: (s: Selecao) => void;
   /** Delivery e retirada: mostra o programa de fidelidade, com o saldo do cliente logado por produto. */
   fidelidade?: Record<string, SaldoFidelidade>;
+  /** Mesa com cardápio manual: o cliente só consulta o cardápio; quem lança o pedido é o garçom. */
+  soLeitura?: boolean;
 }) {
   const [abaId, setAbaId] = useState<string | null>(null);
   const secoes = [
@@ -72,6 +75,7 @@ export function CardapioCliente({
             aoMudar={(e) => aoMudar({ ...selecao, [item.id]: e })}
             mostrarFidelidade={!!fidelidade}
             saldo={fidelidade?.[item.id]}
+            soLeitura={soLeitura}
           />
         ))}
       </View>

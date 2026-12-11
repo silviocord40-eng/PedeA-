@@ -235,6 +235,24 @@ export class RestaurantePedidosController {
     await this.pedidos.desativarMesa(await this.cardapio.restauranteDoDono(u.id, 'mesas'), id);
   }
 
+  /**
+   * O garçom ou o atendente lança o pedido que anotou na mesa.
+   * Ex.: { "itens": [{ "itemId": "...", "quantidade": 2 }], "nome": "João", "observacao": "sem cebola" }.
+   */
+  @Post('mesas/:id/pedidos')
+  async lancarNaMesa(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    return this.pedidos.lancarPelaEquipe(
+      await this.cardapio.restauranteDoDono(u.id, 'mesas'),
+      id,
+      {
+        itens: lerItens(corpo),
+        nome: textoOpcional(corpo, 'nome'),
+        observacao: textoOpcional(corpo, 'observacao'),
+      },
+      u.id,
+    );
+  }
+
   @Post('mesas/:id/fechar-conta')
   @HttpCode(200)
   async fecharConta(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {

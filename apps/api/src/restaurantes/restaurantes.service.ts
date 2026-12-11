@@ -225,6 +225,7 @@ export class RestaurantesService {
       logoUrl?: string | null;
       fotoUrl?: string | null;
       comissaoGarcons?: boolean;
+      cardapioMesa?: 'digital' | 'manual';
       aceitaRetirada?: boolean;
       tempoEntregaMin?: number;
       tempoEntregaMax?: number;

@@ -445,6 +445,8 @@ export class CardapioService {
       horarios: loja.horarios,
       slug: loja.slug,
       aceitaRetirada: loja.aceitaRetirada,
+      /** Mesas: "digital" = o cliente pede pelo QR Code; "manual" = o garçom anota e lança o pedido. */
+      cardapioMesa: loja.cardapioMesa,
       tempoEntrega: { min: loja.tempoEntregaMin, max: loja.tempoEntregaMax },
       tempoRetirada: { min: loja.tempoRetiradaMin, max: loja.tempoRetiradaMax },
       aberto: loja.aberto,
@@ -547,6 +549,19 @@ export class CardapioService {
       restaurante: this.resumoLoja(loja),
       categorias: cats.map((c) => ({ ...c, itens: c.itens.map(semCusto) })),
       semCategoria: semCategoria.map(semCusto),
+    };
+  }
+
+  /** Cardápio para imprimir ou baixar em PDF: os itens disponíveis, por categoria (sem categoria vai em "Outros"). */
+  async paraImprimir(restauranteId: string) {
+    const { restaurante, categorias: cats, semCategoria } =
+      await this.publico(restauranteId);
+    return {
+      restaurante,
+      secoes: [
+        ...cats.map((c) => ({ nome: c.nome, itens: c.itens })),
+        ...(semCategoria.length ? [{ nome: 'Outros', itens: semCategoria }] : []),
+      ].filter((s) => s.itens.length > 0),
     };
   }
 

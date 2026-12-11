@@ -28,6 +28,7 @@ import {
   normalizarCpf,
   podeTransicionar,
   type StatusPedido,
+  situacaoDaMesa,
   statusFinal,
   statusInicial,
   TransicaoInvalidaError,
@@ -387,11 +388,38 @@ export class PedidosService {
     clienteId: string | null = null,
   ) {
     const { mesa, loja } = await this.mesaPorCodigo(codigoQr);
+    if (loja.cardapioMesa === 'manual')
+      throw new ConflictException(
+        'Nesta mesa o pedido é feito com o garçom. Chame o atendente.',
+      );
     if (!loja.aberto)
       throw new ConflictException(
         'O restaurante não está recebendo pedidos agora.',
       );
+    return this.lancarNaMesa(mesa, loja, dados, { clienteId, ator: 'cliente' });
+  }
 
+  /**
+   * O garçom ou o atendente lança, pelo painel, o pedido que anotou na mesa (cardápio manual, ou um cliente
+   * que preferiu pedir ao garçom). Entra na conta aberta da mesa como os pedidos feitos pelo QR Code.
+   */
+  async lancarPelaEquipe(
+    restauranteId: string,
+    mesaId: string,
+    dados: { itens: ItemSolicitado[]; nome?: string; observacao?: string },
+    usuarioId: string,
+  ) {
+    const mesa = await this.mesaDoRestaurante(restauranteId, mesaId);
+    const loja = await this.cardapio.lojaVisivel(restauranteId);
+    return this.lancarNaMesa(mesa, loja, dados, { clienteId: null, ator: 'restaurante', usuarioId });
+  }
+
+  private async lancarNaMesa(
+    mesa: typeof mesas.$inferSelect,
+    loja: typeof restaurantes.$inferSelect,
+    dados: { itens: ItemSolicitado[]; nome?: string; observacao?: string },
+    origem: { clienteId: string | null; ator: 'cliente' | 'restaurante'; usuarioId?: string },
+  ) {
     const { linhas, subtotalCentavos } = precificar(
       dados.itens,
       await this.itensDoCardapio(loja.id),
@@ -427,7 +455,7 @@ export class PedidosService {
           status: statusInicial('mesa'),
           contaMesaId: conta.id,
           // Cliente logado no app: o pedido da mesa entra em Meus pedidos, na fidelidade e em Clientes da loja.
-          clienteId,
+          clienteId: origem.clienteId,
           nomeCliente: dados.nome ?? null,
           garcomId: garcom?.id ?? null,
           comissaoPontosBase: comissao,
@@ -441,7 +469,12 @@ export class PedidosService {
         .values(linhas.map((l) => ({ ...l, pedidoId: p.id })));
       await tx
         .insert(historicoStatusPedido)
-        .values({ pedidoId: p.id, para: p.status, ator: 'cliente' });
+        .values({
+          pedidoId: p.id,
+          para: p.status,
+          ator: origem.ator,
+          usuarioId: origem.usuarioId ?? null,
+        });
       await this.comandas.abrir(tx, p);
       return p;
     });
@@ -1128,11 +1161,15 @@ export class PedidosService {
       .where(and(eq(mesas.restauranteId, restauranteId), eq(mesas.ativa, true)))
       .orderBy(asc(mesas.numero));
     return Promise.all(
-      lista.map(async (m) => ({
-        ...(await this.linkDaMesa(m.id, m.numero, m.codigoQr)),
-        garcomId: m.garcomId,
-        conta: await this.contaAberta(m.id),
-      })),
+      lista.map(async (m) => {
+        const conta = await this.contaAberta(m.id);
+        return {
+          ...(await this.linkDaMesa(m.id, m.numero, m.codigoQr)),
+          garcomId: m.garcomId,
+          situacao: situacaoDaMesa(conta),
+          conta,
+        };
+      }),
     );
   }
 
@@ -1384,3 +1421,4 @@ function mesmoSegredo(a: string, b: string): boolean {
   const hb = createHash('sha256').update(b).digest();
   return timingSafeEqual(ha, hb);
 }
+

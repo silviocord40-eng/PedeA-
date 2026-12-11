@@ -150,6 +150,7 @@ export class RestaurantesController {
       logoUrl: fotoAnulavel(corpo, 'logoUrl'),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
       comissaoGarcons: booleanoOpcional(corpo, 'comissaoGarcons'),
+      cardapioMesa: lerCardapioMesa(corpo),
       aceitaRetirada: booleanoOpcional(corpo, 'aceitaRetirada'),
       slug: textoOpcional(corpo, 'slug'),
       nome: textoOpcional(corpo, 'nome'),
@@ -165,8 +166,8 @@ export class RestaurantesController {
       tempoRetiradaMax: inteiroOpcional(corpo, 'tempoRetiradaMax', 'O tempo máximo de retirada', 1),
     };
     const mudancas = Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined));
-    // Comissão e acessos da equipe ficam com o dono; o resto, com quem tem acesso a "Minha loja".
-    const soDono = 'permissoesCargos' in mudancas || 'funcoes' in mudancas || 'comissaoGarcons' in mudancas;
+    // Comissão, acessos da equipe e o jeito de atender as mesas ficam com o dono; o resto, com quem tem acesso a "Minha loja".
+    const soDono = 'permissoesCargos' in mudancas || 'funcoes' in mudancas || 'comissaoGarcons' in mudancas || 'cardapioMesa' in mudancas;
     return this.restaurantes.ajustar(await this.donoPara(usuario, 'loja', soDono), mudancas);
   }
 }
@@ -237,4 +238,13 @@ function lerWhatsApp(corpo: unknown): string | null | undefined {
   const numero = normalizarTelefone(texto);
   if (!numero) throw new BadRequestException('Informe um WhatsApp válido com DDD.');
   return numero;
+}
+
+/** { "cardapioMesa": "digital" } (o cliente pede pelo QR Code) ou "manual" (o garçom anota e lança no painel). */
+function lerCardapioMesa(corpo: unknown): 'digital' | 'manual' | undefined {
+  const valor = (corpo as Record<string, unknown> | null)?.cardapioMesa;
+  if (valor === undefined) return undefined;
+  if (valor !== 'digital' && valor !== 'manual')
+    throw new BadRequestException('Escolha o cardápio das mesas: digital ou manual.');
+  return valor;
 }

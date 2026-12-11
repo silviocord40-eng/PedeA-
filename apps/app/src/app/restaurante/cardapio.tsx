@@ -3,10 +3,11 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type Cardapio, ErroApi, type ItemCardapio } from '@/lib/api';
+import { abrirDaApi } from '@/lib/abrir-link';
+import { api, type Cardapio, type CardapioMesa, ErroApi, type ItemCardapio, type MeuRestaurante } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
@@ -16,13 +17,41 @@ export default function CardapioTela() {
   const [erro, setErro] = useState<string | null>(null);
   const [novaCategoria, setNovaCategoria] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [loja, setLoja] = useState<MeuRestaurante | null>(null);
+  const [mudandoMesa, setMudandoMesa] = useState(false);
 
   const carregar = useCallback(() => {
     if (!token) return;
     api<Cardapio>('/restaurantes/meu/cardapio', { token })
       .then(setCardapio)
       .catch((e) => setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.'));
+    api<MeuRestaurante>('/restaurantes/meu', { token })
+      .then(setLoja)
+      .catch(() => {});
   }, [token]);
+
+  async function escolherCardapioMesa(cardapioMesa: CardapioMesa) {
+    if (!loja || loja.cardapioMesa === cardapioMesa) return;
+    setErro(null);
+    setMudandoMesa(true);
+    try {
+      await api('/restaurantes/meu', { metodo: 'PATCH', token, corpo: { cardapioMesa } });
+      setLoja({ ...loja, cardapioMesa });
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setMudandoMesa(false);
+    }
+  }
+
+  async function abrir(caminho: string) {
+    setErro(null);
+    try {
+      await abrirDaApi(caminho);
+    } catch {
+      setErro('Não foi possível abrir o cardápio. Tente de novo.');
+    }
+  }
 
   useFocusEffect(carregar);
 
@@ -91,6 +120,53 @@ export default function CardapioTela() {
       </ThemedText>
       <Botao titulo="Novo item" onPress={() => router.push('/restaurante/item')} />
 
+      {loja ? (
+        <Cartao>
+          <ThemedText type="smallBold">Atendimento das mesas</ThemedText>
+          <Pilulas
+            opcoes={OPCOES_CARDAPIO_MESA}
+            valor={loja.cardapioMesa}
+            desativado={!loja.acesso.dono || mudandoMesa}
+            aoEscolher={escolherCardapioMesa}
+          />
+          <ThemedText type="small" themeColor="textSecondary">
+            {loja.cardapioMesa === 'manual'
+              ? 'Cardápio manual: o cliente recebe o cardápio impresso e o garçom anota o pedido e lança no app, em Pedidos > Mesas. O QR Code da mesa só mostra o cardápio e a comanda.'
+              : 'Cardápio digital: o cliente escaneia o QR Code da mesa, escolhe no cardápio e o pedido chega direto em Pedidos.'}
+          </ThemedText>
+          {!loja.acesso.dono ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              Só o dono do restaurante pode mudar esta opção.
+            </ThemedText>
+          ) : null}
+          <ThemedText type="smallBold" style={{ marginTop: Spacing.two }}>
+            Cardápio impresso
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Com os itens e categorias ativos, nomes, descrições e preços.
+            {loja.situacao !== 'aprovado' ? ' Disponível depois que o cadastro da loja for aprovado.' : ''}
+          </ThemedText>
+          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+            <View style={{ flex: 1 }}>
+              <Botao
+                titulo="Imprimir cardápio"
+                variante="secundario"
+                desativado={loja.situacao !== 'aprovado'}
+                onPress={() => abrir(`/lojas/${loja.id}/cardapio/imprimir`)}
+              />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Botao
+                titulo="Baixar PDF"
+                variante="secundario"
+                desativado={loja.situacao !== 'aprovado'}
+                onPress={() => abrir(`/lojas/${loja.id}/cardapio/pdf`)}
+              />
+            </View>
+          </View>
+        </Cartao>
+      ) : null}
+
       {vazio ? (
         <ThemedText type="small" themeColor="textSecondary">
           Comece criando categorias (ex.: Pratos, Bebidas) e depois os itens.
@@ -130,6 +206,11 @@ export default function CardapioTela() {
     </Tela>
   );
 }
+
+const OPCOES_CARDAPIO_MESA: { valor: CardapioMesa; rotulo: string }[] = [
+  { valor: 'digital', rotulo: 'Cardápio digital (QR Code)' },
+  { valor: 'manual', rotulo: 'Cardápio manual (garçom)' },
+];
 
 function Secao({
   titulo,

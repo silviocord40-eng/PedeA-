@@ -73,6 +73,7 @@ export function ItemParaEscolher({
   aoMudar,
   mostrarFidelidade = false,
   saldo,
+  soLeitura = false,
 }: {
   item: ItemCardapio;
   escolha?: { quantidade: number; adicionais: string[] };
@@ -81,6 +82,8 @@ export function ItemParaEscolher({
   mostrarFidelidade?: boolean;
   /** Quanto o cliente logado já comprou do produto. */
   saldo?: SaldoFidelidade;
+  /** Só mostra o produto e o preço, sem escolher (mesa com cardápio manual: o pedido é com o garçom). */
+  soLeitura?: boolean;
 }) {
   const tema = useTheme();
   const comFidelidade = mostrarFidelidade && !!item.fidelidadeMeta;
@@ -138,7 +141,7 @@ export function ItemParaEscolher({
         <ThemedText type="smallBold" style={{ flex: 1 }}>
           {formatarPreco(item.precoCentavos + extrasDe(item, adicionais))}
         </ThemedText>
-        {quantidade === 0 ? (
+        {soLeitura ? null : quantidade === 0 ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Escolher ${item.nome}`}
