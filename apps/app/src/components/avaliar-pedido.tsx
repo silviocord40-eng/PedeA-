@@ -41,6 +41,9 @@ export function AvaliarPedido({
         <ThemedText type="smallBold" style={{ color: tema.success }}>
           ✓ Obrigado pela avaliação!
         </ThemedText>
+        <ThemedText type="small" themeColor="textSecondary">
+          O pedido sai da tela da loja e continua guardado em Meus pedidos.
+        </ThemedText>
       </Cartao>
     );
   }
