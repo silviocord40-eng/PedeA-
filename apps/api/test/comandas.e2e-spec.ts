@@ -229,6 +229,25 @@ describe('comanda de cada pedido para o caixa', () => {
     expect((await comandas()).comandas).toHaveLength(0);
   });
 
+  it('mesa: pedido de quem está logado no app entra em Meus pedidos; sem login, pede do mesmo jeito', async () => {
+    const { dono, itemId } = await preparar();
+    const mesa = await http().post('/restaurantes/meu/mesas').set('Authorization', dono).send({ numero: '3' }).expect(201);
+    const codigo = mesa.body.link.split('/').at(-1);
+    const cliente = await entrar('27966660081', 'Maria');
+
+    const logado = await http()
+      .post(`/mesas/${codigo}/pedidos`)
+      .set('Authorization', cliente)
+      .send({ itens: [{ itemId }] })
+      .expect(201);
+    await http().post(`/mesas/${codigo}/pedidos`).send({ itens: [{ itemId }] }).expect(201);
+    // Token vencido ou inválido não impede o pedido.
+    await http().post(`/mesas/${codigo}/pedidos`).set('Authorization', 'Bearer invalido').send({ itens: [{ itemId }] }).expect(201);
+
+    const meus = await http().get('/pedidos').set('Authorization', cliente).expect(200);
+    expect(meus.body.map((p: { id: string; modo: string }) => [p.id, p.modo])).toEqual([[logado.body.id, 'mesa']]);
+  });
+
   it('o caixa acessa as comandas; o garçom, não', async () => {
     const { dono, pedir, comandas } = await preparar();
     await pedir({ formaPagamento: 'dinheiro' });
