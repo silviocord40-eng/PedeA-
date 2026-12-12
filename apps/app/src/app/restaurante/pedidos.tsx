@@ -45,10 +45,7 @@ function proximo(p: Pedido): { status: StatusPedido; titulo: string } | null {
     case 'pago':
     case 'recebido':
       return { status: 'aceito', titulo: 'Aceitar' };
-    case 'aceito':
-      return { status: 'em_preparo', titulo: 'Começar preparo' };
-    case 'em_preparo':
-      return { status: 'pronto', titulo: 'Marcar como pronto' };
+    // Na cozinha, começar o preparo e marcar como pronto é só no painel da cozinha.
     case 'pronto':
       if (p.modo === 'mesa') return { status: 'servido', titulo: 'Marcar como servido' };
       if (p.modo === 'retirada') return { status: 'entregue', titulo: 'Cliente retirou' };
@@ -385,6 +382,11 @@ function CartaoPedido({
       ) : null}
 
       {passo ? <Botao titulo={passo.titulo} carregando={ocupado} onPress={() => mudar(passo.status)} /> : null}
+      {pedido.status === 'aceito' || pedido.status === 'em_preparo' ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Na cozinha: só a cozinha começa o preparo e marca como pronto, pelo painel da cozinha.
+        </ThemedText>
+      ) : null}
 
       {pedido.modo === 'delivery' && pedido.status === 'pronto' ? (
         <View style={{ gap: Spacing.two }}>

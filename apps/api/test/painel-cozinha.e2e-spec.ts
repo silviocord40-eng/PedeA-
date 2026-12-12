@@ -97,7 +97,17 @@ describe('painel da cozinha', () => {
     const aceitoEm = new Date(fila[0].statusDesde).getTime();
     expect(aceitoEm).toBeGreaterThanOrEqual(new Date(fila[0].criadoEm).getTime());
 
+    // Com o pedido na cozinha, quem cuida só dos pedidos (o garçom) não começa o preparo nem marca como pronto.
+    await http()
+      .post('/restaurantes/meu/funcionarios')
+      .set('Authorization', dono)
+      .send({ nome: 'Leo', cargo: 'garcom', telefone: '27922220081', senha: 'segredo1' })
+      .expect(201);
+    const garcom = `Bearer ${(await http().post('/auth/login').send({ telefone: '27922220081', senha: 'segredo1' }).expect(200)).body.token}`;
+    await mudar(garcom, 'em_preparo').expect(403);
+
     await mudar(cozinha, 'em_preparo').expect(200);
+    await mudar(garcom, 'pronto').expect(403);
     fila = (await http().get('/restaurantes/meu/pedidos').set('Authorization', cozinha).expect(200)).body;
     expect(fila[0].status).toBe('em_preparo');
     expect(new Date(fila[0].statusDesde).getTime()).toBeGreaterThanOrEqual(aceitoEm);
