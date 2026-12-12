@@ -38,6 +38,11 @@ export default function CarrinhoTela() {
   const [nome, setNome] = useState('');
   const [endereco, setEndereco] = useState<EnderecoEscolhido>({ endereco: '', latitude: null, longitude: null });
   const [complemento, setComplemento] = useState('');
+  // Na entrega o cliente sempre responde se está em casa. Em casa: o endereço do cadastro. Fora de casa: onde ele está
+  // agora, que vale só para este pedido e não troca o endereço salvo.
+  const [emCasa, setEmCasa] = useState<'sim' | 'nao' | null>(null);
+  const [enderecoFora, setEnderecoFora] = useState<EnderecoEscolhido>({ endereco: '', latitude: null, longitude: null });
+  const [complementoFora, setComplementoFora] = useState('');
   const [forma, setForma] = useState<FormaPagamento>('pix_entrega');
   const [troco, setTroco] = useState('');
   const [cpf, setCpf] = useState('');
@@ -66,8 +71,11 @@ export default function CarrinhoTela() {
   // Ao entrar com o celular, o cadastro do cliente preenche nome e endereço.
   // Entrou só com o celular e já tinha endereço: mostra o salvo (mascarado) e o pedido usa o completo, no servidor.
   const enderecoSalvo = usuario?.mascarado && usuario.endereco ? usuario.endereco : null;
-  const [outroEndereco, setOutroEndereco] = useState(false);
-  const usarSalvo = !!enderecoSalvo && !outroEndereco;
+  const foraDeCasa = emCasa === 'nao';
+  const usarSalvo = !!enderecoSalvo && emCasa === 'sim';
+  // O endereço deste pedido: o de casa ou o de onde o cliente está agora.
+  const enderecoPedido = foraDeCasa ? enderecoFora : endereco;
+  const complementoPedido = foraDeCasa ? complementoFora : complemento;
 
   useEffect(() => {
     if (!usuario || usuario.mascarado) return;
@@ -118,13 +126,13 @@ export default function CarrinhoTela() {
   const [cotacao, setCotacao] = useState<
     { taxaEntregaCentavos: number; distanciaMetros: number | null } | { erro: string } | null
   >(null);
-  const { latitude, longitude } = endereco;
-  const textoEndereco = endereco.endereco.trim();
+  const { latitude, longitude } = enderecoPedido;
+  const textoEndereco = enderecoPedido.endereco.trim();
   // Confere o endereço assim que o cliente o informa (escolhido no mapa, digitado ou o salvo no cadastro), para
   // avisar antes do pagamento se ele fica fora da área que o restaurante atende.
   useEffect(() => {
     setCotacao(null);
-    if (!medeDistancia || tipo === 'retirada') return;
+    if (!medeDistancia || tipo === 'retirada' || emCasa === null) return;
     const temPonto = latitude != null && longitude != null;
     const ponto = temPonto ? { latitude, longitude } : {};
     let chamada: (() => Promise<{ taxaEntregaCentavos: number; distanciaMetros: number | null }>) | null = null;
@@ -160,7 +168,7 @@ export default function CarrinhoTela() {
       cancelado = true;
       clearTimeout(espera);
     };
-  }, [medeDistancia, tipo, usarSalvo, latitude, longitude, textoEndereco, token, carrinho.restauranteId]);
+  }, [medeDistancia, tipo, emCasa, usarSalvo, latitude, longitude, textoEndereco, token, carrinho.restauranteId]);
 
   // Na retirada não há dinheiro: se estava escolhido, troca para Pix na retirada.
   useEffect(() => {
@@ -208,7 +216,8 @@ export default function CarrinhoTela() {
   // O gateway pede o CPF de quem paga; depois do primeiro pagamento, fica salvo.
   const pedeCpf = pagaPeloApp && !!loja?.cpfNoPagamentoOnline && !usuario?.temCpf;
   const cpfOk = !pedeCpf || cpf.replace(/\D/g, '').length === 11;
-  const enderecoOk = retirada || usarSalvo || endereco.endereco.trim().length >= 5;
+  const faltaEmCasa = !retirada && !!token && !!usuario && emCasa === null;
+  const enderecoOk = retirada || (emCasa !== null && (usarSalvo || enderecoPedido.endereco.trim().length >= 5));
 
   /** Volta ao cardápio do restaurante, sem perder o que já está no carrinho. */
   function continuar() {
@@ -234,9 +243,12 @@ export default function CarrinhoTela() {
             : usarSalvo
               ? { usarEnderecoSalvo: true }
               : {
-                  endereco: endereco.endereco.trim(),
-                  complemento: complemento.trim() || undefined,
-                  ...(endereco.latitude != null ? { latitude: endereco.latitude, longitude: endereco.longitude } : {}),
+                  ...(foraDeCasa ? { foraDeCasa: true } : {}),
+                  endereco: enderecoPedido.endereco.trim(),
+                  complemento: complementoPedido.trim() || undefined,
+                  ...(enderecoPedido.latitude != null
+                    ? { latitude: enderecoPedido.latitude, longitude: enderecoPedido.longitude }
+                    : {}),
                 }),
           formaPagamento: forma,
           ...(pedeCpf ? { cpf: cpf.replace(/\D/g, '') } : {}),
@@ -312,7 +324,9 @@ export default function CarrinhoTela() {
                 : taxaPendente
                 ? usarSalvo
                   ? 'Pela distância'
-                  : 'Escolha o endereço'
+                  : emCasa === null
+                    ? 'Diga onde entregar'
+                    : 'Escolha o endereço'
                 : taxa
                   ? formatarPreco(taxa)
                   : 'Grátis'}
@@ -455,9 +469,43 @@ export default function CarrinhoTela() {
                 </ThemedText>
               </Pressable>
             </View>
-            {retirada ? null : usarSalvo ? (
+            {retirada ? null : (
               <View style={{ gap: Spacing.one }}>
-                <ThemedText type="smallBold">Entregar em</ThemedText>
+                <ThemedText type="smallBold">Você está em casa agora?</ThemedText>
+                <Pilulas
+                  opcoes={[
+                    { valor: 'sim' as const, rotulo: 'Sim, estou em casa' },
+                    { valor: 'nao' as const, rotulo: 'Não, estou em outro lugar' },
+                  ]}
+                  valor={emCasa}
+                  aoEscolher={setEmCasa}
+                />
+              </View>
+            )}
+            {retirada || emCasa === null ? null : foraDeCasa ? (
+              <>
+                <CampoEndereco
+                  rotulo="Onde você está agora?"
+                  valor={enderecoFora}
+                  aoMudar={setEnderecoFora}
+                  token={token}
+                  cidade={loja?.cidade}
+                  uf={loja?.uf}
+                />
+                {foraDaArea ? <Erro mensagem={foraDaArea} /> : null}
+                <Campo
+                  rotulo="Complemento (opcional)"
+                  placeholder="Empresa, sala, ponto de referência"
+                  value={complementoFora}
+                  onChangeText={setComplementoFora}
+                />
+                <ThemedText type="small" themeColor="textSecondary">
+                  Este endereço vale só para este pedido. O endereço da sua casa continua salvo.
+                </ThemedText>
+              </>
+            ) : usarSalvo ? (
+              <View style={{ gap: Spacing.one }}>
+                <ThemedText type="smallBold">Entregar em casa</ThemedText>
                 <ThemedText>
                   {enderecoSalvo}
                   {usuario.complemento ? ' (com o complemento salvo)' : ''}
@@ -466,22 +514,11 @@ export default function CarrinhoTela() {
                   Por segurança, parte do endereço fica escondida. O restaurante recebe o endereço completo.
                 </ThemedText>
                 {foraDaArea ? <Erro mensagem={foraDaArea} /> : null}
-                <Pressable accessibilityRole="button" onPress={() => setOutroEndereco(true)}>
-                  <ThemedText type="small" style={{ color: tema.primary }}>
-                    Entregar em outro endereço
-                  </ThemedText>
-                </Pressable>
               </View>
             ) : (
               <>
-                {enderecoSalvo ? (
-                  <Pressable accessibilityRole="button" onPress={() => setOutroEndereco(false)}>
-                    <ThemedText type="small" style={{ color: tema.primary }}>
-                      Usar o endereço salvo ({enderecoSalvo})
-                    </ThemedText>
-                  </Pressable>
-                ) : null}
                 <CampoEndereco
+                  rotulo="Endereço da sua casa"
                   valor={endereco}
                   aoMudar={setEndereco}
                   token={token}
@@ -513,6 +550,11 @@ export default function CarrinhoTela() {
       />
 
 
+      {faltaEmCasa ? (
+        <ThemedText type="small" style={{ color: tema.danger }}>
+          Responda se você está em casa para fechar o pedido.
+        </ThemedText>
+      ) : null}
       {brindesSemResposta.length ? (
         <ThemedText type="small" style={{ color: tema.danger }}>
           Responda se quer usar seu brinde de {brindesSemResposta.map((b) => b.nome).join(', ')} para fechar o pedido.

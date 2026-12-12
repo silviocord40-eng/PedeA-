@@ -150,6 +150,9 @@ export class ClientePedidosController {
         observacao: textoOpcional(corpo, 'observacao'),
         usarEnderecoSalvo:
           (corpo as Record<string, unknown> | null)?.usarEnderecoSalvo === true,
+        // O cliente disse que não está em casa: o endereço vale só para este pedido.
+        foraDeCasa:
+          (corpo as Record<string, unknown> | null)?.foraDeCasa === true,
         usarBrindes: lerUsarBrindes(corpo),
       },
       acesso,

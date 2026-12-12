@@ -283,6 +283,27 @@ describe('cadastro do cliente e endereço pelo Google Maps', () => {
       enderecoEntrega: expect.stringContaining('Sete de Setembro, 100'),
       complementoEntrega: 'Apto 303',
     });
+    // Fora de casa: entrega onde a cliente está agora, e o endereço de casa continua salvo.
+    const noTrabalho = await http()
+      .post('/pedidos')
+      .set('Authorization', t1)
+      .send({
+        restauranteId: r.body.id,
+        itens: [{ itemId: item.body.id, quantidade: 1 }],
+        formaPagamento: 'dinheiro',
+        foraDeCasa: true,
+        endereco: 'Av. Champagnat, 500 - Praia da Costa, Vila Velha - ES',
+        complemento: 'Sala 12',
+      })
+      .expect(201);
+    expect(noTrabalho.body).toMatchObject({
+      enderecoEntrega: 'Av. Champagnat, 500 - Praia da Costa, Vila Velha - ES',
+      complementoEntrega: 'Sala 12',
+    });
+    expect((await http().get('/auth/eu').set('Authorization', t1)).body).toMatchObject({
+      endereco: 'R. Sete de Setembro, 100 - Centro, Vila Velha - ES, 29100-300',
+      complemento: 'Apto 303',
+    });
     // A sessão só com o celular não entra nas outras áreas.
     await http().get('/restaurantes/meu').set('Authorization', t1).expect(403);
     await http().get('/entregador/entregas').set('Authorization', t1).expect(403);
@@ -309,7 +330,7 @@ describe('cadastro do cliente e endereço pelo Google Maps', () => {
       .expect(200);
     // Pedido antigo: sem endereço completo nem código; não dá para cancelar.
     const lista = (await http().get('/pedidos').set('Authorization', t2).expect(200)).body;
-    expect(lista[0]).toMatchObject({
+    expect(lista.find((p: { id: string }) => p.id === antigo.body.id)).toMatchObject({
       mascarado: true,
       enderecoEntrega: 'R. Sete de Setembro, 1** - Centro, Vila Velha - ES',
       complementoEntrega: null,
