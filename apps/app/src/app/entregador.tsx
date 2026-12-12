@@ -29,13 +29,19 @@ export default function EntregadorTela() {
     if (!token) return;
     try {
       const l = await api<Entrega[]>('/entregador/entregas', { token });
-      const emRota = l.filter((e) => e.status === 'em_rota');
+      // Avisa (no navegador) quando um pedido dele fica pronto para buscar ou sai para entrega.
+      const avisaveis = l.filter((e) => e.status === 'pronto' || e.status === 'em_rota');
+      const chave = (e: Entrega) => `${e.id}:${e.status}`;
       if (conhecidas.current) {
-        const chegaram = emRota.filter((e) => !conhecidas.current!.has(e.id));
-        for (const e of chegaram) avisar(`Nova entrega #${e.numero}`, `${e.restaurante} → ${e.enderecoEntrega ?? ''}`);
+        const chegaram = avisaveis.filter((e) => !conhecidas.current!.has(chave(e)));
+        for (const e of chegaram)
+          if (e.status === 'pronto')
+            avisar(`Pedido #${e.numero} pronto para buscar`, `${e.restaurante} → ${e.enderecoEntrega ?? ''}`, { som: true });
+          else if (!conhecidas.current.has(`${e.id}:pronto`))
+            avisar(`Nova entrega #${e.numero}`, `${e.restaurante} → ${e.enderecoEntrega ?? ''}`);
         if (chegaram.length) setNovas((n) => [...n, ...chegaram.map((e) => e.id)]);
       }
-      conhecidas.current = new Set(emRota.map((e) => e.id));
+      conhecidas.current = new Set(avisaveis.map(chave));
       setLista(l);
       setErro(null);
     } catch (e) {
@@ -50,6 +56,8 @@ export default function EntregadorTela() {
   useIntervalo(carregar, 10000);
 
   const emRota = lista?.filter((e) => e.status === 'em_rota') ?? [];
+  const paraBuscar = lista?.filter((e) => e.status === 'pronto') ?? [];
+  const naCozinha = lista?.filter((e) => e.status === 'aceito' || e.status === 'em_preparo') ?? [];
   const feitas = lista?.filter((e) => e.status === 'entregue') ?? [];
   const gps = useEnviarLocalizacao(emRota.length > 0, token);
 
@@ -84,10 +92,43 @@ export default function EntregadorTela() {
       ) : null}
       <Erro mensagem={erro} />
       {!lista && !erro ? <ActivityIndicator /> : null}
-      {lista && emRota.length === 0 ? (
+      {lista && emRota.length + paraBuscar.length + naCozinha.length === 0 ? (
         <ThemedText themeColor="textSecondary">
-          Nenhuma entrega agora. Quando o restaurante mandar uma, ela aparece aqui.
+          Nenhuma entrega agora. Quando o restaurante escolher você para um pedido, ele aparece aqui.
         </ThemedText>
+      ) : null}
+      {paraBuscar.map((e) => (
+        <CartaoParaBuscar
+          key={e.id}
+          entrega={e}
+          nova={novas.includes(e.id)}
+          token={token!}
+          aoSair={() => {
+            setNovas((n) => n.filter((id) => id !== e.id));
+            carregar();
+          }}
+        />
+      ))}
+      {naCozinha.length > 0 ? (
+        <>
+          <ThemedText type="smallBold">Na cozinha</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Você vai levar estes pedidos. Avisamos quando ficarem prontos.
+          </ThemedText>
+          {naCozinha.map((e) => (
+            <Cartao key={e.id}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+                <ThemedText type="smallBold" style={{ flex: 1 }}>
+                  Pedido #{e.numero} · {e.restaurante}
+                </ThemedText>
+                <Selo texto={e.status === 'em_preparo' ? 'Em preparo' : 'Na fila'} cor={tema.textSecondary} />
+              </View>
+              <ThemedText type="small" themeColor="textSecondary">
+                {e.enderecoEntrega}
+              </ThemedText>
+            </Cartao>
+          ))}
+        </>
       ) : null}
       {emRota.map((e) => (
         <CartaoEntrega
@@ -228,6 +269,59 @@ function CartaoEntrega({
       />
       <Erro mensagem={erro} />
       <Botao titulo="Confirmar entrega" carregando={ocupado} desativado={codigo.length !== 4} onPress={confirmar} />
+    </Cartao>
+  );
+}
+
+/** Pedido pronto no restaurante, esperando o entregador escolhido buscar. */
+function CartaoParaBuscar({
+  entrega,
+  nova,
+  token,
+  aoSair,
+}: {
+  entrega: Entrega;
+  nova: boolean;
+  token: string;
+  aoSair: () => void;
+}) {
+  const tema = useTheme();
+  const [erro, setErro] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+
+  async function sair() {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await api(`/entregador/entregas/${entrega.id}/saiu`, { metodo: 'POST', token });
+      aoSair();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <Cartao>
+      {nova ? (
+        <ThemedText type="smallBold" style={{ color: tema.primary }}>
+          Pronto para buscar!
+        </ThemedText>
+      ) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+        <ThemedText type="smallBold" style={{ flex: 1 }}>
+          Pedido #{entrega.numero} · {entrega.restaurante}
+        </ThemedText>
+        <Selo texto="Pronto" cor={tema.success} />
+      </View>
+      <ThemedText type="smallBold">Buscar em</ThemedText>
+      <ThemedText>{entrega.enderecoRestaurante}</ThemedText>
+      <ThemedText type="smallBold">Entregar em</ThemedText>
+      <ThemedText>{entrega.enderecoEntrega}</ThemedText>
+      {entrega.complementoEntrega ? <ThemedText>{entrega.complementoEntrega}</ThemedText> : null}
+      <Erro mensagem={erro} />
+      <Botao titulo="Peguei o pedido, saí para entrega" carregando={ocupado} onPress={sair} />
     </Cartao>
   );
 }

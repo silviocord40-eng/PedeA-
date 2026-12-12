@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AtivarAvisos } from '@/components/ativar-avisos';
 import { ThemedText } from '@/components/themed-text';
@@ -207,6 +207,8 @@ const statusFinal = (s: StatusPedido) => STATUS_FINAIS.includes(s);
 
 /** Status que a cozinha marca: o painel mostra há quanto tempo o pedido está em cada um. */
 const NA_COZINHA: StatusPedido[] = ['aceito', 'em_preparo', 'pronto'];
+/** Enquanto o delivery está no restaurante, dá para escolher o entregador; ele é avisado quando ficar pronto. */
+const ESCOLHE_ENTREGADOR: StatusPedido[] = ['recebido', ...NA_COZINHA];
 const haQuanto = (minutos: number) => (minutos < 1 ? 'agora' : `há ${duracao(minutos)}`);
 
 function CartaoPedido({
@@ -230,7 +232,6 @@ function CartaoPedido({
   const tema = useTheme();
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [entregadorId, setEntregadorId] = useState<string | null>(null);
   const [codigo, setCodigo] = useState('');
   const [excluindo, setExcluindo] = useState(false);
   const [cancelando, setCancelando] = useState(false);
@@ -263,6 +264,23 @@ function CartaoPedido({
     try {
       await api(`/restaurantes/meu/pedidos/${pedido.id}`, { metodo: 'DELETE', token });
       setExcluindo(false);
+      aoMudar();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function trocarEntregador(entregadorId: string) {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await api(`/restaurantes/meu/pedidos/${pedido.id}/entregador`, {
+        metodo: 'POST',
+        token,
+        corpo: { entregadorId: entregadorId || null },
+      });
       aoMudar();
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
@@ -388,7 +406,7 @@ function CartaoPedido({
         </ThemedText>
       ) : null}
 
-      {pedido.modo === 'delivery' && pedido.status === 'pronto' ? (
+      {pedido.modo === 'delivery' && ESCOLHE_ENTREGADOR.includes(pedido.status) ? (
         <View style={{ gap: Spacing.two }}>
           <ThemedText type="smallBold">Quem vai entregar?</ThemedText>
           {entregadores.length === 0 ? (
@@ -403,37 +421,28 @@ function CartaoPedido({
               />
             </>
           ) : (
-            <View style={estilos.chips}>
-              {entregadores.map((e) => (
-                <Pressable
-                  key={e.id}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: entregadorId === e.id }}
-                  onPress={() => setEntregadorId(e.id)}
-                  style={[
-                    estilos.chip,
-                    {
-                      borderColor: entregadorId === e.id ? tema.primary : tema.border,
-                      backgroundColor: entregadorId === e.id ? tema.primary : 'transparent',
-                    },
-                  ]}>
-                  <ThemedText
-                    type="small"
-                    style={{
-                      color: entregadorId === e.id ? tema.onPrimary : tema.text,
-                    }}>
-                    {e.nome}
-                  </ThemedText>
-                </Pressable>
-              ))}
-            </View>
+            <>
+              <Pilulas
+                opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...entregadores.map((e) => ({ valor: e.id, rotulo: e.nome }))]}
+                valor={pedido.entregador?.id ?? ''}
+                desativado={ocupado}
+                aoEscolher={trocarEntregador}
+              />
+              <ThemedText type="small" themeColor="textSecondary">
+                {pedido.entregador
+                  ? pedido.status === 'pronto'
+                    ? `${pedido.entregador.nome} foi avisado que o pedido está pronto para buscar.`
+                    : `${pedido.entregador.nome} recebe um aviso no celular quando o pedido ficar pronto.`
+                  : 'Escolha já: o entregador recebe um aviso no celular quando o pedido ficar pronto.'}
+              </ThemedText>
+            </>
           )}
-          {entregadores.length > 0 ? (
+          {pedido.status === 'pronto' && entregadores.length > 0 ? (
             <Botao
               titulo="Saiu para entrega"
               carregando={ocupado}
-              desativado={!entregadorId}
-              onPress={() => entregadorId && mudar('em_rota', { entregadorId })}
+              desativado={!pedido.entregador}
+              onPress={() => mudar('em_rota')}
             />
           ) : null}
         </View>
@@ -531,11 +540,4 @@ function CartaoPedido({
 
 const estilos = StyleSheet.create({
   topo: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  chip: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
 });

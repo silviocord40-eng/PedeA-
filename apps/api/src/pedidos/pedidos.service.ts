@@ -606,13 +606,15 @@ export class PedidosService {
       pedido.modo === 'delivery' &&
       pedido.status === 'pronto'
     ) {
-      if (!extras.entregadorId)
+      // Vale o entregador escolhido agora ou o que já tinha sido escolhido antes (e avisado quando ficou pronto).
+      const escolhido = extras.entregadorId ?? pedido.entregadorId;
+      if (!escolhido)
         throw new BadRequestException(
           'Escolha o entregador que vai levar o pedido.',
         );
       const entregador = await this.entregadoresService.doRestaurante(
         restauranteId,
-        extras.entregadorId,
+        escolhido,
       );
       campos.entregadorId = entregador.id;
     }
@@ -781,7 +783,7 @@ export class PedidosService {
       .then((l) => l.map((e) => e.id));
   }
 
-  /** Entregas em rota com este entregador, e as entregues nas últimas 12 horas. */
+  /** Entregas deste entregador: as que vai buscar (na cozinha ou prontas), em rota, e as entregues nas últimas 12 horas. */
   async entregasDoEntregador(usuario: Usuario) {
     const ids = await this.cadastrosDoEntregador(usuario);
     if (ids.length === 0)
@@ -800,7 +802,13 @@ export class PedidosService {
       .where(
         and(
           inArray(pedidos.entregadorId, ids),
-          inArray(pedidos.status, ['em_rota', 'entregue']),
+          inArray(pedidos.status, [
+            'aceito',
+            'em_preparo',
+            'pronto',
+            'em_rota',
+            'entregue',
+          ]),
           gte(pedidos.criadoEm, desde),
         ),
       )
@@ -1353,6 +1361,63 @@ export class PedidosService {
     return atualizado;
   }
 
+  /**
+   * Escolhe (ou tira, com null) o entregador de um delivery antes de sair para entrega.
+   * Ele é avisado quando o pedido ficar pronto; se já estiver pronto, na hora.
+   */
+  async definirEntregadorDoPedido(
+    restauranteId: string,
+    pedidoId: string,
+    entregadorId: string | null,
+  ) {
+    const pedido = await this.buscar(pedidoId);
+    if (pedido.restauranteId !== restauranteId)
+      throw new NotFoundException('Pedido não encontrado.');
+    if (pedido.modo !== 'delivery')
+      throw new BadRequestException('Só pedidos de delivery têm entregador.');
+    if (!ESCOLHE_ENTREGADOR.includes(pedido.status))
+      throw new ConflictException(
+        statusFinal(pedido.status) || pedido.status === 'em_rota'
+          ? 'Este pedido já saiu para entrega ou foi encerrado.'
+          : 'Escolha o entregador depois que o pedido for aceito.',
+      );
+    const entregador = entregadorId
+      ? await this.entregadoresService.doRestaurante(
+          restauranteId,
+          entregadorId,
+        )
+      : null;
+    const [atualizado] = await this.db
+      .update(pedidos)
+      .set({ entregadorId: entregador?.id ?? null })
+      .where(and(eq(pedidos.id, pedido.id), eq(pedidos.status, pedido.status)))
+      .returning();
+    if (!atualizado)
+      throw new ConflictException(
+        'O pedido mudou enquanto você mexia nele. Atualize a tela.',
+      );
+    if (atualizado.entregadorId !== pedido.entregadorId)
+      this.notificacoes.aoEscolherEntregador(atualizado);
+    const [comItens] = await this.comItens([atualizado]);
+    return comItens;
+  }
+
+  /** O entregador escolhido pegou o pedido pronto no restaurante e saiu para entregar. */
+  async sairComoEntregador(usuario: Usuario, pedidoId: string) {
+    const ids = await this.cadastrosDoEntregador(usuario);
+    const pedido = await this.buscar(pedidoId);
+    if (!pedido.entregadorId || !ids.includes(pedido.entregadorId))
+      throw new NotFoundException('Pedido não encontrado.');
+    if (pedido.status !== 'pronto')
+      throw new ConflictException(
+        pedido.status === 'em_rota'
+          ? 'Este pedido já saiu para entrega.'
+          : 'O pedido ainda não está pronto.',
+      );
+    await this.mudarStatus(pedido, 'em_rota', 'entregador', usuario.id);
+    return this.detalhe(pedido.id);
+  }
+
   /** Garçom da mesa, se ainda estiver na equipe como garçom. */
   private async garcomDaMesa(restauranteId: string, garcomId: string | null) {
     if (!garcomId) return null;
@@ -1490,6 +1555,14 @@ function conferirCodigo(pedido: Pedido, codigo: string | undefined) {
 }
 
 /** A posição do entregador só aparece enquanto o pedido está em rota, e só se for recente (até 10 minutos). */
+/** Enquanto o pedido está no restaurante, dá para escolher ou trocar o entregador. */
+const ESCOLHE_ENTREGADOR: readonly StatusPedido[] = [
+  'recebido',
+  'aceito',
+  'em_preparo',
+  'pronto',
+];
+
 function publicarEntregador(
   e:
     | {

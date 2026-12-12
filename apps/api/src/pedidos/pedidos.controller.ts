@@ -332,6 +332,30 @@ export class RestaurantePedidosController {
     );
   }
 
+  /**
+   * Escolhe o entregador de um delivery antes de despachar: ele recebe o aviso quando o pedido ficar pronto.
+   * Ex.: { "entregadorId": "..." } ou { "entregadorId": null }.
+   */
+  @Post('pedidos/:id/entregador')
+  @HttpCode(200)
+  async entregadorDoPedido(
+    @UsuarioAtual() u: Usuario,
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+  ) {
+    const valor = (corpo as Record<string, unknown> | null | undefined)
+      ?.entregadorId;
+    if (valor !== null && typeof valor !== 'string')
+      throw new BadRequestException(
+        'Informe o entregador (entregadorId), ou null para tirar.',
+      );
+    return this.pedidos.definirEntregadorDoPedido(
+      await this.cardapio.restauranteDoDono(u.id, 'pedidos'),
+      id,
+      valor,
+    );
+  }
+
   /** Garçom padrão da mesa. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */
   @Patch('mesas/:id')
   async garcomDaMesa(
@@ -506,6 +530,13 @@ export class EntregadorController {
       throw new BadRequestException('Localização inválida.');
     }
     await this.pedidos.atualizarLocalizacao(u, latitude, longitude);
+  }
+
+  /** O entregador pegou o pedido pronto e saiu para entregar. */
+  @Post('entregas/:id/saiu')
+  @HttpCode(200)
+  saiu(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
+    return this.pedidos.sairComoEntregador(u, id);
   }
 
   /** Ex.: { "codigoEntrega": "1234" }. */
