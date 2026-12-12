@@ -49,7 +49,8 @@ const hora = (iso: string) => new Date(iso).toLocaleTimeString('pt-BR', { hour: 
 
 /** Tela do caixa: as comandas de cada pedido, para receber e fechar, e o fechamento do dia. */
 export default function CaixaTela() {
-  const { token } = useExigirLogin();
+  const { token, usuario, sair } = useExigirLogin();
+  const tema = useTheme();
   const [dia, setDia] = useState(hoje);
   const [dados, setDados] = useState<Caixa | null>(null);
   const [filtro, setFiltro] = useState<Filtro>('aberta');
@@ -99,6 +100,24 @@ export default function CaixaTela() {
       <ThemedText themeColor="textSecondary">
         Cada pedido que chega abre uma comanda. Ao receber o pagamento, escolha a forma e feche a comanda.
       </ThemedText>
+      {usuario ? (
+        <Cartao>
+          <View style={estilos.linha}>
+            <View style={{ flex: 1 }}>
+              <ThemedText type="small" themeColor="textSecondary">
+                No caixa agora
+              </ThemedText>
+              <ThemedText type="smallBold" style={{ color: tema.primary }}>
+                {usuario.nome}
+                {usuario.papel === 'restaurante' ? ' (dono)' : ''}
+              </ThemedText>
+            </View>
+            <View>
+              <Botao titulo="Trocar operador" variante="secundario" onPress={sair} />
+            </View>
+          </View>
+        </Cartao>
+      ) : null}
       <Pilulas
         opcoes={[
           { valor: 'comandas', rotulo: 'Comandas' },

@@ -15,6 +15,8 @@ import {
   type SituacaoCaixa,
 } from '@/lib/api';
 import { formatarPreco, lerPreco } from '@/lib/formatar';
+import { imprimirFechamento } from '@/lib/imprimir-fechamento';
+import { useSessao } from '@/lib/sessao';
 
 const dataHora = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -24,6 +26,8 @@ export function FechamentoCaixa({ token, atualizar }: { token: string | null | u
   const [situacao, setSituacao] = useState<SituacaoCaixa | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ultimo, setUltimo] = useState<CaixaTurno | null>(null);
+  const { usuario } = useSessao();
+  const imprimir = (c: CaixaTurno) => imprimirFechamento(c, situacao?.restauranteNome, usuario?.nome);
 
   const carregar = useCallback(async () => {
     if (!token) return;
@@ -41,7 +45,7 @@ export function FechamentoCaixa({ token, atualizar }: { token: string | null | u
   if (!situacao) return erro ? <Erro mensagem={erro} /> : <ActivityIndicator />;
   return (
     <>
-      {ultimo ? <ResultadoFechamento caixa={ultimo} titulo="Caixa fechado" /> : null}
+      {ultimo ? <ResultadoFechamento caixa={ultimo} titulo="Caixa fechado" aoImprimir={imprimir} /> : null}
       {situacao.aberto ? (
         <CaixaAberto
           caixa={situacao.aberto}
@@ -62,12 +66,13 @@ export function FechamentoCaixa({ token, atualizar }: { token: string | null | u
         />
       )}
       <Erro mensagem={erro} />
-      <Historico fechamentos={situacao.fechamentos.filter((f) => f.id !== ultimo?.id)} />
+      <Historico fechamentos={situacao.fechamentos.filter((f) => f.id !== ultimo?.id)} aoImprimir={imprimir} />
     </>
   );
 }
 
 function AbrirCaixa({ token, aoAbrir }: { token: string | null | undefined; aoAbrir: () => void }) {
+  const { usuario } = useSessao();
   const [fundo, setFundo] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -93,6 +98,11 @@ function AbrirCaixa({ token, aoAbrir }: { token: string | null | undefined; aoAb
         Abra o caixa no começo do turno com o dinheiro que fica na gaveta para troco. As comandas recebidas a partir de
         agora entram neste caixa.
       </ThemedText>
+      {usuario ? (
+        <ThemedText type="small">
+          O caixa será aberto em nome de <ThemedText type="smallBold">{usuario.nome}</ThemedText>.
+        </ThemedText>
+      ) : null}
       <Campo
         rotulo="Fundo de troco"
         placeholder="Ex.: 100,00"
@@ -251,8 +261,17 @@ function CaixaAberto({
   );
 }
 
-function ResultadoFechamento({ caixa, titulo }: { caixa: CaixaTurno; titulo?: string }) {
+function ResultadoFechamento({
+  caixa,
+  titulo,
+  aoImprimir,
+}: {
+  caixa: CaixaTurno;
+  titulo?: string;
+  aoImprimir: (c: CaixaTurno) => string | null;
+}) {
   const tema = useTheme();
+  const [erro, setErro] = useState<string | null>(null);
   const total = caixa.diferenca?.totalCentavos ?? 0;
   return (
     <Cartao>
@@ -293,11 +312,26 @@ function ResultadoFechamento({ caixa, titulo }: { caixa: CaixaTurno; titulo?: st
         {caixa.esperado?.app ? ` (${formatarPreco(caixa.esperado.app)} pelo app)` : ''}
       </ThemedText>
       {caixa.observacao ? <ThemedText type="small">Obs.: {caixa.observacao}</ThemedText> : null}
+      <Botao
+        titulo="Imprimir para assinar"
+        variante="secundario"
+        onPress={() => setErro(aoImprimir(caixa))}
+      />
+      <ThemedText type="small" themeColor="textSecondary">
+        Sai com as linhas de assinatura do operador de caixa e do dono ou gerente.
+      </ThemedText>
+      <Erro mensagem={erro} />
     </Cartao>
   );
 }
 
-function Historico({ fechamentos }: { fechamentos: CaixaTurno[] }) {
+function Historico({
+  fechamentos,
+  aoImprimir,
+}: {
+  fechamentos: CaixaTurno[];
+  aoImprimir: (c: CaixaTurno) => string | null;
+}) {
   const [aberto, setAberto] = useState<string | null>(null);
   const tema = useTheme();
   if (fechamentos.length === 0) return null;
@@ -307,7 +341,7 @@ function Historico({ fechamentos }: { fechamentos: CaixaTurno[] }) {
       {fechamentos.map((c) =>
         aberto === c.id ? (
           <Pressable key={c.id} onPress={() => setAberto(null)} accessibilityRole="button">
-            <ResultadoFechamento caixa={c} />
+            <ResultadoFechamento caixa={c} aoImprimir={aoImprimir} />
           </Pressable>
         ) : (
           <Pressable key={c.id} onPress={() => setAberto(c.id)} accessibilityRole="button">
