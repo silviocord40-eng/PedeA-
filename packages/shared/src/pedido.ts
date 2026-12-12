@@ -173,7 +173,7 @@ export function codigoEntregaConfere(esperado: string, informado: string): boole
 }
 
 /**
- * O que quem tem só o acesso "Painel da cozinha" pode fazer com um pedido: começar o preparo e marcar como pronto.
- * Aceitar, recusar, despachar, entregar e cancelar continuam com quem tem o acesso "Pedidos".
+ * O que só a cozinha (o acesso "Painel da cozinha") faz com um pedido: começar o preparo e marcar como pronto.
+ * Quem tem só o acesso "Pedidos" não muda esses status; aceitar, recusar, despachar, entregar e cancelar ficam com ele.
  */
 export const STATUS_DA_COZINHA: readonly StatusPedido[] = ['em_preparo', 'pronto'];
