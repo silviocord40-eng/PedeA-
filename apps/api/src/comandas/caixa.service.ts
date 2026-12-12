@@ -3,7 +3,7 @@ import { diaDaComanda, diferencasDoCaixa, FORMAS_CONFERIDAS, type FormaConferida
 import { and, desc, eq, gte, isNotNull, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { DB, type Db } from '../db/db.js';
-import { caixas, comandas, usuarios } from '../db/schema.js';
+import { caixas, comandas, restaurantes, usuarios } from '../db/schema.js';
 
 type Caixa = typeof caixas.$inferSelect;
 const FUSO_MS = 3 * 60 * 60 * 1000;
@@ -45,7 +45,14 @@ export class CaixaService {
       .from(comandas)
       .where(and(eq(comandas.restauranteId, restauranteId), eq(comandas.situacao, 'aberta')))
       .limit(1);
+    const [loja] = await this.db
+      .select({ nome: restaurantes.nome })
+      .from(restaurantes)
+      .where(eq(restaurantes.id, restauranteId))
+      .limit(1);
     return {
+      /** Nome da loja, para o cabeçalho do fechamento impresso. */
+      restauranteNome: loja?.nome ?? null,
       aberto: aberto ? { ...aberto, esperado: await this.calcularEsperado(aberto) } : null,
       temComandasAbertas: abertas.length > 0,
       fechamentos: await this.lista(restauranteId, false),

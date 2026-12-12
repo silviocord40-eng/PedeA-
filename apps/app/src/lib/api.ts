@@ -801,6 +801,8 @@ export interface CaixaTurno {
 }
 
 export interface SituacaoCaixa {
+  /** Nome da loja, para o cabeçalho do fechamento impresso. */
+  restauranteNome?: string | null;
   aberto: CaixaTurno | null;
   temComandasAbertas: boolean;
   fechamentos: CaixaTurno[];
