@@ -47,10 +47,10 @@ export class NotificacoesService {
   ) {}
 
   async registrar(usuarioId: string, token: string, plataforma: string) {
-    await this.db
-      .insert(dispositivos)
-      .values({ usuarioId, token, plataforma })
-      .onConflictDoUpdate({ target: dispositivos.token, set: { usuarioId, plataforma } });
+    await this.db.insert(dispositivos).values({ usuarioId, token, plataforma }).onConflictDoUpdate({
+      target: dispositivos.token,
+      set: { usuarioId, plataforma },
+    });
   }
 
   async remover(usuarioId: string, token: string) {
@@ -63,7 +63,13 @@ export class NotificacoesService {
   }
 
   /** O cliente da mesa pediu, pelo QR Code, para fechar a comanda: atualiza os painéis e avisa o dono. */
-  aoPedirFechamento(dados: { restauranteId: string; pedidoId: string; mesa: string; totalCentavos: number; forma: string | null }) {
+  aoPedirFechamento(dados: {
+    restauranteId: string;
+    pedidoId: string;
+    mesa: string;
+    totalCentavos: number;
+    forma: string | null;
+  }) {
     this.avisos.emitir(dados.restauranteId, dados.pedidoId);
     this.equipe(dados.restauranteId, 'caixa')
       .then((ids) =>
@@ -102,14 +108,17 @@ export class NotificacoesService {
     // O pedido pago foi para a cozinha sozinho, logo depois do pagamento: o aviso de pagamento confirmado já basta.
     if (para === 'aceito' && ator === 'sistema') return;
 
+    // Ficou pronto: avisa quem vai levar. O garçom responsável leva à mesa; o entregador escolhido vem buscar.
+    if (para === 'pronto') await this.avisarProntoParaQuemLeva(pedido, numero);
+
     let nomeEntregador = '';
     if (para === 'em_rota' && pedido.entregadorId) {
-      const [e] = await this.db.select().from(entregadores).where(eq(entregadores.id, pedido.entregadorId));
+      const e = await this.entregador(pedido.entregadorId);
       if (e) {
         nomeEntregador = e.nome;
-        const [u] = await this.db.select({ id: usuarios.id }).from(usuarios).where(eq(usuarios.telefone, e.telefone));
-        if (u)
-          await this.enviarPara([u.id], {
+        // Quando o próprio entregador marca que saiu, ele não precisa ser avisado.
+        if (e.usuarioId && ator !== 'entregador')
+          await this.enviarPara([e.usuarioId], {
             titulo: `Nova entrega #${numero}`,
             corpo: pedido.enderecoEntrega ?? 'Abra o app para ver o endereço.',
             dados: { tela: 'entregador', pedidoId: pedido.id },
@@ -133,20 +142,83 @@ export class NotificacoesService {
     }
   }
 
+  /**
+   * O restaurante escolheu (ou trocou) o entregador de um pedido de delivery. Se o pedido já está pronto,
+   * avisa o escolhido na hora; se ainda está na cozinha, ele é avisado quando ficar pronto.
+   */
+  aoEscolherEntregador(pedido: Pedido) {
+    this.avisos.emitir(pedido.restauranteId, pedido.id);
+    if (pedido.status !== 'pronto' || !pedido.entregadorId) return;
+    this.avisarProntoParaQuemLeva(pedido, pedido.id.slice(0, 4).toUpperCase()).catch((e) =>
+      this.logger.warn(`Falha ao notificar: ${e}`),
+    );
+  }
+
+  /** Pedido pronto na cozinha: avisa o garçom responsável (mesa) ou o entregador escolhido (delivery). */
+  private async avisarProntoParaQuemLeva(pedido: Pedido, numero: string) {
+    if (pedido.modo === 'mesa' && pedido.garcomId) {
+      const [garcom] = await this.db
+        .select({ usuarioId: funcionarios.usuarioId })
+        .from(funcionarios)
+        .where(
+          and(eq(funcionarios.id, pedido.garcomId), eq(funcionarios.ativo, true), eq(funcionarios.habilitado, true)),
+        );
+      if (!garcom?.usuarioId) return;
+      const mesa = await this.numeroDaMesa(pedido);
+      await this.enviarPara([garcom.usuarioId], {
+        titulo: mesa ? `Pedido da mesa ${mesa} pronto` : `Pedido #${numero} pronto`,
+        corpo: `O pedido #${numero}${pedido.nomeCliente ? ` de ${pedido.nomeCliente}` : ''} está pronto na cozinha. Pode levar${
+          mesa ? ` para a mesa ${mesa}` : ' para a mesa'
+        }.`,
+        dados: { tela: 'restaurante/pedidos', pedidoId: pedido.id },
+      });
+      return;
+    }
+    if (pedido.modo === 'delivery' && pedido.entregadorId) {
+      const e = await this.entregador(pedido.entregadorId);
+      if (!e?.usuarioId) return;
+      await this.enviarPara([e.usuarioId], {
+        titulo: `Pedido #${numero} pronto para buscar`,
+        corpo: `Retire no restaurante e leve para ${pedido.enderecoEntrega ?? 'o endereço do cliente'}.`,
+        dados: { tela: 'entregador', pedidoId: pedido.id },
+      });
+    }
+  }
+
+  /** Nome do entregador e a conta dele no app. */
+  private async entregador(id: string): Promise<{ nome: string; usuarioId: string | null } | null> {
+    const [e] = await this.db
+      .select({
+        nome: entregadores.nome,
+        telefone: entregadores.telefone,
+        usuarioId: entregadores.usuarioId,
+      })
+      .from(entregadores)
+      .where(eq(entregadores.id, id));
+    if (!e) return null;
+    // A tela do entregador reconhece a pessoa pelo celular, então o aviso vai para a conta desse celular.
+    const [u] = await this.db.select({ id: usuarios.id }).from(usuarios).where(eq(usuarios.telefone, e.telefone));
+    return { nome: e.nome, usuarioId: u?.id ?? e.usuarioId };
+  }
+
+  private async numeroDaMesa(pedido: Pedido): Promise<string | null> {
+    if (!pedido.contaMesaId) return null;
+    const [mesa] = await this.db
+      .select({ numero: mesas.numero })
+      .from(contasMesa)
+      .innerJoin(mesas, eq(mesas.id, contasMesa.mesaId))
+      .where(eq(contasMesa.id, pedido.contaMesaId));
+    return mesa?.numero ?? null;
+  }
+
   /** Título e texto do aviso de pedido novo: diz se é delivery, retirada ou de qual mesa. */
   private async pedidoNovo(pedido: Pedido, numero: string): Promise<MensagemPush> {
     const dados = { tela: 'restaurante/pedidos', pedidoId: pedido.id };
     const total = `Total: ${reais(pedido.totalCentavos)}.`;
     if (pedido.modo === 'mesa') {
-      const [mesa] = pedido.contaMesaId
-        ? await this.db
-            .select({ numero: mesas.numero })
-            .from(contasMesa)
-            .innerJoin(mesas, eq(mesas.id, contasMesa.mesaId))
-            .where(eq(contasMesa.id, pedido.contaMesaId))
-        : [];
+      const mesa = await this.numeroDaMesa(pedido);
       return {
-        titulo: mesa ? `Pedido novo na mesa ${mesa.numero}` : `Pedido novo na mesa #${numero}`,
+        titulo: mesa ? `Pedido novo na mesa ${mesa}` : `Pedido novo na mesa #${numero}`,
         corpo: `${pedido.nomeCliente ? `${pedido.nomeCliente} pediu pelo QR Code. ` : 'Pedido feito pelo QR Code. '}${total}`,
         dados,
       };
@@ -161,7 +233,11 @@ export class NotificacoesService {
         cartao: ' Já pago pelo app.',
       }[pedido.formaPagamento as string] ?? '';
     if (pedido.modo === 'retirada')
-      return { titulo: `Pedido para retirar #${numero}`, corpo: `O cliente vai buscar na loja. ${total}${pagamento}`, dados };
+      return {
+        titulo: `Pedido para retirar #${numero}`,
+        corpo: `O cliente vai buscar na loja. ${total}${pagamento}`,
+        dados,
+      };
     return {
       titulo: `Delivery novo #${numero}`,
       corpo: `Para ${pedido.enderecoEntrega ?? 'o endereço do cliente'}. ${total}${pagamento}`,
@@ -172,7 +248,11 @@ export class NotificacoesService {
   /** Dono e profissionais habilitados, com conta no app, cuja função dá acesso à área. */
   private async equipe(restauranteId: string, area: Area): Promise<string[]> {
     const [loja] = await this.db
-      .select({ donoId: restaurantes.donoId, permissoes: restaurantes.permissoesCargos, funcoes: restaurantes.funcoes })
+      .select({
+        donoId: restaurantes.donoId,
+        permissoes: restaurantes.permissoesCargos,
+        funcoes: restaurantes.funcoes,
+      })
       .from(restaurantes)
       .where(eq(restaurantes.id, restauranteId));
     if (!loja) return [];
@@ -193,7 +273,9 @@ export class NotificacoesService {
         ),
       );
     const ids = time
-      .filter((f) => areasDoProfissional(f.cargo as Cargo, f.funcaoId, loja.permissoes, loja.funcoes, f.areas).includes(area))
+      .filter((f) =>
+        areasDoProfissional(f.cargo as Cargo, f.funcaoId, loja.permissoes, loja.funcoes, f.areas).includes(area),
+      )
       .map((f) => f.usuarioId!);
     return [...new Set([loja.donoId, ...ids])];
   }
@@ -214,4 +296,9 @@ export class NotificacoesService {
 
 const reais = (centavos: number) => `R$ ${(centavos / 100).toFixed(2).replace('.', ',')}`;
 
-const ROTULO_FORMA: Record<string, string> = { dinheiro: 'dinheiro', debito: 'débito', credito: 'crédito', pix: 'Pix' };
+const ROTULO_FORMA: Record<string, string> = {
+  dinheiro: 'dinheiro',
+  debito: 'débito',
+  credito: 'crédito',
+  pix: 'Pix',
+};
