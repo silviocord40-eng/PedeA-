@@ -20,6 +20,7 @@ import {
   pagaNaEntrega,
   resumoPagamento,
 } from '@/lib/api';
+import { duracao, minutosDesde } from '@/lib/cozinha';
 import { abrirMapa, ligar } from '@/lib/mapa';
 import {
   ETAPAS,
@@ -77,6 +78,7 @@ export default function PainelPedidos() {
   const [modo, setModo] = useState<FiltroModo>('todos');
   const [busca, setBusca] = useState('');
   const [dono, setDono] = useState(false);
+  const [agora, setAgora] = useState(() => Date.now());
 
   const carregar = useCallback(async () => {
     if (!token) return;
@@ -115,6 +117,8 @@ export default function PainelPedidos() {
   // A conferência periódica fica só de reserva: a cada 10 segundos sem conexão ao vivo, a cada minuto com ela.
   const aoVivo = usePedidosAoVivo(token, carregar);
   useIntervalo(carregar, aoVivo ? 60000 : 10000);
+  // O "há quanto tempo" de cada pedido anda sozinho, sem esperar a próxima recarga.
+  useIntervalo(() => setAgora(Date.now()), 30000);
 
   const base = useMemo(() => filtrarModoEBusca(lista ?? [], { modo, busca }), [lista, modo, busca]);
   const contagem = useMemo(() => contarPorEtapa(base), [base]);
@@ -191,6 +195,7 @@ export default function PainelPedidos() {
               entregadores={entregadores}
               garcons={garcons}
               dono={dono}
+              agora={agora}
               token={token!}
               aoMudar={carregar}
             />
@@ -203,11 +208,16 @@ export default function PainelPedidos() {
 
 const statusFinal = (s: StatusPedido) => STATUS_FINAIS.includes(s);
 
+/** Status que a cozinha marca: o painel mostra há quanto tempo o pedido está em cada um. */
+const NA_COZINHA: StatusPedido[] = ['aceito', 'em_preparo', 'pronto'];
+const haQuanto = (minutos: number) => (minutos < 1 ? 'agora' : `há ${duracao(minutos)}`);
+
 function CartaoPedido({
   pedido,
   entregadores,
   garcons,
   dono,
+  agora,
   token,
   aoMudar,
 }: {
@@ -216,6 +226,7 @@ function CartaoPedido({
   garcons: Funcionario[];
   /** Só o dono vê o botão Excluir. */
   dono: boolean;
+  agora: number;
   token: string;
   aoMudar: () => void;
 }) {
@@ -293,6 +304,9 @@ function CartaoPedido({
         </ThemedText>
         <ThemedText type="small" style={{ color: tema.primary }}>
           {ROTULO_STATUS[pedido.status]}
+          {NA_COZINHA.includes(pedido.status) && pedido.statusDesde
+            ? ` · ${haQuanto(minutosDesde(pedido.statusDesde, agora))}`
+            : ''}
         </ThemedText>
       </View>
       <ThemedText type="small" themeColor="textSecondary">
