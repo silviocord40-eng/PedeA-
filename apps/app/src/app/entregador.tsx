@@ -2,10 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
+import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ErroApi, pagaNaEntrega, type Pedido, resumoPagamento } from '@/lib/api';
+import {
+  api,
+  ErroApi,
+  type FormaPagamento,
+  NOME_FORMA_PAGAMENTO,
+  pagaNaEntrega,
+  type Pedido,
+  resumoPagamento,
+} from '@/lib/api';
 import { avisar, pedirPermissao, podePedirPermissao } from '@/lib/avisar';
 import { formatarData } from '@/lib/formatar';
 import { useEnviarLocalizacao } from '@/lib/localizacao';
@@ -14,6 +22,10 @@ import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
 
 type Entrega = Pedido & { restaurante: string; enderecoRestaurante: string };
+
+/** Formas que o entregador pode receber na porta do cliente. */
+const FORMAS_NA_ENTREGA: FormaPagamento[] = ['dinheiro', 'pix_entrega', 'debito', 'credito_entrega'];
+const nomeMinusculo = (f: FormaPagamento) => (f === 'pix_entrega' ? 'Pix' : NOME_FORMA_PAGAMENTO[f].toLowerCase());
 
 /** Tela do entregador: entregas que o restaurante mandou para ele. */
 export default function EntregadorTela() {
@@ -181,6 +193,10 @@ function CartaoEntrega({
   const [codigo, setCodigo] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // Vem marcada a forma que o cliente escolheu no pedido; se ele quiser pagar de outro jeito, o entregador troca.
+  const cobrarNaEntrega = pagaNaEntrega(entrega.formaPagamento);
+  const [forma, setForma] = useState<FormaPagamento | null>(entrega.formaPagamento);
+  const trocou = cobrarNaEntrega && forma !== entrega.formaPagamento;
 
   async function confirmar() {
     setErro(null);
@@ -189,7 +205,7 @@ function CartaoEntrega({
       await api(`/entregador/entregas/${entrega.id}/entregue`, {
         metodo: 'POST',
         token,
-        corpo: { codigoEntrega: codigo },
+        corpo: { codigoEntrega: codigo, ...(trocou && forma ? { formaPagamento: forma } : {}) },
       });
       aoEntregar();
     } catch (e) {
@@ -242,7 +258,32 @@ function CartaoEntrega({
       {resumoPagamento(entrega) ? (
         <>
           <ThemedText type="smallBold">Pagamento</ThemedText>
-          <ThemedText>{resumoPagamento(entrega)}</ThemedText>
+          <ThemedText>
+            {resumoPagamento({
+              ...entrega,
+              formaPagamento: cobrarNaEntrega ? forma : entrega.formaPagamento,
+              trocoParaCentavos: trocou ? null : entrega.trocoParaCentavos,
+            })}
+          </ThemedText>
+        </>
+      ) : null}
+      {cobrarNaEntrega ? (
+        <>
+          <ThemedText type="small" themeColor="textSecondary">
+            O cliente escolheu {nomeMinusculo(entrega.formaPagamento!)}. Se ele quiser pagar de
+            outro jeito, troque aqui:
+          </ThemedText>
+          <Pilulas
+            opcoes={FORMAS_NA_ENTREGA.map((f) => ({ valor: f, rotulo: NOME_FORMA_PAGAMENTO[f] }))}
+            valor={forma}
+            aoEscolher={setForma}
+            desativado={ocupado}
+          />
+          {trocou ? (
+            <ThemedText type="small" style={{ color: tema.primary }}>
+              Forma de pagamento trocada. O restaurante vai ver {nomeMinusculo(forma!)} no caixa.
+            </ThemedText>
+          ) : null}
         </>
       ) : null}
       <ThemedText type="smallBold">Produtos</ThemedText>

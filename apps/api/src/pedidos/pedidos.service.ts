@@ -930,18 +930,39 @@ export class PedidosService {
       .where(inArray(entregadores.id, ids));
   }
 
-  /** O entregador confirma a entrega com o código que o cliente vê no app. */
+  /**
+   * O entregador confirma a entrega com o código que o cliente vê no app.
+   * Se o cliente pagou na entrega de outro jeito do que escolheu no pedido, o entregador informa a forma usada,
+   * e é ela que vale no caixa e nos relatórios. Pedido já pago pelo app não muda.
+   */
   async entregarComoEntregador(
     usuario: Usuario,
     pedidoId: string,
     codigo: string | undefined,
+    formaPagamento?: FormaPagamento,
   ) {
     const ids = await this.cadastrosDoEntregador(usuario);
     const pedido = await this.buscar(pedidoId);
     if (!pedido.entregadorId || !ids.includes(pedido.entregadorId))
       throw new NotFoundException('Pedido não encontrado.');
     if (pedido.status === 'em_rota') conferirCodigo(pedido, codigo);
-    await this.mudarStatus(pedido, 'entregue', 'entregador', usuario.id);
+    const campos: Partial<Pedido> = {};
+    if (formaPagamento && formaPagamento !== pedido.formaPagamento) {
+      if (!pagaNaEntrega(pedido.formaPagamento))
+        throw new BadRequestException(
+          'Este pedido já foi pago pelo app. Não cobre nada do cliente.',
+        );
+      campos.formaPagamento = formaPagamento;
+      // O troco era para o dinheiro que o cliente ia dar; em outra forma não vale mais.
+      if (formaPagamento !== 'dinheiro') campos.trocoParaCentavos = null;
+    }
+    await this.mudarStatus(
+      pedido,
+      'entregue',
+      'entregador',
+      usuario.id,
+      campos,
+    );
     return this.detalhe(pedido.id);
   }
 
