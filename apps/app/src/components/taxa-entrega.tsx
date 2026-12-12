@@ -1,41 +1,23 @@
 import { useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { View } from 'react-native';
 
 import { CampoEndereco, type EnderecoEscolhido } from '@/components/campo-endereco';
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
+import { Botao, Campo, Cartao, Erro, Pilulas } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { api, ErroApi, type MeuRestaurante } from '@/lib/api';
 import { formatarDistancia, formatarPreco, kmParaCampo, lerKm, lerPreco, precoParaCampo } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
-import { useMeuRestaurante } from '@/lib/use-meu-restaurante';
-
-/** Ícone "Taxa de entrega" do painel. */
-export default function TaxaEntregaTela() {
-  const { restaurante, aoMudar, erro } = useMeuRestaurante();
-  if (!restaurante) {
-    return <Tela>{erro ? <Erro mensagem={erro} /> : <ActivityIndicator />}</Tela>;
-  }
-  return (
-    <Tela>
-      <ThemedText type="subtitle">Taxa de entrega</ThemedText>
-      <ThemedText themeColor="textSecondary">
-        Quanto o cliente paga pela entrega: um valor fixo, pela distância ou nada (entrega grátis).
-      </ThemedText>
-      <TaxaEntrega restaurante={restaurante} aoMudar={aoMudar} />
-    </Tela>
-  );
-}
 
 type Props = { restaurante: MeuRestaurante; aoMudar: (r: Partial<MeuRestaurante>) => void };
 
 type Modo = 'fixa' | 'distancia' | 'gratis';
 
 /**
- * Taxa de entrega: grátis, fixa, ou pela distância da loja até o cliente (taxa base até alguns km, mais um valor por km).
+ * Taxa de entrega, na tela Minha loja: grátis, fixa, ou pela distância da loja até o cliente (taxa base até alguns km, mais um valor por km).
  * Para cobrar por distância, a loja marca o seu endereço no mapa.
  */
-function TaxaEntrega({ restaurante, aoMudar }: Props) {
+export function TaxaEntrega({ restaurante, aoMudar }: Props) {
   const { token } = useSessao();
   // Entrega grátis = taxa fixa de R$ 0,00 (o cliente vê a taxa como "grátis").
   const [modo, setModo] = useState<Modo>(
@@ -123,6 +105,10 @@ function TaxaEntrega({ restaurante, aoMudar }: Props) {
 
   return (
     <Cartao>
+      <ThemedText type="smallBold">Taxa de entrega</ThemedText>
+      <ThemedText type="small" themeColor="textSecondary">
+        Quanto o cliente paga pela entrega: um valor fixo, pela distância ou nada (entrega grátis).
+      </ThemedText>
       <Pilulas
         opcoes={[
           { valor: 'fixa', rotulo: 'Taxa fixa' },

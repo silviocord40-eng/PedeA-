@@ -640,14 +640,14 @@ export type Area =
 export const ROTULO_AREA: Record<Area, string> = {
   pedidos: 'Acompanhar pedidos',
   cozinha: 'Painel da cozinha (começar o preparo e marcar como pronto)',
-  mesas: 'Mesas e QR Code',
+  mesas: 'Mesas (contas abertas, garçom e fazer pedido)',
   caixa: 'Caixa (fechar comandas)',
   cardapio: 'Cardápio',
   entregadores: 'Entregadores',
   entregas: 'Minhas entregas',
   clientes: 'Clientes',
   relatorios: 'Relatórios financeiros',
-  loja: 'Minha loja e taxa de entrega (dados, horários, abrir e fechar)',
+  loja: 'Minha loja (dados, horários, taxa de entrega, mesas e QR Code)',
 };
 export const AREAS = Object.keys(ROTULO_AREA) as Area[];
 

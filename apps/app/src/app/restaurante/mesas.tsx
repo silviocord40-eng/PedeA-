@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Image, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
+import { Botao, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type FormaRecebimento, type Funcionario, type Mesa, ROTULO_FORMA_RECEBIMENTO, ROTULO_STATUS } from '@/lib/api';
@@ -10,13 +10,12 @@ import { formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
 
+/** Ícone Mesas do painel: contas abertas, garçom e fechamento. O cadastro das mesas e o QR Code ficam em Minha loja. */
 export default function MesasTela() {
   const tema = useTheme();
   const { token } = useExigirLogin();
   const [lista, setLista] = useState<Mesa[] | null>(null);
   const [garcons, setGarcons] = useState<Funcionario[]>([]);
-  const [numero, setNumero] = useState('');
-  const [verQr, setVerQr] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
   /** Como cada mesa pagou, para registrar nas comandas ao fechar a conta. */
@@ -57,29 +56,14 @@ export default function MesasTela() {
     <Tela>
       <ThemedText type="subtitle">Mesas</ThemedText>
       <ThemedText themeColor="textSecondary">
-        Cada mesa tem um QR Code. O cliente escaneia, vê o cardápio e pede sem baixar nada. A conta é paga no caixa ou
-        na maquininha.
+        As contas abertas de cada mesa. A conta é paga no caixa ou na maquininha. Para criar mesas e ver o QR Code, vá
+        em Minha loja.
       </ThemedText>
-      <Cartao>
-        <Campo rotulo="Nova mesa" placeholder="Ex.: 1, 2, Varanda 3" value={numero} onChangeText={setNumero} />
-        <Botao
-          titulo="Criar mesa"
-          carregando={ocupado}
-          desativado={!numero.trim()}
-          onPress={() =>
-            acao(async () => {
-              await api('/restaurantes/meu/mesas', {
-                metodo: 'POST',
-                token,
-                corpo: { numero },
-              });
-              setNumero('');
-            })
-          }
-        />
-      </Cartao>
       <Erro mensagem={erro} />
       {!lista ? <ActivityIndicator /> : null}
+      {lista?.length === 0 ? (
+        <ThemedText themeColor="textSecondary">Nenhuma mesa cadastrada. Crie as mesas em Minha loja.</ThemedText>
+      ) : null}
       {lista?.map((m) => (
         <Cartao key={m.id}>
           <ThemedText type="smallBold">Mesa {m.numero}</ThemedText>
@@ -150,45 +134,6 @@ export default function MesasTela() {
               Sem conta aberta.
             </ThemedText>
           )}
-          {verQr === m.id ? (
-            <View style={{ alignItems: 'center', gap: Spacing.two }}>
-              <Image
-                source={{ uri: m.qrCodePng }}
-                style={{ width: 220, height: 220 }}
-                accessibilityLabel={`QR Code da mesa ${m.numero}`}
-              />
-              <ThemedText type="small" selectable themeColor="textSecondary">
-                {m.link}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                Imprima ou salve a imagem e cole na mesa.
-              </ThemedText>
-            </View>
-          ) : null}
-          <View style={{ flexDirection: 'row', gap: Spacing.two }}>
-            <View style={{ flex: 1 }}>
-              <Botao
-                titulo={verQr === m.id ? 'Esconder QR Code' : 'Ver QR Code'}
-                variante="secundario"
-                onPress={() => setVerQr(verQr === m.id ? null : m.id)}
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Botao
-                titulo="Remover mesa"
-                variante="secundario"
-                desativado={ocupado}
-                onPress={() =>
-                  acao(() =>
-                    api(`/restaurantes/meu/mesas/${m.id}`, {
-                      metodo: 'DELETE',
-                      token,
-                    }),
-                  )
-                }
-              />
-            </View>
-          </View>
         </Cartao>
       ))}
     </Tela>

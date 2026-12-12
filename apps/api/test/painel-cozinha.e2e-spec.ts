@@ -113,4 +113,42 @@ describe('painel da cozinha', () => {
     await http().get('/restaurantes/meu/mesas').set('Authorization', cozinha).expect(403);
     await mudar(dono, 'servido').expect(200);
   });
+
+  it('o cadastro de mesas fica com quem tem acesso a Minha loja; quem tem só Mesas vê as mesas, mas não cria nem remove', async () => {
+    const admin = await entrar('27999990000', 'Admin');
+    const dono = await entrar('27955550082', 'Dono');
+    const r = await http()
+      .post('/restaurantes')
+      .set('Authorization', dono)
+      .send({ nome: 'Bar do Porto', cnpj: '11.222.333/0001-81', telefone: '27955550082', endereco: 'Rua B, 2' })
+      .expect(201);
+    await http().post(`/admin/restaurantes/${r.body.id}/aprovar`).set('Authorization', admin).expect(200);
+    await http()
+      .post('/restaurantes/meu/funcionarios')
+      .set('Authorization', dono)
+      .send({ nome: 'Gil', cargo: 'garcom', telefone: '27911110082', senha: 'segredo1' })
+      .expect(201);
+    await http()
+      .patch('/restaurantes/meu')
+      .set('Authorization', dono)
+      .send({ permissoesCargos: { garcom: ['mesas'] } })
+      .expect(200);
+    const garcom = `Bearer ${(await http().post('/auth/login').send({ telefone: '27911110082', senha: 'segredo1' }).expect(200)).body.token}`;
+
+    await http().post('/restaurantes/meu/mesas').set('Authorization', garcom).send({ numero: '1' }).expect(403);
+    const mesa = await http().post('/restaurantes/meu/mesas').set('Authorization', dono).send({ numero: '1' }).expect(201);
+    expect((await http().get('/restaurantes/meu/mesas').set('Authorization', garcom).expect(200)).body).toHaveLength(1);
+    await http().delete(`/restaurantes/meu/mesas/${mesa.body.id}`).set('Authorization', garcom).expect(403);
+
+    // Com acesso a Minha loja, o profissional cadastra e remove mesas.
+    await http()
+      .patch('/restaurantes/meu')
+      .set('Authorization', dono)
+      .send({ permissoesCargos: { garcom: ['loja'] } })
+      .expect(200);
+    const nova = await http().post('/restaurantes/meu/mesas').set('Authorization', garcom).send({ numero: '2' }).expect(201);
+    expect(nova.body.qrCodePng).toMatch(/^data:image\/png/);
+    expect((await http().get('/restaurantes/meu/mesas').set('Authorization', garcom).expect(200)).body).toHaveLength(2);
+    await http().delete(`/restaurantes/meu/mesas/${nova.body.id}`).set('Authorization', garcom).expect(204);
+  });
 });

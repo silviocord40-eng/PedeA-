@@ -56,9 +56,9 @@ export default function FazerPedidoTela() {
       {mesas.length === 0 ? (
         <Cartao>
           <ThemedText type="small" themeColor="textSecondary">
-            Nenhuma mesa cadastrada. Crie as mesas em Mesas e QR Code.
+            Nenhuma mesa cadastrada. Crie as mesas em Minha loja.
           </ThemedText>
-          <Botao titulo="Cadastrar mesas" variante="secundario" onPress={() => router.push('/restaurante/mesas')} />
+          <Botao titulo="Cadastrar mesas" variante="secundario" onPress={() => router.push('/restaurante/loja')} />
         </Cartao>
       ) : (
         <View style={estilos.grade}>

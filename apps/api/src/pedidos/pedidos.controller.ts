@@ -349,17 +349,19 @@ export class RestaurantePedidosController {
     );
   }
 
+  /** A lista serve às duas telas: Mesas (contas) e Minha loja (cadastro e QR Code). */
   @Get('mesas')
   async mesas(@UsuarioAtual() u: Usuario) {
     return this.pedidos.listarMesas(
-      await this.cardapio.restauranteDoDono(u.id, 'mesas'),
+      await this.cardapio.restauranteDoDono(u.id, 'mesas', 'loja'),
     );
   }
 
+  /** Criar e remover mesas é cadastro da loja: fica com quem tem acesso a "Minha loja". */
   @Post('mesas')
   async criarMesa(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
     return this.pedidos.criarMesa(
-      await this.cardapio.restauranteDoDono(u.id, 'mesas'),
+      await this.cardapio.restauranteDoDono(u.id, 'loja'),
       textoObrigatorio(corpo, 'numero', 'o número ou nome da mesa'),
     );
   }
@@ -368,7 +370,7 @@ export class RestaurantePedidosController {
   @HttpCode(204)
   async removerMesa(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
     await this.pedidos.desativarMesa(
-      await this.cardapio.restauranteDoDono(u.id, 'mesas'),
+      await this.cardapio.restauranteDoDono(u.id, 'loja'),
       id,
     );
   }

@@ -5,6 +5,8 @@ import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { CampoFoto } from '@/components/campo-foto';
 import { EditorHorarios, horariosDe, type Semana, semanaDe, semanaValida } from '@/components/editor-horarios';
 import { LinkDePedidos } from '@/components/link-pedidos';
+import { MesasDaLoja } from '@/components/mesas-da-loja';
+import { TaxaEntrega } from '@/components/taxa-entrega';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -14,8 +16,8 @@ import { gerarSlug, mascaraCelular, mascaraCnpj } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
-/** Cadastro da loja: nome, logo, imagem, endereço, descrição, dias e horário, link, entrega e retirada.
- * A taxa de entrega e os acessos das funções têm ícones próprios no painel. */
+/** Cadastro da loja: nome, logo, imagem, endereço, descrição, dias e horário, link, entrega e retirada,
+ * taxa de entrega e o cadastro das mesas com o QR Code. Os acessos das funções têm ícone próprio no painel. */
 export default function MinhaLojaTela() {
   const { token } = useExigirLogin();
   const [restaurante, setRestaurante] = useState<MeuRestaurante | null>(null);
@@ -43,6 +45,8 @@ export default function MinhaLojaTela() {
       <LinkDePedidos token={token} aprovado={restaurante.situacao === 'aprovado'} />
       <EditarLink restaurante={restaurante} aoMudar={aoMudar} />
       <AjustesLoja restaurante={restaurante} aoMudar={aoMudar} />
+      <TaxaEntrega restaurante={restaurante} aoMudar={aoMudar} />
+      <MesasDaLoja />
       <Cartao>
         <ThemedText type="smallBold">Dados fiscais</ThemedText>
         <ThemedText type="small">CNPJ: {mascaraCnpj(restaurante.cnpj)}</ThemedText>
