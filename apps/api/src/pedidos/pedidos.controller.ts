@@ -45,7 +45,7 @@ import {
 } from '../comum/validar.js';
 import type { FormaPagamento } from '../pagamentos/gateway.js';
 import { AvisosPedidos } from '../notificacoes/avisos-pedidos.js';
-import { PedidosService } from './pedidos.service.js';
+import { diaDeBrasilia, PedidosService } from './pedidos.service.js';
 import type { ItemSolicitado } from './precificar.js';
 
 function lerItens(corpo: unknown): ItemSolicitado[] {
@@ -269,6 +269,25 @@ export class RestaurantePedidosController {
         (p) => p.status === 'aceito' || p.status === 'em_preparo',
       );
     return lista;
+  }
+
+  /**
+   * Entregas do dia (padrão: hoje), com quem levou cada uma. Só o dono vê todas;
+   * cada entregador vê as dele em /entregador/entregas. Ex.: ?dia=2026-12-12.
+   */
+  @Get('entregas')
+  async entregas(@UsuarioAtual() u: Usuario, @Query('dia') dia?: string) {
+    if (
+      dia !== undefined &&
+      dia !== '' &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(dia) ||
+        Number.isNaN(Date.parse(`${dia}T00:00:00Z`)))
+    )
+      throw new BadRequestException('O dia deve estar no formato AAAA-MM-DD.');
+    return this.pedidos.entregasDoRestaurante(
+      await this.cardapio.restauranteDoDono(u.id),
+      dia || diaDeBrasilia(new Date()),
+    );
   }
 
   /**

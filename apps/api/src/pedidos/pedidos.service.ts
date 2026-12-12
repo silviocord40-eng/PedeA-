@@ -41,8 +41,10 @@ import {
   gte,
   inArray,
   isNull,
+  lt,
   max,
   notInArray,
+  or,
 } from 'drizzle-orm';
 import QRCode from 'qrcode';
 import type { Usuario } from '../auth/auth.service.js';
@@ -82,6 +84,14 @@ import {
 
 type Pedido = typeof pedidos.$inferSelect;
 const FINAIS: StatusPedido[] = ['recusado', 'entregue', 'servido', 'cancelado'];
+/** Brasília (UTC−3, sem horário de verão). */
+const FUSO_BRASILIA_MS = 3 * 60 * 60 * 1000;
+/** Dia de Brasília (AAAA-MM-DD) de um instante. */
+export function diaDeBrasilia(instante: Date): string {
+  return new Date(instante.getTime() - FUSO_BRASILIA_MS)
+    .toISOString()
+    .slice(0, 10);
+}
 
 @Injectable()
 export class PedidosService {
@@ -763,6 +773,87 @@ export class PedidosService {
       }
     }
     return atualizado;
+  }
+
+  // ---------- Entregas (painel do dono) ----------
+
+  /**
+   * Todas as entregas do restaurante num dia (AAAA-MM-DD, horário de Brasília), com o entregador de cada uma e
+   * um resumo por entregador. No dia de hoje entram também as que ainda estão em andamento de dias anteriores.
+   */
+  async entregasDoRestaurante(
+    restauranteId: string,
+    dia: string,
+    agora = new Date(),
+  ) {
+    const inicio = new Date(Date.parse(`${dia}T00:00:00Z`) + FUSO_BRASILIA_MS);
+    const fim = new Date(inicio.getTime() + 24 * 60 * 60 * 1000);
+    const hoje = diaDeBrasilia(agora) === dia;
+    const doDia = and(gte(pedidos.criadoEm, inicio), lt(pedidos.criadoEm, fim));
+    const lista = await this.db
+      .select()
+      .from(pedidos)
+      .where(
+        and(
+          eq(pedidos.restauranteId, restauranteId),
+          eq(pedidos.modo, 'delivery'),
+          notInArray(pedidos.status, ['aguardando_pagamento']),
+          hoje ? or(doDia, notInArray(pedidos.status, FINAIS)) : doDia,
+        ),
+      )
+      .orderBy(desc(pedidos.criadoEm))
+      .limit(300);
+    const entregas = await this.comItens(lista);
+    const equipe = await this.entregadoresService.listar(restauranteId);
+
+    const porEntregador = new Map<
+      string,
+      { emRota: number; entregues: number; taxasCentavos: number }
+    >();
+    for (const e of equipe)
+      porEntregador.set(e.id, { emRota: 0, entregues: 0, taxasCentavos: 0 });
+    const resumo = {
+      aguardando: 0,
+      emRota: 0,
+      entregues: 0,
+      canceladas: 0,
+      taxasCentavos: 0,
+    };
+    const nomes = new Map(equipe.map((e) => [e.id, e.nome]));
+    for (const p of entregas) {
+      if (p.status === 'em_rota') resumo.emRota++;
+      else if (p.status === 'entregue') {
+        resumo.entregues++;
+        resumo.taxasCentavos += p.taxaEntregaCentavos;
+      } else if (p.status === 'cancelado' || p.status === 'recusado')
+        resumo.canceladas++;
+      else resumo.aguardando++;
+      if (!p.entregadorId) continue;
+      if (p.entregador && !nomes.has(p.entregadorId))
+        nomes.set(p.entregadorId, p.entregador.nome);
+      const linha = porEntregador.get(p.entregadorId) ?? {
+        emRota: 0,
+        entregues: 0,
+        taxasCentavos: 0,
+      };
+      if (p.status === 'em_rota') linha.emRota++;
+      if (p.status === 'entregue') {
+        linha.entregues++;
+        linha.taxasCentavos += p.taxaEntregaCentavos;
+      }
+      porEntregador.set(p.entregadorId, linha);
+    }
+    return {
+      dia,
+      resumo,
+      entregadores: [...porEntregador.entries()].map(([id, linha]) => ({
+        id,
+        nome: nomes.get(id) ?? 'Entregador',
+        ativo: equipe.some((e) => e.id === id),
+        ...linha,
+      })),
+      entregas,
+    };
   }
 
   // ---------- Entregador ----------
