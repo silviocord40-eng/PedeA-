@@ -198,6 +198,11 @@ export class PedidosService {
       throw new ConflictException(
         'Este restaurante não está aceitando retirada na loja.',
       );
+    // Na retirada o pagamento é só por Pix ou cartão (pelo app ou na loja), sem dinheiro.
+    if (retirada && dados.formaPagamento === 'dinheiro')
+      throw new BadRequestException(
+        'Na retirada na loja o pagamento é por Pix ou cartão.',
+      );
     if (!retirada && !loja.aceitaDelivery)
       throw new ConflictException(
         'Este restaurante não está fazendo entregas.',

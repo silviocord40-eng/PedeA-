@@ -57,6 +57,8 @@ export default function CarrinhoTela() {
         );
         // Se a loja só faz uma das duas, já deixa escolhida.
         if (!d.restaurante.aceitaDelivery && d.restaurante.aceitaRetirada) setTipo('retirada');
+        // Pagar pelo app vem primeiro: se a loja recebe pelo app, já começa com Pix pelo app.
+        if (d.restaurante.pagamentoOnline !== false) setForma('pix');
       })
       .catch(() => {});
   }, [carrinho.restauranteId]);
@@ -159,6 +161,11 @@ export default function CarrinhoTela() {
       clearTimeout(espera);
     };
   }, [medeDistancia, tipo, usarSalvo, latitude, longitude, textoEndereco, token, carrinho.restauranteId]);
+
+  // Na retirada não há dinheiro: se estava escolhido, troca para Pix na retirada.
+  useEffect(() => {
+    if (tipo === 'retirada' && forma === 'dinheiro') setForma('pix_entrega');
+  }, [tipo, forma]);
 
   if (carrinho.linhas.length === 0) {
     return (
@@ -362,23 +369,10 @@ export default function CarrinhoTela() {
       ))}
       <View style={{ gap: Spacing.one }}>
         <ThemedText type="smallBold">Pagamento</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {retirada ? 'Pagar na retirada' : 'Pagar na entrega'}
-        </ThemedText>
-        <Pilulas
-          opcoes={[
-            { valor: 'pix_entrega', rotulo: 'Pix' },
-            { valor: 'credito_entrega', rotulo: 'Cartão de crédito' },
-            { valor: 'debito', rotulo: 'Cartão de débito' },
-            { valor: 'dinheiro', rotulo: 'Dinheiro' },
-          ]}
-          valor={pagaNaEntrega(forma) ? forma : null}
-          aoEscolher={setForma}
-        />
         {aceitaOnline ? (
           <>
-            <ThemedText type="small" themeColor="textSecondary" style={{ marginTop: Spacing.one }}>
-              Ou pagar agora pelo app
+            <ThemedText type="small" themeColor="textSecondary">
+              Pagar agora pelo app
             </ThemedText>
             <Pilulas
               opcoes={[
@@ -390,6 +384,23 @@ export default function CarrinhoTela() {
             />
           </>
         ) : null}
+        <ThemedText
+          type="small"
+          themeColor="textSecondary"
+          style={aceitaOnline ? { marginTop: Spacing.one } : undefined}>
+          {`${aceitaOnline ? 'Ou pagar' : 'Pagar'} ${retirada ? 'na retirada' : 'na entrega'}`}
+        </ThemedText>
+        <Pilulas
+          opcoes={[
+            { valor: 'pix_entrega', rotulo: 'Pix' },
+            { valor: 'credito_entrega', rotulo: 'Cartão de crédito' },
+            { valor: 'debito', rotulo: 'Cartão de débito' },
+            // Na retirada o pagamento é só por Pix ou cartão.
+            ...(retirada ? [] : [{ valor: 'dinheiro' as const, rotulo: 'Dinheiro' }]),
+          ]}
+          valor={pagaNaEntrega(forma) ? forma : null}
+          aoEscolher={setForma}
+        />
       </View>
       {pedeCpf ? (
         <Campo
