@@ -181,6 +181,8 @@ export class PedidosService {
       observacao?: string;
       /** Entregar no endereço do cadastro (o app só o vê mascarado quando o cliente entrou só com o celular). */
       usarEnderecoSalvo?: boolean;
+      /** O cliente não está em casa: entrega onde ele está agora, sem trocar o endereço salvo no cadastro. */
+      foraDeCasa?: boolean;
       /** Produtos em que o cliente escolheu usar o brinde de fidelidade; sem a lista, usa todos. */
       usarBrindes?: string[];
     },
@@ -332,11 +334,13 @@ export class PedidosService {
       if (p.status !== 'aguardando_pagamento') await this.comandas.abrir(tx, p);
       // O cadastro do cliente guarda o nome e o último endereço: no próximo pedido, já vem preenchido.
       // Só com o celular, o pedido não troca o que já estava salvo (só completa o que faltava).
+      // Fora de casa, o endereço é só deste pedido: o da casa continua salvo.
       const cadastro = {
         ...(dados.nome && !escondido ? { nome: dados.nome } : {}),
         ...(retirada ||
         !dados.endereco ||
         dados.usarEnderecoSalvo ||
+        dados.foraDeCasa ||
         (escondido && cliente.endereco)
           ? {}
           : {
