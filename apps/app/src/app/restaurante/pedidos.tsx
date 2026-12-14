@@ -21,7 +21,7 @@ import {
   resumoPagamento,
 } from '@/lib/api';
 import { duracao, minutosDesde } from '@/lib/cozinha';
-import { abrirMapa, ligar } from '@/lib/mapa';
+import { ligar } from '@/lib/mapa';
 import {
   ETAPAS,
   type FiltroEtapa,
@@ -123,7 +123,7 @@ export default function PainelPedidos() {
   const filtrando = etapa !== 'andamento' || modo !== 'todos' || busca.trim() !== '';
 
   const opcoesEtapa: { valor: FiltroEtapa; rotulo: string }[] = [
-    { valor: 'andamento', rotulo: `Em andamento (${contagem.andamento})` },
+    { valor: 'andamento', rotulo: `Em andamento e entregues hoje (${contagem.andamento})` },
     ...ETAPAS.map((e) => ({
       valor: e.etapa as FiltroEtapa,
       rotulo: `${e.rotulo}${etapaFinal(e.etapa) ? ' hoje' : ''} (${contagem[e.etapa]})`,
@@ -232,7 +232,6 @@ function CartaoPedido({
   const tema = useTheme();
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [codigo, setCodigo] = useState('');
   const [excluindo, setExcluindo] = useState(false);
   const [cancelando, setCancelando] = useState(false);
   const passo = proximo(pedido);
@@ -368,16 +367,6 @@ function CartaoPedido({
               ✓ Local marcado no mapa pelo cliente
             </ThemedText>
           ) : null}
-          <Botao
-            titulo="Abrir no Maps"
-            variante="secundario"
-            onPress={() =>
-              abrirMapa(pedido.enderecoEntrega!, {
-                latitude: pedido.latitudeEntrega,
-                longitude: pedido.longitudeEntrega,
-              })
-            }
-          />
         </View>
       ) : null}
 
@@ -431,20 +420,12 @@ function CartaoPedido({
               <ThemedText type="small" themeColor="textSecondary">
                 {pedido.entregador
                   ? pedido.status === 'pronto'
-                    ? `${pedido.entregador.nome} foi avisado que o pedido está pronto para buscar.`
+                    ? `${pedido.entregador.nome} foi avisado que o pedido está pronto para buscar. Ele marca "Saiu para entrega" no app dele.`
                     : `${pedido.entregador.nome} recebe um aviso no celular quando o pedido ficar pronto.`
                   : 'Escolha já: o entregador recebe um aviso no celular quando o pedido ficar pronto.'}
               </ThemedText>
             </>
           )}
-          {pedido.status === 'pronto' && entregadores.length > 0 ? (
-            <Botao
-              titulo="Saiu para entrega"
-              carregando={ocupado}
-              desativado={!pedido.entregador}
-              onPress={() => mudar('em_rota')}
-            />
-          ) : null}
         </View>
       ) : null}
 
@@ -458,20 +439,9 @@ function CartaoPedido({
                 : ''}
             </ThemedText>
           ) : null}
-          <Campo
-            rotulo="Código de entrega"
-            dica="O cliente vê este código no app e informa ao entregador."
-            keyboardType="number-pad"
-            maxLength={4}
-            value={codigo}
-            onChangeText={(t) => setCodigo(t.replace(/\D/g, ''))}
-          />
-          <Botao
-            titulo="Confirmar entrega"
-            carregando={ocupado}
-            desativado={codigo.length !== 4}
-            onPress={() => mudar('entregue', { codigoEntrega: codigo })}
-          />
+          <ThemedText type="small" themeColor="textSecondary">
+            O entregador confirma a entrega no app dele, com o código que o cliente informa.
+          </ThemedText>
         </View>
       ) : null}
 

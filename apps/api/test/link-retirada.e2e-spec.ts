@@ -151,7 +151,7 @@ describe('link do restaurante, retirada na loja e tempo de entrega', () => {
       .post(`/restaurantes/meu/pedidos/${p.body.id}/status`)
       .set('Authorization', dono)
       .send({ status: 'em_rota' })
-      .expect(409);
+      .expect(403);
     const fim = await http()
       .post(`/restaurantes/meu/pedidos/${p.body.id}/status`)
       .set('Authorization', dono)

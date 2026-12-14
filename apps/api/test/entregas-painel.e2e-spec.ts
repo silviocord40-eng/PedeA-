@@ -203,14 +203,18 @@ describe('entregas no painel principal', () => {
     const p1 = await pedidoPronto(loja, cliente, 'Rua Um, 1');
     const p2 = await pedidoPronto(loja, cliente, 'Rua Dois, 2');
     const p3 = await pedidoPronto(loja, cliente, 'Rua Três, 3');
-    for (const [id, entregadorId] of [
-      [p1, idJoao],
-      [p2, idMaria],
+    for (const [id, entregadorId, quem] of [
+      [p1, idJoao, joao],
+      [p2, idMaria, maria],
     ]) {
       await http()
-        .post(`/restaurantes/meu/pedidos/${id}/status`)
+        .post(`/restaurantes/meu/pedidos/${id}/entregador`)
         .set('Authorization', loja.dono)
-        .send({ status: 'em_rota', entregadorId })
+        .send({ entregadorId })
+        .expect(200);
+      await http()
+        .post(`/entregador/entregas/${id}/saiu`)
+        .set('Authorization', quem)
         .expect(200);
     }
     const codigo = (

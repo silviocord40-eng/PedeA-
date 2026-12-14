@@ -146,16 +146,19 @@ describe('entrega ao vivo e notificações', () => {
     expect((await http().get(`/pedidos/${pedidoId}`).set('Authorization', cliente)).body.entregador).toBeNull();
 
     await http()
-      .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
+      .post(`/restaurantes/meu/pedidos/${pedidoId}/entregador`)
       .set('Authorization', loja.dono)
-      .send({ status: 'em_rota', entregadorId })
+      .send({ entregadorId })
       .expect(200);
     await esperar();
     expect(push.para(tokens.joao).at(-1)).toMatchObject({
-      titulo: expect.stringContaining('Nova entrega'),
-      corpo: 'Rua Sete, 10, Vila Velha - ES',
+      titulo: expect.stringContaining('pronto para buscar'),
+      corpo: expect.stringContaining('Rua Sete, 10, Vila Velha - ES'),
       dados: { tela: 'entregador', pedidoId },
     });
+    // Só o entregador marca que saiu para entrega.
+    await http().post(`/entregador/entregas/${pedidoId}/saiu`).set('Authorization', joao).expect(200);
+    await esperar();
     expect(push.para(tokens.cliente).map((m) => m.corpo)).toEqual([
       // Pago pelo app vai direto para a cozinha: um aviso só, sem o "aceitou".
       expect.stringContaining('já foi para a cozinha'),

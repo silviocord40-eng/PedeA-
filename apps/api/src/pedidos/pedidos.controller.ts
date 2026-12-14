@@ -5,6 +5,7 @@ import {
 } from '../auth/acesso.js';
 import {
   BadRequestException,
+  ForbiddenException,
   Body,
   Controller,
   Delete,
@@ -96,7 +97,6 @@ const STATUS_DO_RESTAURANTE: StatusPedido[] = [
   'recusado',
   'em_preparo',
   'pronto',
-  'em_rota',
   'entregue',
   'servido',
   'cancelado',
@@ -312,7 +312,7 @@ export class RestaurantePedidosController {
 
   /**
    * Ex.: { "status": "aceito" }.
-   * Para despachar: { "status": "em_rota", "entregadorId": "..." }.
+   * "Saiu para entrega" (em_rota) não passa por aqui: só o entregador marca, em POST /entregador/entregas/:id/saiu.
    * Para confirmar a entrega: { "status": "entregue", "codigoEntrega": "1234" } (o código que o cliente informa).
    */
   @Post('pedidos/:id/status')
@@ -327,6 +327,10 @@ export class RestaurantePedidosController {
       'status',
       'o novo status',
     ) as StatusPedido;
+    if (status === 'em_rota')
+      throw new ForbiddenException(
+        'Só o entregador marca que o pedido saiu para entrega, pelo app dele.',
+      );
     if (!STATUS_DO_RESTAURANTE.includes(status))
       throw new BadRequestException('Status inválido.');
     // Com o pedido na cozinha, só a cozinha começa o preparo e marca como pronto; o resto é com quem cuida dos pedidos.
