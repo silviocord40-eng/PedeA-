@@ -9,6 +9,18 @@ import { API_URL } from '@/lib/api';
  * Se a conexão cair, tenta de novo sozinho. Devolve se está conectado agora.
  */
 export function usePedidosAoVivo(token: string | null | undefined, aoMudar: () => void): boolean {
+  return useAoVivo('/restaurantes/meu/pedidos/ao-vivo', token, aoMudar);
+}
+
+/**
+ * Telas do cliente em tempo real (acompanhar o pedido, fidelidade): conexão /pedidos/ao-vivo, que avisa
+ * a cada pedido novo ou mudança de status dos pedidos do cliente logado.
+ */
+export function useMeusPedidosAoVivo(token: string | null | undefined, aoMudar: () => void): boolean {
+  return useAoVivo('/pedidos/ao-vivo', token, aoMudar);
+}
+
+function useAoVivo(caminho: string, token: string | null | undefined, aoMudar: () => void): boolean {
   const ref = useRef(aoMudar);
   ref.current = aoMudar;
   const [conectado, setConectado] = useState(false);
@@ -34,7 +46,7 @@ export function usePedidosAoVivo(token: string | null | undefined, aoMudar: () =
       controle = new AbortController();
       let recebeuAlgo = false;
       try {
-        const resposta = await fetch(`${API_URL}/restaurantes/meu/pedidos/ao-vivo`, {
+        const resposta = await fetch(`${API_URL}${caminho}`, {
           headers: { Authorization: `Bearer ${token}`, Accept: 'text/event-stream' },
           signal: controle.signal,
         });
@@ -74,7 +86,7 @@ export function usePedidosAoVivo(token: string | null | undefined, aoMudar: () =
       if (agrupar) clearTimeout(agrupar);
       setConectado(false);
     };
-  }, [token]);
+  }, [caminho, token]);
 
   return conectado;
 }

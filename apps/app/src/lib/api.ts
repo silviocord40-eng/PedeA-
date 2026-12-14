@@ -261,6 +261,8 @@ export interface SaldoFidelidade {
   faltam: number;
   /** Brindes ganhos e ainda não usados: entram sozinhos no próximo pedido. */
   disponiveis: number;
+  /** Unidades em pedidos feitos e ainda não entregues: passam a contar quando o pedido chega. */
+  aCaminho: number;
 }
 
 /** "Minha fidelidade" do cliente: os programas de cada loja em que ele participa (GET /fidelidade). */
@@ -397,6 +399,8 @@ export interface Pedido {
   /** Comanda do pedido para o caixa (só no painel do restaurante). */
   comanda?: { id: string; numero: number; situacao: SituacaoComanda } | null;
   itens: {
+    /** Produto do cardápio (vazio se o dono já excluiu o produto). */
+    itemId?: string | null;
     nome: string;
     quantidade: number;
     precoUnitarioCentavos: number;

@@ -98,7 +98,7 @@ describe('programa de fidelidade', () => {
         .set('Authorization', cliente)
         .send({
           restauranteId: id,
-          formaPagamento: 'dinheiro',
+          formaPagamento: 'debito',
           tipo: 'retirada',
           itens,
         })
@@ -125,6 +125,7 @@ describe('programa de fidelidade', () => {
       meta: 3,
       progresso: 0,
       disponiveis: 0,
+      aCaminho: 2,
     });
     await concluir(p1.body.id);
     expect(await saldo()).toEqual([
@@ -133,6 +134,7 @@ describe('programa de fidelidade', () => {
         progresso: 2,
         faltam: 1,
         disponiveis: 0,
+        aCaminho: 0,
       }),
     ]);
 
@@ -161,7 +163,7 @@ describe('programa de fidelidade', () => {
       .set('Authorization', cliente)
       .send({
         restauranteId: id,
-        formaPagamento: 'dinheiro',
+        formaPagamento: 'debito',
         tipo: 'retirada',
         itens: [{ itemId: acai.body.id, quantidade: 1 }],
         usarBrindes: [],
@@ -178,7 +180,7 @@ describe('programa de fidelidade', () => {
         .set('Authorization', cliente)
         .send({
           restauranteId: id,
-          formaPagamento: 'dinheiro',
+          formaPagamento: 'debito',
           tipo: 'retirada',
           itens: [{ itemId: acai.body.id, quantidade: 2, adicionais: [granolaId] }],
           usarBrindes: [acai.body.id],
@@ -256,7 +258,7 @@ describe('programa de fidelidade', () => {
           itens: [{ itemId: cafe.body.id, quantidade }],
         })
         .expect(201);
-    const p = await pedir('dinheiro', 2);
+    const p = await pedir('debito', 2);
     for (const status of ['aceito', 'em_preparo', 'pronto', 'entregue']) {
       await http()
         .post(`/restaurantes/meu/pedidos/${p.body.id}/status`)
