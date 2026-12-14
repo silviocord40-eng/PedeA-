@@ -107,7 +107,10 @@ const STATUS_DO_RESTAURANTE: StatusPedido[] = [
 @UseGuards(AutenticadoGuard)
 @LiberadoSoTelefone()
 export class ClientePedidosController {
-  constructor(private readonly pedidos: PedidosService) {}
+  constructor(
+    private readonly pedidos: PedidosService,
+    private readonly avisos: AvisosPedidos,
+  ) {}
 
   @Post()
   criar(
@@ -176,6 +179,19 @@ export class ClientePedidosController {
   @Get()
   listar(@UsuarioAtual() u: Usuario, @AcessoAtual() acesso: Acesso) {
     return this.pedidos.listarDoCliente(u, acesso);
+  }
+
+  /**
+   * Telas do cliente em tempo real (Server-Sent Events): um evento "pedido" com { pedidoId, restauranteId }
+   * a cada pedido novo ou mudança de status dos pedidos dele, e um "ping" a cada 25 segundos.
+   * Com ele, o acompanhamento do pedido e o cartão de fidelidade se atualizam sozinhos.
+   */
+  @Sse('ao-vivo')
+  aoVivo(@UsuarioAtual() u: Usuario): Observable<{ type: string; data: unknown }> {
+    return merge(
+      this.avisos.doCliente(u.id).pipe(map((data) => ({ type: 'pedido', data }))),
+      interval(25_000).pipe(map(() => ({ type: 'ping', data: {} }))),
+    );
   }
 
   @Get(':id')

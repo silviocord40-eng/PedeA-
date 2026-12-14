@@ -10,8 +10,9 @@ import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type FidelidadeDaLoja, type SaldoFidelidade } from '@/lib/api';
-import { textoFidelidade } from '@/lib/fidelidade';
+import { textoACaminho, textoFidelidade } from '@/lib/fidelidade';
 import { useExigirLogin } from '@/lib/use-exigir-login';
+import { useMeusPedidosAoVivo } from '@/lib/use-pedidos-ao-vivo';
 
 /**
  * Minha fidelidade: o cliente acompanha, em cada loja, quanto já consumiu de cada produto do programa,
@@ -22,14 +23,18 @@ export default function MinhaFidelidade() {
   const [lojas, setLojas] = useState<FidelidadeDaLoja[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!token) return;
-      api<FidelidadeDaLoja[]>('/fidelidade', { token })
-        .then(setLojas)
-        .catch((e) => setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.'));
-    }, [token]),
-  );
+  const carregar = useCallback(() => {
+    if (!token) return;
+    api<FidelidadeDaLoja[]>('/fidelidade', { token })
+      .then((l) => {
+        setLojas(l);
+        setErro(null);
+      })
+      .catch((e) => setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.'));
+  }, [token]);
+  useFocusEffect(carregar);
+  // Em tempo real: ao fazer um pedido (ou quando ele é entregue), o cartão se atualiza na hora.
+  useMeusPedidosAoVivo(token, carregar);
 
   const premios = lojas?.reduce((t, l) => t + l.produtos.reduce((s, p) => s + p.disponiveis, 0), 0) ?? 0;
 
@@ -37,8 +42,8 @@ export default function MinhaFidelidade() {
     <Tela>
       <ThemedText type="subtitle">Minha fidelidade</ThemedText>
       <ThemedText themeColor="textSecondary">
-        Acompanhe suas compras nos produtos com programa de fidelidade. Contam os pedidos de entrega e retirada já
-        entregues.
+        Acompanhe suas compras nos produtos com programa de fidelidade. Esta tela se atualiza sozinha: o que você
+        pede aparece na hora, e conta quando o pedido de entrega ou retirada é entregue.
       </ThemedText>
       <Erro mensagem={erro} />
       {!lojas && !erro ? <ActivityIndicator /> : null}
@@ -133,7 +138,13 @@ function Produto({ produto: p }: { produto: SaldoFidelidade }) {
           </ThemedText>
         </View>
       ) : null}
-      <ProgressoFidelidade meta={p.meta} progresso={p.progresso} ganhos={p.disponiveis} tamanho={28} />
+      <ProgressoFidelidade
+        meta={p.meta}
+        progresso={p.progresso}
+        ganhos={p.disponiveis}
+        aCaminho={p.aCaminho}
+        tamanho={28}
+      />
       <View style={{ flexDirection: 'row', gap: Spacing.two }}>
         <Numero rotulo="Você consumiu" valor={`${completo ? p.meta : p.progresso} de ${p.meta}`} />
         <Numero
@@ -141,6 +152,14 @@ function Produto({ produto: p }: { produto: SaldoFidelidade }) {
           valor={completo ? 'Nada! Prêmio liberado' : `${p.faltam} ${p.faltam === 1 ? 'unidade' : 'unidades'}`}
         />
       </View>
+      {p.aCaminho ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+          <Ionicons name="time-outline" size={20} color={tema.success} />
+          <ThemedText type="small" style={{ color: tema.success, fontWeight: 700, flex: 1 }}>
+            {textoACaminho(p)}
+          </ThemedText>
+        </View>
+      ) : null}
       {completo && p.progresso ? (
         <ThemedText type="small" themeColor="textSecondary">
           Você já tem {p.progresso} de {p.meta} contando para o próximo prêmio.

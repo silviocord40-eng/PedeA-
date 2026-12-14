@@ -1,8 +1,14 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { type SaldoFidelidade, saldoFidelidade } from '@pedeai/shared';
+import { type SaldoFidelidade, saldoFidelidade, STATUS_A_CAMINHO_FIDELIDADE } from '@pedeai/shared';
 import { and, asc, eq, isNotNull, notInArray, sql } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.js';
 import { itensCardapio, itensPedido, pedidos, restaurantes } from '../db/schema.js';
+
+/** Unidades pagas em pedidos de entrega ou retirada que ainda não chegaram ao cliente. */
+const aCaminho = sql<number>`coalesce(sum(case when not ${itensPedido.brinde} and ${pedidos.modo} <> 'mesa' and ${pedidos.status} in (${sql.join(
+  STATUS_A_CAMINHO_FIDELIDADE.map((s) => sql`${s}`),
+  sql`, `,
+)}) then ${itensPedido.quantidade} else 0 end), 0)::int`;
 
 /**
  * Programa de fidelidade: o dono escolhe, em cada produto, quantas unidades o cliente compra para
@@ -37,6 +43,7 @@ export class FidelidadeService {
         itemId: itensPedido.itemId,
         compradas: sql<number>`coalesce(sum(case when not ${itensPedido.brinde} and ${pedidos.status} = 'entregue' then ${itensPedido.quantidade} else 0 end), 0)::int`,
         usados: sql<number>`coalesce(sum(case when ${itensPedido.brinde} then ${itensPedido.quantidade} else 0 end), 0)::int`,
+        aCaminho,
       })
       .from(itensPedido)
       .innerJoin(pedidos, eq(pedidos.id, itensPedido.pedidoId))
@@ -61,14 +68,14 @@ export class FidelidadeService {
       const c = contagem.find((x) => x.itemId === p.itemId);
       return {
         ...p,
-        ...saldoFidelidade(p.meta, c?.compradas ?? 0, c?.usados ?? 0),
+        ...saldoFidelidade(p.meta, c?.compradas ?? 0, c?.usados ?? 0, c?.aCaminho ?? 0),
       };
     });
   }
 
   /**
    * "Minha fidelidade": os programas de todas as lojas em que o cliente já comprou algum produto
-   * do programa ou tem brinde a usar, agrupados por loja.
+   * do programa, tem um a caminho ou tem brinde a usar, agrupados por loja.
    */
   async todosDoCliente(clienteId: string) {
     const contagem = await this.db
@@ -83,6 +90,7 @@ export class FidelidadeService {
         meta: itensCardapio.fidelidadeMeta,
         compradas: sql<number>`coalesce(sum(case when not ${itensPedido.brinde} and ${pedidos.status} = 'entregue' then ${itensPedido.quantidade} else 0 end), 0)::int`,
         usados: sql<number>`coalesce(sum(case when ${itensPedido.brinde} then ${itensPedido.quantidade} else 0 end), 0)::int`,
+        aCaminho,
       })
       .from(itensPedido)
       .innerJoin(pedidos, eq(pedidos.id, itensPedido.pedidoId))
@@ -112,8 +120,8 @@ export class FidelidadeService {
       { restauranteId: string; restaurante: string; slug: string | null; logoUrl: string | null; produtos: unknown[] }
     >();
     for (const c of contagem) {
-      const saldo = saldoFidelidade(c.meta!, c.compradas, c.usados);
-      if (c.compradas === 0 && saldo.disponiveis === 0) continue;
+      const saldo = saldoFidelidade(c.meta!, c.compradas, c.usados, c.aCaminho);
+      if (c.compradas === 0 && saldo.disponiveis === 0 && saldo.aCaminho === 0) continue;
       const loja = lojas.get(c.restauranteId) ?? {
         restauranteId: c.restauranteId,
         restaurante: c.restaurante,

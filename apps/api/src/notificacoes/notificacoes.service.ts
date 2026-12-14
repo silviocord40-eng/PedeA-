@@ -58,8 +58,8 @@ export class NotificacoesService {
   }
 
   /** Mudança no pedido que não é de status (ex.: troca de garçom): só atualiza os painéis abertos. */
-  aoMudarPedido(pedido: Pick<Pedido, 'id' | 'restauranteId'>) {
-    this.avisos.emitir(pedido.restauranteId, pedido.id);
+  aoMudarPedido(pedido: Pick<Pedido, 'id' | 'restauranteId'> & { clienteId?: string | null }) {
+    this.avisos.emitir(pedido.restauranteId, pedido.id, pedido.clienteId);
   }
 
   /** O cliente da mesa pediu, pelo QR Code, para fechar a comanda: atualiza os painéis e avisa o dono. */
@@ -86,7 +86,7 @@ export class NotificacoesService {
 
   /** Chamado depois de cada mudança de status (e quando nasce um pedido de mesa). */
   aoMudarStatus(pedido: Pedido, para: StatusPedido, ator?: Ator) {
-    this.avisos.emitir(pedido.restauranteId, pedido.id);
+    this.avisos.emitir(pedido.restauranteId, pedido.id, pedido.clienteId);
     this.avisar(pedido, para, ator).catch((e) => this.logger.warn(`Falha ao notificar: ${e}`));
   }
 
@@ -147,7 +147,7 @@ export class NotificacoesService {
    * avisa o escolhido na hora; se ainda está na cozinha, ele é avisado quando ficar pronto.
    */
   aoEscolherEntregador(pedido: Pedido) {
-    this.avisos.emitir(pedido.restauranteId, pedido.id);
+    this.avisos.emitir(pedido.restauranteId, pedido.id, pedido.clienteId);
     if (pedido.status !== 'pronto' || !pedido.entregadorId) return;
     this.avisarProntoParaQuemLeva(pedido, pedido.id.slice(0, 4).toUpperCase()).catch((e) =>
       this.logger.warn(`Falha ao notificar: ${e}`),

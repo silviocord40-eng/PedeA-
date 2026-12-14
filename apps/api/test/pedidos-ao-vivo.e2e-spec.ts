@@ -14,9 +14,9 @@ class SmsDeTeste extends EnviadorSms {
 }
 
 /** Abre o fluxo ao vivo e junta os eventos "pedido" que chegarem. */
-async function abrirAoVivo(base: string, token: string) {
+async function abrirAoVivo(base: string, token: string, caminho = '/restaurantes/meu/pedidos/ao-vivo') {
   const controle = new AbortController();
-  const resposta = await fetch(`${base}/restaurantes/meu/pedidos/ao-vivo`, {
+  const resposta = await fetch(`${base}${caminho}`, {
     headers: { Authorization: token },
     signal: controle.signal,
   });
@@ -97,7 +97,7 @@ describe('painel de pedidos ao vivo', () => {
       .send({ nome: 'Água', precoCentavos: 400 })
       .expect(201);
     const mesa = await http().post('/restaurantes/meu/mesas').set('Authorization', dono).send({ numero: '1' }).expect(201);
-    return { dono, itemId: item.body.id as string, codigo: mesa.body.link.split('/').at(-1) as string };
+    return { dono, loja: loja.body.id as string, itemId: item.body.id as string, codigo: mesa.body.link.split('/').at(-1) as string };
   }
 
   it('avisa o restaurante na hora de um pedido novo e de cada mudança, e só o dele', async () => {
@@ -124,8 +124,50 @@ describe('painel de pedidos ao vivo', () => {
     await aoVivoB.fechar();
   });
 
+  it('avisa o cliente na hora dos pedidos dele (para a fidelidade e o acompanhamento), e só dos dele', async () => {
+    const admin = await entrar('27999990000', 'Admin');
+    const a = await lojaComMesa(admin, '27955550003', 'Loja C', '11.222.333/0001-81');
+    await http()
+      .patch(`/restaurantes/meu/itens/${a.itemId}`)
+      .set('Authorization', a.dono)
+      .send({ fidelidadeMeta: 5 })
+      .expect(200);
+    const cliente = await entrar('27966660003', 'Cliente');
+    const outro = await entrar('27966660004', 'Outro');
+    const aoVivo = await abrirAoVivo(base, cliente, '/pedidos/ao-vivo');
+    const aoVivoOutro = await abrirAoVivo(base, outro, '/pedidos/ao-vivo');
+    expect(aoVivo.resposta.status).toBe(200);
+    expect(aoVivo.resposta.headers.get('content-type')).toContain('text/event-stream');
+
+    const pedido = await http()
+      .post('/pedidos')
+      .set('Authorization', cliente)
+      .send({ restauranteId: a.loja, formaPagamento: 'debito', tipo: 'retirada', itens: [{ itemId: a.itemId, quantidade: 2 }] })
+      .expect(201);
+    expect(await aoVivo.esperar(1)).toEqual([pedido.body.id]);
+    // Na hora em que pede, o cartão de fidelidade já mostra as unidades a caminho.
+    const saldo = await http().get(`/lojas/${a.loja}/fidelidade`).set('Authorization', cliente).expect(200);
+    expect(saldo.body[0]).toMatchObject({ progresso: 0, faltam: 5, aCaminho: 2 });
+
+    for (const status of ['aceito', 'em_preparo', 'pronto', 'entregue'])
+      await http()
+        .post(`/restaurantes/meu/pedidos/${pedido.body.id}/status`)
+        .set('Authorization', a.dono)
+        .send({ status })
+        .expect(200);
+    expect(await aoVivo.esperar(5)).toHaveLength(5);
+    const entregue = await http().get(`/lojas/${a.loja}/fidelidade`).set('Authorization', cliente).expect(200);
+    expect(entregue.body[0]).toMatchObject({ progresso: 2, faltam: 3, aCaminho: 0 });
+    expect(aoVivoOutro.pedidos).toEqual([]);
+
+    await aoVivo.fechar();
+    await aoVivoOutro.fechar();
+  });
+
   it('exige login', async () => {
     const r = await fetch(`${base}/restaurantes/meu/pedidos/ao-vivo`);
     expect(r.status).toBe(401);
+    const c = await fetch(`${base}/pedidos/ao-vivo`);
+    expect(c.status).toBe(401);
   });
 });

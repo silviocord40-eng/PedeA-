@@ -7,6 +7,7 @@ import { AtivarAvisos } from '@/components/ativar-avisos';
 import { AvaliarPedido } from '@/components/avaliar-pedido';
 import { Miniatura } from '@/components/campo-foto';
 import { FalarComRestaurante } from '@/components/falar-com-restaurante';
+import { FidelidadeDoPedido } from '@/components/fidelidade-do-pedido';
 import { MapaEntregador } from '@/components/mapa-entregador';
 import { linkDaPosicao } from '@/components/mapa-url';
 import { ThemedText } from '@/components/themed-text';
@@ -18,6 +19,7 @@ import { formatarData, formatarDistancia, formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useAvisoDeStatus } from '@/lib/use-aviso-de-status';
 import { useIntervalo } from '@/lib/use-intervalo';
+import { useMeusPedidosAoVivo } from '@/lib/use-pedidos-ao-vivo';
 
 export default function PedidoTela() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -44,7 +46,9 @@ export default function PedidoTela() {
   useEffect(() => {
     carregar();
   }, [carregar]);
-  // Até termos atualização em tempo real, a tela confere o pedido a cada 5 segundos.
+  // Tempo real: cada mudança de status chega na hora. A conferência a cada 5 segundos continua para a
+  // posição do entregador no mapa e para quando a conexão ao vivo cair.
+  useMeusPedidosAoVivo(token, carregar);
   useIntervalo(carregar, 5000, !!pedido && !STATUS_FINAIS.includes(pedido.status));
   // Com a tela aberta no navegador, avisa a cada mudança (no app instalado, quem avisa é o push).
   useAvisoDeStatus(useMemo(() => (pedido ? [pedido] : null), [pedido]));
@@ -232,6 +236,8 @@ export default function PedidoTela() {
           </View>
         </Cartao>
       ) : null}
+
+      <FidelidadeDoPedido pedido={pedido} />
 
       <Cartao>
         {pedido.itens.map((i, n) => (

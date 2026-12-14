@@ -7,7 +7,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { Cardapio, ItemCardapio, SaldoFidelidade } from '@/lib/api';
-import { textoFidelidade } from '@/lib/fidelidade';
+import { textoACaminho, textoFidelidade } from '@/lib/fidelidade';
 import { formatarPreco } from '@/lib/formatar';
 
 export interface Escolha {
@@ -215,6 +215,7 @@ function CartaoFidelidade({ meta, saldo }: { meta: number; saldo?: SaldoFidelida
   const tema = useTheme();
   const progresso = saldo?.progresso ?? 0;
   const ganhos = saldo?.disponiveis ?? 0;
+  const aCaminho = saldo ? textoACaminho(saldo) : null;
   const detalhe = ganhos
     ? `Prêmio conquistado! Você completou ${meta} de ${meta} e tem ${ganhos} grátis para usar.${
         progresso ? ` Já conta ${progresso} para o próximo.` : ''
@@ -226,7 +227,7 @@ function CartaoFidelidade({ meta, saldo }: { meta: number; saldo?: SaldoFidelida
       : 'Entre com seu celular no pedido para juntar suas compras.';
   return (
     <View
-      accessibilityLabel={`Programa de fidelidade: ${textoFidelidade(meta)}. ${detalhe}`}
+      accessibilityLabel={`Programa de fidelidade: ${textoFidelidade(meta)}. ${detalhe}${aCaminho ? ` ${aCaminho}` : ''}`}
       style={[estilos.fidelidade, { backgroundColor: tema.success + '14', borderColor: tema.success + '55' }]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.one }}>
         <Ionicons name="gift-outline" size={18} color={tema.success} />
@@ -234,10 +235,17 @@ function CartaoFidelidade({ meta, saldo }: { meta: number; saldo?: SaldoFidelida
           {textoFidelidade(meta)}
         </ThemedText>
       </View>
-      {saldo ? <ProgressoFidelidade meta={meta} progresso={progresso} ganhos={ganhos} /> : null}
+      {saldo ? (
+        <ProgressoFidelidade meta={meta} progresso={progresso} ganhos={ganhos} aCaminho={saldo.aCaminho} />
+      ) : null}
       <ThemedText type="small" style={ganhos ? { color: tema.success, fontWeight: 700 } : undefined}>
         {detalhe}
       </ThemedText>
+      {aCaminho ? (
+        <ThemedText type="small" style={{ color: tema.success, fontWeight: 700 }}>
+          {aCaminho}
+        </ThemedText>
+      ) : null}
     </View>
   );
 }
