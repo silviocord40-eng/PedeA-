@@ -78,6 +78,27 @@ describe('pagamento na entrega: dinheiro e débito', () => {
     return { dono, cliente, pedir };
   }
 
+  /** Cadastra o entregador, leva o pedido até "saiu para entrega" e devolve o código do cliente. */
+  async function despachar(dono: string, cliente: string, pedidoId: string) {
+    const moto = await entrar('27988880031', 'Zé');
+    await http()
+      .post('/restaurantes/meu/entregadores')
+      .set('Authorization', dono)
+      .send({ nome: 'Zé', telefone: '27988880031', marcaMoto: 'Honda', modeloMoto: 'CG 160' })
+      .expect(201);
+    const entregadorId = (await http().get('/restaurantes/meu/entregadores').set('Authorization', dono)).body[0].id;
+    for (const status of ['aceito', 'em_preparo', 'pronto']) {
+      await http().post(`/restaurantes/meu/pedidos/${pedidoId}/status`).set('Authorization', dono).send({ status }).expect(200);
+    }
+    await http()
+      .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
+      .set('Authorization', dono)
+      .send({ status: 'em_rota', entregadorId })
+      .expect(200);
+    const codigo = (await http().get(`/pedidos/${pedidoId}`).set('Authorization', cliente)).body.codigoEntrega as string;
+    return { moto, codigo };
+  }
+
   it('dinheiro: o pedido chega na hora ao restaurante, com o troco e a cidade no endereço', async () => {
     const { dono, pedir } = await preparar();
     await pedir({ formaPagamento: 'dinheiro', trocoParaCentavos: 2000 }).expect(400); // troco menor que o total
@@ -121,5 +142,53 @@ describe('pagamento na entrega: dinheiro e débito', () => {
       const p = await pedir({ formaPagamento: forma, trocoParaCentavos: 5000 }).expect(201);
       expect(p.body).toMatchObject({ status: 'recebido', formaPagamento: forma, trocoParaCentavos: null, pagamento: null });
     }
+  });
+
+  it('o entregador troca a forma de pagamento na entrega, e o caixa recebe a nova forma', async () => {
+    const { dono, cliente, pedir } = await preparar();
+    const p = await pedir({ formaPagamento: 'dinheiro', trocoParaCentavos: 5000 }).expect(201);
+    const { moto, codigo } = await despachar(dono, cliente, p.body.id);
+    const entregar = (corpo: object) =>
+      http().post(`/entregador/entregas/${p.body.id}/entregue`).set('Authorization', moto).send({ codigoEntrega: codigo, ...corpo });
+    await entregar({ formaPagamento: 'pix' }).expect(400); // Pix pelo app não vale na porta
+    await entregar({ formaPagamento: 'cheque' }).expect(400);
+    await entregar({ formaPagamento: 'pix_entrega' }).expect(200);
+    const fim = await http().get(`/pedidos/${p.body.id}`).set('Authorization', cliente).expect(200);
+    expect(fim.body).toMatchObject({ status: 'entregue', formaPagamento: 'pix_entrega', trocoParaCentavos: null });
+    const caixa = await http().get('/restaurantes/meu/comandas').set('Authorization', dono).expect(200);
+    const comanda = caixa.body.comandas.find((c: { pedido: { id: string } }) => c.pedido.id === p.body.id);
+    expect(comanda).toMatchObject({ formaSugerida: 'pix', pedido: { formaPagamento: 'pix_entrega' } });
+  });
+
+  it('sem troca, vale a forma que o cliente escolheu; pedido pago pelo app não muda', async () => {
+    const { dono, cliente, pedir } = await preparar();
+    const p = await pedir({ formaPagamento: 'debito' }).expect(201);
+    const { moto, codigo } = await despachar(dono, cliente, p.body.id);
+    await http()
+      .post(`/entregador/entregas/${p.body.id}/entregue`)
+      .set('Authorization', moto)
+      .send({ codigoEntrega: codigo, formaPagamento: 'debito' })
+      .expect(200);
+    const fim = await http().get(`/pedidos/${p.body.id}`).set('Authorization', cliente).expect(200);
+    expect(fim.body).toMatchObject({ status: 'entregue', formaPagamento: 'debito' });
+
+    const app = await pedir({ formaPagamento: 'pix' }).expect(201);
+    await http().post(`/pagamentos/simulado/${app.body.pagamento.id}/confirmar`).expect(200);
+    for (const status of ['em_preparo', 'pronto']) {
+      await http().post(`/restaurantes/meu/pedidos/${app.body.id}/status`).set('Authorization', dono).send({ status }).expect(200);
+    }
+    const entregadorId = (await http().get('/restaurantes/meu/entregadores').set('Authorization', dono)).body[0].id;
+    await http()
+      .post(`/restaurantes/meu/pedidos/${app.body.id}/status`)
+      .set('Authorization', dono)
+      .send({ status: 'em_rota', entregadorId })
+      .expect(200);
+    const codigo2 = (await http().get(`/pedidos/${app.body.id}`).set('Authorization', cliente)).body.codigoEntrega;
+    const naPorta = await http()
+      .post(`/entregador/entregas/${app.body.id}/entregue`)
+      .set('Authorization', moto)
+      .send({ codigoEntrega: codigo2, formaPagamento: 'dinheiro' })
+      .expect(400);
+    expect(naPorta.body.message).toContain('já foi pago pelo app');
   });
 });

@@ -29,6 +29,7 @@ import {
 } from 'rxjs';
 import {
   FORMAS_PAGAMENTO,
+  pagaNaEntrega,
   STATUS_DA_COZINHA,
   type StatusPedido,
 } from '@pedeai/shared';
@@ -561,7 +562,10 @@ export class EntregadorController {
     return this.pedidos.sairComoEntregador(u, id);
   }
 
-  /** Ex.: { "codigoEntrega": "1234" }. */
+  /**
+   * Ex.: { "codigoEntrega": "1234" }. Se o cliente pagou de outro jeito na hora (ex.: pediu em dinheiro
+   * e pagou no Pix), o entregador manda a forma usada: { "codigoEntrega": "1234", "formaPagamento": "pix_entrega" }.
+   */
   @Post('entregas/:id/entregue')
   @HttpCode(200)
   entregue(
@@ -569,10 +573,16 @@ export class EntregadorController {
     @Param('id') id: string,
     @Body() corpo: unknown,
   ) {
+    const forma = textoOpcional(corpo, 'formaPagamento');
+    if (forma !== undefined && !pagaNaEntrega(forma as FormaPagamento))
+      throw new BadRequestException(
+        'Na entrega, a forma de pagamento deve ser Pix, cartão de crédito, cartão de débito ou dinheiro.',
+      );
     return this.pedidos.entregarComoEntregador(
       u,
       id,
       textoObrigatorio(corpo, 'codigoEntrega', 'o código de entrega'),
+      forma as FormaPagamento | undefined,
     );
   }
 }
