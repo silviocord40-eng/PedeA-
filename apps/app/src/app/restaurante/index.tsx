@@ -190,7 +190,8 @@ const ATALHOS: Atalho[] = [
     titulo: 'Fidelidade',
     dica: 'Compre e ganhe: brindes por produto',
     rota: '/restaurante/fidelidade',
-    area: 'cardapio',
+    // Só o dono: o programa de fidelidade não aparece para os profissionais.
+    area: null,
   },
   {
     icone: 'people-outline',

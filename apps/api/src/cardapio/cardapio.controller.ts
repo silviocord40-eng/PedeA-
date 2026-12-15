@@ -65,6 +65,13 @@ function lerItem(corpo: unknown): DadosItem {
   return Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined)) as DadosItem;
 }
 
+/** Quem coloca ou tira um produto do programa de fidelidade é só o dono; o profissional edita o resto do cardápio. */
+async function restauranteParaItem(cardapio: CardapioService, usuarioId: string, dados: DadosItem): Promise<string> {
+  return 'fidelidadeMeta' in dados
+    ? cardapio.restauranteDoDono(usuarioId)
+    : cardapio.restauranteDoDono(usuarioId, 'cardapio');
+}
+
 /** Cardápio do restaurante do usuário logado. */
 @Controller('restaurantes/meu')
 @UseGuards(AutenticadoGuard)
@@ -107,8 +114,9 @@ export class MeuCardapioController {
 
   @Post('itens')
   async criarItem(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
-    return this.cardapio.criarItem(await this.cardapio.restauranteDoDono(u.id, 'cardapio'), {
-      ...lerItem(corpo),
+    const dados = lerItem(corpo);
+    return this.cardapio.criarItem(await restauranteParaItem(this.cardapio, u.id, dados), {
+      ...dados,
       nome: textoObrigatorio(corpo, 'nome', 'o nome do item'),
       precoCentavos: inteiroObrigatorio(corpo, 'precoCentavos', 'O preço'),
     });
@@ -117,7 +125,8 @@ export class MeuCardapioController {
   /** Edita o item. Para pausar um item esgotado: { "disponivel": false }. */
   @Patch('itens/:id')
   async editarItem(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
-    return this.cardapio.editarItem(await this.cardapio.restauranteDoDono(u.id, 'cardapio'), id, lerItem(corpo));
+    const dados = lerItem(corpo);
+    return this.cardapio.editarItem(await restauranteParaItem(this.cardapio, u.id, dados), id, dados);
   }
 
   @Delete('itens/:id')
