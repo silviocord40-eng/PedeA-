@@ -6,6 +6,7 @@ import { AtivarAvisos } from '@/components/ativar-avisos';
 import { CardapioCliente } from '@/components/cardapio-cliente';
 import { type Escolha, resumoDaSelecao, type Selecao } from '@/components/escolher-item';
 import { CabecalhoLoja } from '@/components/cabecalho-loja';
+import { Quantidade } from '@/components/quantidade';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -48,6 +49,8 @@ export default function MesaTela() {
   const [erro, setErro] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  /** O cliente tocou em "Cancelar pedido" e falta confirmar. */
+  const [cancelando, setCancelando] = useState(false);
   /** A mesa já teve comanda nesta visita: quando ela some, é porque foi paga e fechada. */
   const [teveConta, setTeveConta] = useState(false);
 
@@ -130,6 +133,7 @@ export default function MesaTela() {
           desativado={resumo.quantidade === 0 || resumo.pendentes.length > 0}
           onPress={() => {
             setAviso(null);
+            setCancelando(false);
             const agora = Date.now();
             setLinhas((ls) => [...ls, ...resumo.escolhas.map((e, i) => ({ ...e, chave: agora + i }))]);
             setSelecao({});
@@ -193,19 +197,27 @@ export default function MesaTela() {
         <Cartao>
           <ThemedText type="smallBold">Seu pedido</ThemedText>
           {linhas.map((l) => (
-            <View key={l.chave} style={{ flexDirection: 'row', gap: Spacing.two }}>
-              <ThemedText type="small" style={{ flex: 1 }}>
-                {l.quantidade}× {l.nome}
-                {l.adicionaisTexto ? ` (${l.adicionaisTexto})` : ''}
-              </ThemedText>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Remover ${l.nome}`}
-                onPress={() => setLinhas((ls) => ls.filter((x) => x.chave !== l.chave))}>
-                <ThemedText type="small" style={{ color: tema.primary }}>
-                  Remover
-                </ThemedText>
-              </Pressable>
+            <View key={l.chave} style={{ flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-start' }}>
+              <View style={{ flex: 1 }}>
+                <ThemedText type="small">{l.nome}</ThemedText>
+                {l.adicionaisTexto ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {l.adicionaisTexto}
+                  </ThemedText>
+                ) : null}
+                <Quantidade
+                  nome={l.nome}
+                  quantidade={l.quantidade}
+                  aoMudar={(q) =>
+                    setLinhas((ls) =>
+                      q <= 0
+                        ? ls.filter((x) => x.chave !== l.chave)
+                        : ls.map((x) => (x.chave === l.chave ? { ...x, quantidade: Math.min(50, q) } : x)),
+                    )
+                  }
+                />
+              </View>
+              <ThemedText type="small">{formatarPreco(l.precoUnitarioCentavos * l.quantidade)}</ThemedText>
             </View>
           ))}
           <Campo
@@ -218,9 +230,34 @@ export default function MesaTela() {
           <Botao
             titulo={`Enviar pedido · ${formatarPreco(total)}`}
             carregando={enviando}
-            desativado={!pagina.restaurante.aberto}
+            desativado={!pagina.restaurante.aberto || cancelando}
             onPress={enviar}
           />
+          {cancelando ? (
+            <View style={{ gap: Spacing.two }}>
+              <ThemedText type="small" style={{ textAlign: 'center' }}>
+                Cancelar o pedido? Os itens escolhidos saem do pedido e nada é enviado para a cozinha.
+              </ThemedText>
+              <Botao
+                titulo="Sim, cancelar o pedido"
+                variante="secundario"
+                onPress={() => {
+                  setLinhas([]);
+                  setObservacao('');
+                  setCancelando(false);
+                  setAviso('Pedido cancelado. Nada foi enviado para a cozinha.');
+                }}
+              />
+              <Botao titulo="Não, continuar pedindo" variante="secundario" onPress={() => setCancelando(false)} />
+            </View>
+          ) : (
+            <Botao
+              titulo="Cancelar pedido"
+              variante="secundario"
+              desativado={enviando}
+              onPress={() => setCancelando(true)}
+            />
+          )}
         </Cartao>
       ) : null}
       {aviso ? (
