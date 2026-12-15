@@ -105,7 +105,7 @@ Para ligar:
 | `POST /restaurantes/meu/caixa/fechar` | Caixa | Fecha com a contagem: `contado.dinheiro` (obrigatório), `debito`, `credito`, `pix` e `observacao`; guarda o esperado, o contado e a diferença |
 | `GET /mesas/:codigo` | Público | Página do QR Code: restaurante, mesa e conta |
 | `POST /mesas/:codigo/pedidos` | Público | Pedido feito na mesa, sem login |
-| `POST /mesas/:codigo/fechar-comanda` | Público | O cliente pede para fechar a comanda (opcional `forma`: dinheiro, debito, credito, pix); o restaurante é avisado. `GET /mesas/:codigo` traz `conta.itens` com tudo o que a mesa consumiu |
+| `POST /mesas/:codigo/fechar-comanda` | Público | O cliente pede para fechar a comanda (opcional `forma`: dinheiro, debito, credito, pix); o garçom da mesa (e quem atendeu os pedidos dela) e o caixa recebem notificação na hora. `GET /mesas/:codigo` traz `conta.itens` com tudo o que a mesa consumiu |
 | `POST /pagamentos/simulado/:id/confirmar` | Dev | Simula o pagamento enquanto o gateway real não está ligado |
 | `POST /pagamentos/asaas/webhook` | Asaas | Pix pago ou cartão aprovado: libera o pedido (confere o cabeçalho `asaas-access-token`) |
 | `GET/POST/DELETE /restaurantes/meu/recebimento` | Dono | Conta de recebimento do restaurante no Asaas: abre a subconta, usa uma conta existente (`contaId`) ou desliga |
