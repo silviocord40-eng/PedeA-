@@ -5,7 +5,10 @@ import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
 import { FidelidadeService } from './fidelidade.service.js';
 
-/** Painel: produtos no programa de fidelidade e quantos brindes saíram. Configura-se em PATCH /restaurantes/meu/itens/:id. */
+/**
+ * Painel: produtos no programa de fidelidade e quantos brindes saíram. Configura-se em PATCH /restaurantes/meu/itens/:id.
+ * Só o dono: o programa de fidelidade não faz parte do acesso dos profissionais.
+ */
 @Controller('restaurantes/meu/fidelidade')
 @UseGuards(AutenticadoGuard)
 export class MinhaFidelidadeController {
@@ -16,7 +19,7 @@ export class MinhaFidelidadeController {
 
   @Get()
   async resumo(@UsuarioAtual() u: Usuario) {
-    return this.fidelidade.resumo(await this.cardapio.restauranteDoDono(u.id, 'cardapio'));
+    return this.fidelidade.resumo(await this.cardapio.restauranteDoDono(u.id));
   }
 }
 

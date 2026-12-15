@@ -108,6 +108,35 @@ describe('acesso dos profissionais com senha e permissões por função', () => 
     expect(r.body.permissoesCargos.garcom).toEqual(['pedidos', 'cardapio']);
     await http().get('/restaurantes/meu/cardapio').set('Authorization', garcom).expect(200);
     await http().get('/restaurantes/meu/mesas').set('Authorization', garcom).expect(403);
+
+    // Mesmo com o cardápio, o programa de fidelidade é só do dono.
+    const item = await http()
+      .post('/restaurantes/meu/itens')
+      .set('Authorization', garcom)
+      .send({ nome: 'Suco', precoCentavos: 800 })
+      .expect(201);
+    await http()
+      .patch(`/restaurantes/meu/itens/${item.body.id}`)
+      .set('Authorization', garcom)
+      .send({ precoCentavos: 900 })
+      .expect(200);
+    await http()
+      .patch(`/restaurantes/meu/itens/${item.body.id}`)
+      .set('Authorization', garcom)
+      .send({ fidelidadeMeta: 10 })
+      .expect(403);
+    await http()
+      .post('/restaurantes/meu/itens')
+      .set('Authorization', garcom)
+      .send({ nome: 'Açaí', precoCentavos: 2000, fidelidadeMeta: 10 })
+      .expect(403);
+    await http().get('/restaurantes/meu/fidelidade').set('Authorization', garcom).expect(403);
+    await http()
+      .patch(`/restaurantes/meu/itens/${item.body.id}`)
+      .set('Authorization', dono)
+      .send({ fidelidadeMeta: 10 })
+      .expect(200);
+    await http().get('/restaurantes/meu/fidelidade').set('Authorization', dono).expect(200);
     await http()
       .patch('/restaurantes/meu')
       .set('Authorization', garcom)
