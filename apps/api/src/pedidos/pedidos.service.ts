@@ -1365,6 +1365,14 @@ export class PedidosService {
       mesa: mesa.numero,
       totalCentavos: conta.totalCentavos,
       forma,
+      // O garçom responsável: o da mesa e quem atendeu os pedidos desta comanda.
+      garcomIds: [
+        ...new Set(
+          [mesa.garcomId, ...conta.pedidos.map((p) => p.garcomId)].filter(
+            (id): id is string => !!id,
+          ),
+        ),
+      ],
     });
     return this.paginaDaMesa(codigoQr);
   }

@@ -70,6 +70,12 @@ function abrir(dados: Record<string, unknown> | undefined) {
     case 'restaurante/pedidos':
       router.push('/restaurante/pedidos');
       break;
+    case 'restaurante/mesas':
+      router.push('/restaurante/mesas');
+      break;
+    case 'restaurante/caixa':
+      router.push('/restaurante/caixa');
+      break;
     case 'pedido':
       if (pedidoId) router.push({ pathname: '/pedido/[id]', params: { id: pedidoId } });
       break;

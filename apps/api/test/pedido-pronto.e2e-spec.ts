@@ -313,4 +313,61 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
       .send({ entregadorId: joao.id })
       .expect(400);
   });
+
+  it('o cliente pede a conta pelo QR Code e o garçom da mesa e o caixa são avisados na hora', async () => {
+    const loja = await montarLoja();
+    await http()
+      .post('/dispositivos')
+      .set('Authorization', loja.dono)
+      .send({ token: 'ExponentPushToken[dono]', plataforma: 'android' })
+      .expect(204);
+    const ana = await profissional(
+      loja.dono,
+      { nome: 'Ana', cargo: 'garcom', telefone: '27911110081' },
+      'ExponentPushToken[ana]',
+    );
+    await profissional(loja.dono, { nome: 'Bia', cargo: 'garcom', telefone: '27911110082' }, 'ExponentPushToken[bia]');
+    await profissional(loja.dono, { nome: 'Caio', cargo: 'caixa', telefone: '27911110083' }, 'ExponentPushToken[caio]');
+
+    const mesa = await http()
+      .post('/restaurantes/meu/mesas')
+      .set('Authorization', loja.dono)
+      .send({ numero: '7' })
+      .expect(201);
+    await http()
+      .patch(`/restaurantes/meu/mesas/${mesa.body.id}`)
+      .set('Authorization', loja.dono)
+      .send({ garcomId: ana.id })
+      .expect(200);
+    const codigo = mesa.body.link.split('/').at(-1);
+    await http()
+      .post(`/mesas/${codigo}/pedidos`)
+      .send({ nome: 'Rita', itens: [{ itemId: loja.aguaId, quantidade: 2 }] })
+      .expect(201);
+
+    await http().post(`/mesas/${codigo}/fechar-comanda`).send({ forma: 'debito' }).expect(200);
+    await esperar();
+    const conta = (quem: string) =>
+      push.para(`ExponentPushToken[${quem}]`).filter((m) => m.titulo.startsWith('Mesa 7 pediu'));
+
+    // A garçonete da mesa recebe uma vez, com o total e como o cliente vai pagar.
+    expect(conta('ana')).toEqual([
+      {
+        titulo: 'Mesa 7 pediu a conta',
+        corpo: 'Total: R$ 8,00 · vai pagar com débito. Leve a maquininha ou chame o caixa.',
+        dados: { tela: 'restaurante/mesas' },
+      },
+    ]);
+    // O caixa e o dono também.
+    for (const quem of ['caio', 'dono'])
+      expect(conta(quem)).toEqual([
+        {
+          titulo: 'Mesa 7 pediu para fechar a comanda',
+          corpo: 'Total: R$ 8,00 · vai pagar com débito',
+          dados: { tela: 'restaurante/caixa' },
+        },
+      ]);
+    // Garçom de outra mesa não é avisado.
+    expect(conta('bia')).toEqual([]);
+  });
 });

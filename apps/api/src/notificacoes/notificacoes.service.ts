@@ -62,26 +62,64 @@ export class NotificacoesService {
     this.avisos.emitir(pedido.restauranteId, pedido.id, pedido.clienteId);
   }
 
-  /** O cliente da mesa pediu, pelo QR Code, para fechar a comanda: atualiza os painéis e avisa o dono. */
+  /**
+   * O cliente da mesa pediu, pelo QR Code, para fechar a comanda: atualiza os painéis e avisa na hora
+   * o garçom responsável pela mesa (o da mesa e quem atendeu os pedidos dela) e o caixa (com o dono).
+   */
   aoPedirFechamento(dados: {
     restauranteId: string;
     pedidoId: string;
     mesa: string;
     totalCentavos: number;
     forma: string | null;
+    garcomIds: string[];
   }) {
     this.avisos.emitir(dados.restauranteId, dados.pedidoId);
-    this.equipe(dados.restauranteId, 'caixa')
-      .then((ids) =>
-        this.enviarPara(ids, {
-          titulo: `Mesa ${dados.mesa} pediu para fechar a comanda`,
-          corpo: `Total: ${reais(dados.totalCentavos)}${
-            dados.forma ? ` · vai pagar com ${ROTULO_FORMA[dados.forma] ?? dados.forma}` : ''
-          }`,
-          dados: { tela: 'restaurante/caixa' },
-        }),
-      )
-      .catch((e) => this.logger.warn(`Falha ao notificar: ${e}`));
+    this.avisarFechamento(dados).catch((e) => this.logger.warn(`Falha ao notificar: ${e}`));
+  }
+
+  private async avisarFechamento(dados: {
+    restauranteId: string;
+    mesa: string;
+    totalCentavos: number;
+    forma: string | null;
+    garcomIds: string[];
+  }) {
+    const total = `Total: ${reais(dados.totalCentavos)}`;
+    const forma = dados.forma ? ROTULO_FORMA[dados.forma] ?? dados.forma : null;
+    const garcons = await this.contasDosGarcons(dados.restauranteId, dados.garcomIds);
+    await this.enviarPara(garcons, {
+      titulo: `Mesa ${dados.mesa} pediu a conta`,
+      corpo: `${total}${forma ? ` · vai pagar com ${forma}` : ''}. ${
+        dados.forma === 'dinheiro' ? 'Confira se precisa de troco.' : 'Leve a maquininha ou chame o caixa.'
+      }`,
+      dados: { tela: 'restaurante/mesas' },
+    });
+    // Quem já foi avisado como garçom não recebe o aviso duas vezes.
+    const caixa = (await this.equipe(dados.restauranteId, 'caixa')).filter((id) => !garcons.includes(id));
+    await this.enviarPara(caixa, {
+      titulo: `Mesa ${dados.mesa} pediu para fechar a comanda`,
+      corpo: `${total}${forma ? ` · vai pagar com ${forma}` : ''}`,
+      dados: { tela: 'restaurante/caixa' },
+    });
+  }
+
+  /** Contas no app dos garçons indicados que ainda estão na equipe e habilitados. */
+  private async contasDosGarcons(restauranteId: string, garcomIds: string[]): Promise<string[]> {
+    if (!garcomIds.length) return [];
+    const lista = await this.db
+      .select({ usuarioId: funcionarios.usuarioId })
+      .from(funcionarios)
+      .where(
+        and(
+          inArray(funcionarios.id, garcomIds),
+          eq(funcionarios.restauranteId, restauranteId),
+          eq(funcionarios.ativo, true),
+          eq(funcionarios.habilitado, true),
+          isNotNull(funcionarios.usuarioId),
+        ),
+      );
+    return [...new Set(lista.map((f) => f.usuarioId!))];
   }
 
   /** Chamado depois de cada mudança de status (e quando nasce um pedido de mesa). */

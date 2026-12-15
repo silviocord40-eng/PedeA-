@@ -239,7 +239,7 @@ const FORMAS: { valor: FormaRecebimento; rotulo: string }[] = (['pix', 'debito',
 
 /**
  * A comanda da mesa: tudo o que foi consumido, com quantidade e preço, e o botão para pedir o fechamento.
- * O pagamento é no caixa ou na maquininha do garçom; o restaurante é avisado na hora.
+ * O pagamento é no caixa ou na maquininha do garçom; o garçom da mesa e o caixa são avisados na hora.
  */
 function ComandaDaMesa({
   conta,
@@ -340,7 +340,7 @@ function ComandaDaMesa({
             Pedido de fechamento enviado!
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            O restaurante já sabe que você quer pagar
+            O garçom da mesa e o caixa já foram avisados que você quer pagar
             {conta.formaPreferida ? ` com ${ROTULO_FORMA_RECEBIMENTO[conta.formaPreferida]}` : ''}. O garçom traz a
             maquininha, ou você paga no caixa.
           </ThemedText>
