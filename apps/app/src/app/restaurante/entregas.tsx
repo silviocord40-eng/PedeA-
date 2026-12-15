@@ -43,7 +43,7 @@ function rotuloDia(dia: string, hoje: string) {
 
 /**
  * Entregas do restaurante, no painel do dono: todas as entregas do dia, de todos os entregadores, com o resumo de
- * cada um. O dono despacha e confirma daqui. Cada entregador vê só as dele em "Minhas entregas".
+ * cada um. O dono escolhe o entregador e confirma daqui; quem marca que saiu é o entregador. Cada entregador vê só as dele em "Minhas entregas".
  */
 export default function EntregasTela() {
   const { token } = useExigirLogin();
@@ -298,7 +298,7 @@ function CartaoResumo({ entrega }: { entrega: Entrega }) {
   );
 }
 
-/** Prontas e em rota: o dono escolhe o entregador, troca, ou confirma a entrega com o código do cliente. */
+/** Prontas e em rota: o dono escolhe ou troca o entregador, ou confirma a entrega com o código do cliente. Só o entregador marca que saiu. */
 function CartaoEntrega({
   entrega,
   token,
@@ -311,20 +311,15 @@ function CartaoEntrega({
   aoMudar: () => void;
 }) {
   const tema = useTheme();
-  const [entregadorId, setEntregadorId] = useState<string | null>(null);
   const [codigo, setCodigo] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  async function mudar(status: 'em_rota' | 'entregue', extras: Record<string, string>) {
+  async function enviar(caminho: string, corpo: Record<string, string | null>) {
     setErro(null);
     setOcupado(true);
     try {
-      await api(`/restaurantes/meu/pedidos/${entrega.id}/status`, {
-        metodo: 'POST',
-        token,
-        corpo: { status, ...extras },
-      });
+      await api(`/restaurantes/meu/pedidos/${entrega.id}/${caminho}`, { metodo: 'POST', token, corpo });
       aoMudar();
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
@@ -391,7 +386,7 @@ function CartaoEntrega({
             titulo="Confirmar entrega"
             carregando={ocupado}
             desativado={codigo.length !== 4}
-            onPress={() => mudar('entregue', { codigoEntrega: codigo })}
+            onPress={() => enviar('status', { status: 'entregue', codigoEntrega: codigo })}
           />
         </>
       ) : null}
@@ -406,16 +401,15 @@ function CartaoEntrega({
             <ThemedText type="smallBold">Quem vai entregar?</ThemedText>
             <Pilulas
               opcoes={entregadores.map((e) => ({ valor: e.id, rotulo: e.nome }))}
-              valor={entregadorId}
-              aoEscolher={setEntregadorId}
+              valor={entrega.entregadorId}
+              aoEscolher={(id) => enviar('entregador', { entregadorId: id })}
               desativado={ocupado}
             />
-            <Botao
-              titulo="Saiu para entrega"
-              carregando={ocupado}
-              desativado={!entregadorId}
-              onPress={() => entregadorId && mudar('em_rota', { entregadorId })}
-            />
+            <ThemedText type="small" themeColor="textSecondary">
+              {entrega.entregador
+                ? `${entrega.entregador.nome} foi avisado. Ele marca "Saiu para entrega" no app dele.`
+                : 'Escolha quem vai levar: o entregador recebe um aviso e marca "Saiu para entrega" no app dele.'}
+            </ThemedText>
           </>
         )
       ) : null}

@@ -111,20 +111,10 @@ export class NotificacoesService {
     // Ficou pronto: avisa quem vai levar. O garçom responsável leva à mesa; o entregador escolhido vem buscar.
     if (para === 'pronto') await this.avisarProntoParaQuemLeva(pedido, numero);
 
+    // Só o próprio entregador marca que saiu, então ele não precisa ser avisado: o cliente fica sabendo quem vai levar.
     let nomeEntregador = '';
-    if (para === 'em_rota' && pedido.entregadorId) {
-      const e = await this.entregador(pedido.entregadorId);
-      if (e) {
-        nomeEntregador = e.nome;
-        // Quando o próprio entregador marca que saiu, ele não precisa ser avisado.
-        if (e.usuarioId && ator !== 'entregador')
-          await this.enviarPara([e.usuarioId], {
-            titulo: `Nova entrega #${numero}`,
-            corpo: pedido.enderecoEntrega ?? 'Abra o app para ver o endereço.',
-            dados: { tela: 'entregador', pedidoId: pedido.id },
-          });
-      }
-    }
+    if (para === 'em_rota' && pedido.entregadorId)
+      nomeEntregador = (await this.entregador(pedido.entregadorId))?.nome ?? '';
 
     const cancelouLoja = para === 'cancelado' && ator === 'restaurante';
     const texto = cancelouLoja

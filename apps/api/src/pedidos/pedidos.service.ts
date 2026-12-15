@@ -614,27 +614,14 @@ export class PedidosService {
     const pedido = await this.buscar(pedidoId);
     if (pedido.restauranteId !== restauranteId)
       throw new NotFoundException('Pedido não encontrado.');
-    const campos: Partial<Pedido> = {};
-    if (
-      para === 'em_rota' &&
-      pedido.modo === 'delivery' &&
-      pedido.status === 'pronto'
-    ) {
-      // Vale o entregador escolhido agora ou o que já tinha sido escolhido antes (e avisado quando ficou pronto).
-      const escolhido = extras.entregadorId ?? pedido.entregadorId;
-      if (!escolhido)
-        throw new BadRequestException(
-          'Escolha o entregador que vai levar o pedido.',
-        );
-      const entregador = await this.entregadoresService.doRestaurante(
-        restauranteId,
-        escolhido,
+    // "Saiu para entrega" é só do entregador, pelo app dele.
+    if (para === 'em_rota')
+      throw new ForbiddenException(
+        'Só o entregador marca que o pedido saiu para entrega, pelo app dele.',
       );
-      campos.entregadorId = entregador.id;
-    }
     if (para === 'entregue' && pedido.status === 'em_rota')
       conferirCodigo(pedido, extras.codigoEntrega);
-    await this.mudarStatus(pedido, para, 'restaurante', usuarioId, campos);
+    await this.mudarStatus(pedido, para, 'restaurante', usuarioId);
     return this.detalhe(pedido.id);
   }
 

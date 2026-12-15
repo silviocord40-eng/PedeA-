@@ -90,11 +90,8 @@ describe('pagamento na entrega: dinheiro e débito', () => {
     for (const status of ['aceito', 'em_preparo', 'pronto']) {
       await http().post(`/restaurantes/meu/pedidos/${pedidoId}/status`).set('Authorization', dono).send({ status }).expect(200);
     }
-    await http()
-      .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
-      .set('Authorization', dono)
-      .send({ status: 'em_rota', entregadorId })
-      .expect(200);
+    await http().post(`/restaurantes/meu/pedidos/${pedidoId}/entregador`).set('Authorization', dono).send({ entregadorId }).expect(200);
+    await http().post(`/entregador/entregas/${pedidoId}/saiu`).set('Authorization', moto).expect(200);
     const codigo = (await http().get(`/pedidos/${pedidoId}`).set('Authorization', cliente)).body.codigoEntrega as string;
     return { moto, codigo };
   }
@@ -178,11 +175,8 @@ describe('pagamento na entrega: dinheiro e débito', () => {
       await http().post(`/restaurantes/meu/pedidos/${app.body.id}/status`).set('Authorization', dono).send({ status }).expect(200);
     }
     const entregadorId = (await http().get('/restaurantes/meu/entregadores').set('Authorization', dono)).body[0].id;
-    await http()
-      .post(`/restaurantes/meu/pedidos/${app.body.id}/status`)
-      .set('Authorization', dono)
-      .send({ status: 'em_rota', entregadorId })
-      .expect(200);
+    await http().post(`/restaurantes/meu/pedidos/${app.body.id}/entregador`).set('Authorization', dono).send({ entregadorId }).expect(200);
+    await http().post(`/entregador/entregas/${app.body.id}/saiu`).set('Authorization', moto).expect(200);
     const codigo2 = (await http().get(`/pedidos/${app.body.id}`).set('Authorization', cliente)).body.codigoEntrega;
     const naPorta = await http()
       .post(`/entregador/entregas/${app.body.id}/entregue`)

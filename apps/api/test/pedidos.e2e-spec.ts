@@ -226,7 +226,7 @@ describe('pedidos', () => {
       .expect(200);
     expect(comWhats.body.whatsappRestaurante).toBe('+5527991112233');
 
-    // Despachar exige escolher o entregador.
+    // O restaurante escolhe o entregador, mas só ele marca que saiu para entrega.
     const joao = await http()
       .post('/restaurantes/meu/entregadores')
       .set('Authorization', loja.dono)
@@ -240,12 +240,17 @@ describe('pedidos', () => {
     await http()
       .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
       .set('Authorization', loja.dono)
-      .send({ status: 'em_rota' })
-      .expect(400);
-    await http()
-      .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
-      .set('Authorization', loja.dono)
       .send({ status: 'em_rota', entregadorId: joao.body.id })
+      .expect(403);
+    await http()
+      .post(`/restaurantes/meu/pedidos/${pedidoId}/entregador`)
+      .set('Authorization', loja.dono)
+      .send({ entregadorId: joao.body.id })
+      .expect(200);
+    const entregador = await entrar('27988881111', 'João');
+    await http()
+      .post(`/entregador/entregas/${pedidoId}/saiu`)
+      .set('Authorization', entregador)
       .expect(200);
 
     const emRota = await http()
@@ -275,7 +280,6 @@ describe('pedidos', () => {
       .get('/entregador/entregas')
       .set('Authorization', estranho)
       .expect(403);
-    const entregador = await entrar('27988881111', 'João');
     const entregas = await http()
       .get('/entregador/entregas')
       .set('Authorization', entregador)

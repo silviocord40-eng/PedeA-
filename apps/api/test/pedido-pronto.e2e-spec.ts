@@ -260,7 +260,7 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
     await escolher(idDe('Lia')).expect(409);
   });
 
-  it('com o pedido já pronto, avisa o entregador assim que é escolhido, e despacha sem escolher de novo', async () => {
+  it('com o pedido já pronto, avisa o entregador assim que é escolhido, e só ele marca que saiu', async () => {
     const loja = await montarLoja();
     const cliente = await entrar('27911112222', 'Cliente');
     await profissional(
@@ -293,9 +293,9 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
     await esperar();
     expect(push.para('ExponentPushToken[joao]').at(-1)?.titulo).toContain('pronto para buscar');
 
-    await status(loja.dono, id, 'em_rota').expect(200);
-    await esperar();
-    expect(push.para('ExponentPushToken[joao]').at(-1)?.titulo).toContain('Nova entrega');
+    // O restaurante não marca "saiu para entrega": isso é só do entregador.
+    const negado = await status(loja.dono, id, 'em_rota').expect(403);
+    expect(negado.body.message).toContain('Só o entregador');
 
     // Pedido de mesa não tem entregador.
     const mesa = await http()

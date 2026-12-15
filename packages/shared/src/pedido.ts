@@ -70,8 +70,8 @@ const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
     { de: 'aceito', para: 'cancelado', atores: ['restaurante', 'admin'] },
     { de: 'em_preparo', para: 'pronto', atores: ['restaurante'] },
     { de: 'em_preparo', para: 'cancelado', atores: ['restaurante', 'admin'] },
-    // Até o app do entregador ficar pronto, o restaurante também despacha e confirma a entrega.
-    { de: 'pronto', para: 'em_rota', atores: ['entregador', 'restaurante'] },
+    // Só o entregador marca que saiu para entrega, pelo app dele. O restaurante ainda pode confirmar a entrega com o código.
+    { de: 'pronto', para: 'em_rota', atores: ['entregador'] },
     { de: 'em_rota', para: 'entregue', atores: ['entregador', 'restaurante'] },
   ],
   retirada: [

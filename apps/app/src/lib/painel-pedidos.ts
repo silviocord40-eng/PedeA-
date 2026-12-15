@@ -89,7 +89,8 @@ export function filtrarModoEBusca(lista: Pedido[], filtros: Omit<Filtros, 'etapa
 export function confereEtapa(p: Pedido, etapa: FiltroEtapa): boolean {
   const e = etapaDoPedido(p);
   if (etapa === 'tudo') return true;
-  if (etapa === 'andamento') return !etapaFinal(e);
+  // A visão de sempre mostra o que está andando e o que já foi entregue hoje, para o restaurante ver a entrega concluída.
+  if (etapa === 'andamento') return e !== 'cancelado';
   return e === etapa;
 }
 
@@ -99,7 +100,7 @@ export function contarPorEtapa(lista: Pedido[]): Record<FiltroEtapa, number> {
   for (const p of lista) {
     const e = etapaDoPedido(p);
     contagem[e] += 1;
-    if (!etapaFinal(e)) contagem.andamento += 1;
+    if (e !== 'cancelado') contagem.andamento += 1;
   }
   return contagem;
 }
