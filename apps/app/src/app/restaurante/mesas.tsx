@@ -129,6 +129,21 @@ export default function MesasTela() {
                         Obs. do pedido: {p.observacao}
                       </ThemedText>
                     ) : null}
+                    {p.status === 'pronto' ? (
+                      <Botao
+                        titulo="Entreguei na mesa"
+                        desativado={ocupado}
+                        onPress={() =>
+                          acao(() =>
+                            api(`/restaurantes/meu/pedidos/${p.id}/status`, {
+                              metodo: 'POST',
+                              token,
+                              corpo: { status: 'servido' },
+                            }),
+                          )
+                        }
+                      />
+                    ) : null}
                   </View>
                 );
               })}

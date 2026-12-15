@@ -334,9 +334,14 @@ export class RestaurantePedidosController {
     if (!STATUS_DO_RESTAURANTE.includes(status))
       throw new BadRequestException('Status inválido.');
     // Com o pedido na cozinha, só a cozinha começa o preparo e marca como pronto; o resto é com quem cuida dos pedidos.
+    // O garçom, pela tela Mesas, marca que levou o pedido à mesa (servido).
     const restauranteId = await this.cardapio.restauranteDoDono(
       u.id,
-      STATUS_DA_COZINHA.includes(status) ? 'cozinha' : 'pedidos',
+      ...(STATUS_DA_COZINHA.includes(status)
+        ? (['cozinha'] as const)
+        : status === 'servido'
+          ? (['pedidos', 'mesas'] as const)
+          : (['pedidos'] as const)),
     );
     return this.pedidos.mudarStatusComoRestaurante(
       restauranteId,
