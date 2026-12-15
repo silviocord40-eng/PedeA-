@@ -137,6 +137,52 @@ describe('cardápio das mesas (digital ou manual), painel das mesas e cardápio 
       .expect(201);
   });
 
+  it('o garçom só com acesso a Mesas marca na tela dele que levou o pedido do QR Code à mesa', async () => {
+    const { dono, item, codigo } = await preparar();
+    await http()
+      .patch('/restaurantes/meu')
+      .set('Authorization', dono)
+      .send({ permissoesCargos: { garcom: ['mesas'] } })
+      .expect(200);
+    await http()
+      .post('/restaurantes/meu/funcionarios')
+      .set('Authorization', dono)
+      .send({ nome: 'Bia', telefone: '27955550073', cargo: 'garcom', senha: 'segredo1' })
+      .expect(201);
+    const login = await http().post('/auth/login').send({ telefone: '27955550073', senha: 'segredo1' }).expect(200);
+    const garcom = `Bearer ${login.body.token}`;
+
+    const pedido = await http()
+      .post(`/mesas/${codigo}/pedidos`)
+      .send({ itens: [{ itemId: item.id, quantidade: 2 }], observacao: 'bem quente' })
+      .expect(201);
+
+    // Na tela Mesas o garçom vê os itens de cada pedido.
+    const mesas = (await http().get('/restaurantes/meu/mesas').set('Authorization', garcom).expect(200)).body;
+    expect(mesas[0].conta.pedidos[0].itens[0]).toMatchObject({ nome: 'Moqueca Capixaba', quantidade: 2 });
+
+    // O resto do andamento continua com quem cuida dos pedidos e da cozinha.
+    await http()
+      .post(`/restaurantes/meu/pedidos/${pedido.body.id}/status`)
+      .set('Authorization', garcom)
+      .send({ status: 'aceito' })
+      .expect(403);
+    for (const status of ['aceito', 'em_preparo', 'pronto'])
+      await http()
+        .post(`/restaurantes/meu/pedidos/${pedido.body.id}/status`)
+        .set('Authorization', dono)
+        .send({ status })
+        .expect(200);
+
+    const servido = await http()
+      .post(`/restaurantes/meu/pedidos/${pedido.body.id}/status`)
+      .set('Authorization', garcom)
+      .send({ status: 'servido' })
+      .expect(200);
+    expect(servido.body.status).toBe('servido');
+    expect((await http().get(`/mesas/${codigo}`).expect(200)).body.conta.pedidos[0].status).toBe('servido');
+  });
+
   it('o cardápio sai em PDF para baixar e numa página pronta para imprimir', async () => {
     const { restauranteId } = await preparar();
     const pdf = await http()
