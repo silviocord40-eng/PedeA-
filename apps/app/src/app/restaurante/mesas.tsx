@@ -94,12 +94,44 @@ export default function MesasTela() {
                 Conta aberta: {formatarPreco(m.conta.totalCentavos)} em {m.conta.pedidos.length}{' '}
                 {m.conta.pedidos.length === 1 ? 'pedido' : 'pedidos'}
               </ThemedText>
-              {m.conta.pedidos.map((p) => (
-                <ThemedText key={p.id} type="small" themeColor="textSecondary">
-                  #{p.numero} {p.nomeCliente ? `(${p.nomeCliente}) ` : ''}· {ROTULO_STATUS[p.status]} ·{' '}
-                  {formatarPreco(p.totalCentavos)}
-                </ThemedText>
-              ))}
+              {m.conta.pedidos.map((p) => {
+                const cancelado = p.status === 'cancelado' || p.status === 'recusado';
+                return (
+                  <View key={p.id} style={{ gap: 2, paddingTop: Spacing.one }}>
+                    <ThemedText type="smallBold">
+                      #{p.numero} {p.nomeCliente ? `(${p.nomeCliente}) ` : ''}· {ROTULO_STATUS[p.status]} ·{' '}
+                      {formatarPreco(p.totalCentavos)}
+                    </ThemedText>
+                    {/* Os itens de cada pedido (também os feitos pelo QR Code), para o garçom saber o que levar. */}
+                    {p.itens.map((i, n) => (
+                      <View key={n} style={{ paddingLeft: Spacing.two }}>
+                        <ThemedText
+                          type="small"
+                          themeColor={cancelado ? 'textSecondary' : undefined}
+                          style={cancelado ? { textDecorationLine: 'line-through' } : undefined}>
+                          {i.quantidade}× {i.nome}
+                          {i.brinde ? ' (brinde)' : ''}
+                        </ThemedText>
+                        {i.adicionais ? (
+                          <ThemedText type="small" themeColor="textSecondary">
+                            + {i.adicionais}
+                          </ThemedText>
+                        ) : null}
+                        {i.observacao ? (
+                          <ThemedText type="small" themeColor="textSecondary">
+                            Obs.: {i.observacao}
+                          </ThemedText>
+                        ) : null}
+                      </View>
+                    ))}
+                    {p.observacao ? (
+                      <ThemedText type="small" themeColor="textSecondary" style={{ paddingLeft: Spacing.two }}>
+                        Obs. do pedido: {p.observacao}
+                      </ThemedText>
+                    ) : null}
+                  </View>
+                );
+              })}
               {m.conta.fechamentoPedidoEm ? (
                 <ThemedText type="smallBold" style={{ color: tema.danger }}>
                   O cliente pediu para fechar a comanda
