@@ -312,6 +312,8 @@ export function publicarFuncionario(f: Funcionario, entregador?: Entregador | nu
     /** Tem celular e senha para entrar no painel. */
     temAcesso: !!f.usuarioId,
     habilitado: f.habilitado,
+    /** Cadastro de entregador ligado (cargo entregador): usado no extrato do que ele tem a receber. */
+    entregadorId: f.entregadorId ?? null,
     marcaMoto: entregador?.marcaMoto ?? null,
     modeloMoto: entregador?.modeloMoto ?? null,
   };

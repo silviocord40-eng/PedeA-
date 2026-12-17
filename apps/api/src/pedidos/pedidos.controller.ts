@@ -311,6 +311,34 @@ export class RestaurantePedidosController {
   }
 
   /**
+   * Quanto o entregador tem a receber: cada entrega concluída no período, com a taxa, e o total.
+   * Ex.: ?de=2026-12-01&ate=2026-12-15. Sem datas, vale o dia de hoje. Só o dono vê.
+   */
+  @Get('entregadores/:id/extrato')
+  async extratoEntregador(
+    @UsuarioAtual() u: Usuario,
+    @Param('id') id: string,
+    @Query('de') de?: string,
+    @Query('ate') ate?: string,
+  ) {
+    const hoje = diaDeBrasilia(new Date());
+    const inicio = lerDiaOpcional(de, 'de') ?? hoje;
+    const fim = lerDiaOpcional(ate, 'ate') ?? hoje;
+    if (inicio > fim)
+      throw new BadRequestException(
+        'A data inicial deve ser antes da data final.',
+      );
+    if (Date.parse(fim) - Date.parse(inicio) > 366 * 24 * 60 * 60 * 1000)
+      throw new BadRequestException('Escolha um período de até 1 ano.');
+    return this.pedidos.extratoDoEntregador(
+      await this.cardapio.restauranteDoDono(u.id),
+      id,
+      inicio,
+      fim,
+    );
+  }
+
+  /**
    * Ex.: { "status": "aceito" }.
    * "Saiu para entrega" (em_rota) não passa por aqui: só o entregador marca, em POST /entregador/entregas/:id/saiu.
    * Para confirmar a entrega: { "status": "entregue", "codigoEntrega": "1234" } (o código que o cliente informa).
@@ -629,4 +657,17 @@ function lerTipo(corpo: unknown): 'entrega' | 'retirada' {
   if (tipo !== 'entrega' && tipo !== 'retirada')
     throw new BadRequestException('Tipo deve ser entrega ou retirada.');
   return tipo;
+}
+
+/** Dia no formato AAAA-MM-DD, ou undefined quando não veio. */
+function lerDiaOpcional(dia: string | undefined, campo: string) {
+  if (dia === undefined || dia === '') return undefined;
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(dia) ||
+    Number.isNaN(Date.parse(`${dia}T00:00:00Z`))
+  )
+    throw new BadRequestException(
+      `O campo "${campo}" deve estar no formato AAAA-MM-DD.`,
+    );
+  return dia;
 }

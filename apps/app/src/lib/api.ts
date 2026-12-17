@@ -705,6 +705,8 @@ export interface Funcionario {
   temAcesso?: boolean;
   /** Desabilitado: continua nos relatórios, mas não entra no painel nem é escolhido como garçom. */
   habilitado?: boolean;
+  /** Só para entregador: o cadastro de entregador ligado, usado no extrato do que ele tem a receber. */
+  entregadorId?: string | null;
   /** Só para entregador. */
   marcaMoto?: string | null;
   modeloMoto?: string | null;

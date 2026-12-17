@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Switch, View } from 'react-native';
 
@@ -477,6 +478,18 @@ export default function FuncionariosTela() {
                 thumbColor="#ffffff"
               />
             </View>
+            {f.cargo === 'entregador' && f.entregadorId ? (
+              <Botao
+                titulo="Entregas e valores a receber"
+                variante="secundario"
+                onPress={() =>
+                  router.push({
+                    pathname: '/restaurante/entregador-extrato',
+                    params: { id: f.entregadorId!, nome: f.nome },
+                  })
+                }
+              />
+            ) : null}
             {removendo === f.id ? (
               <View style={{ gap: Spacing.two }}>
                 <ThemedText type="smallBold" style={{ color: tema.danger }}>

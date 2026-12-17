@@ -120,7 +120,14 @@ export default function EntregasTela() {
             <Cartao>
               <ThemedText type="smallBold">Por entregador</ThemedText>
               {dados.entregadores.map((e) => (
-                <View key={e.id} style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+                <Pressable
+                  key={e.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ver valores a receber de ${e.nome}`}
+                  onPress={() =>
+                    router.push({ pathname: '/restaurante/entregador-extrato', params: { id: e.id, nome: e.nome } })
+                  }
+                  style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two, paddingVertical: Spacing.one }}>
                   <ThemedText type="small" style={{ flex: 1 }}>
                     {e.nome}
                     {e.ativo ? '' : ' (saiu da equipe)'}
@@ -129,8 +136,14 @@ export default function EntregasTela() {
                     {e.emRota > 0 ? `${e.emRota} em rota · ` : ''}
                     {e.entregues} {e.entregues === 1 ? 'entregue' : 'entregues'} · {formatarPreco(e.taxasCentavos)}
                   </ThemedText>
-                </View>
+                  <ThemedText type="small" style={{ color: tema.primary }}>
+                    ›
+                  </ThemedText>
+                </Pressable>
               ))}
+              <ThemedText type="small" themeColor="textSecondary">
+                Toque no entregador para ver o valor de cada entrega e o total a receber por período.
+              </ThemedText>
             </Cartao>
           ) : (
             <Cartao>

@@ -295,4 +295,80 @@ describe('entregas no painel principal', () => {
       .set('Authorization', loja.dono)
       .expect(400);
   });
+  it('mostra o valor de cada entrega do entregador e o total a receber no período', async () => {
+    const loja = await montarLoja();
+    const cliente = await entrar('27911112222', 'Cliente');
+    const joao = await entregador(loja.dono, 'João', '27988881111');
+    const equipe = (
+      await http()
+        .get('/restaurantes/meu/funcionarios')
+        .set('Authorization', loja.dono)
+        .expect(200)
+    ).body as { nome: string; entregadorId: string | null }[];
+    const idJoao = equipe.find((f) => f.nome === 'João')!.entregadorId!;
+    expect(idJoao).toBeTruthy();
+
+    const ids: string[] = [];
+    for (const endereco of ['Rua Um, 1', 'Rua Dois, 2', 'Rua Três, 3']) {
+      const id = await pedidoPronto(loja, cliente, endereco);
+      await http()
+        .post(`/restaurantes/meu/pedidos/${id}/entregador`)
+        .set('Authorization', loja.dono)
+        .send({ entregadorId: idJoao })
+        .expect(200);
+      await http()
+        .post(`/entregador/entregas/${id}/saiu`)
+        .set('Authorization', joao)
+        .expect(200);
+      ids.push(id);
+    }
+    // Duas entregues; a terceira ainda está em rota e não conta.
+    for (const id of ids.slice(0, 2)) {
+      const codigo = (
+        await http().get(`/pedidos/${id}`).set('Authorization', cliente)
+      ).body.codigoEntrega;
+      await http()
+        .post(`/entregador/entregas/${id}/entregue`)
+        .set('Authorization', joao)
+        .send({ codigoEntrega: codigo })
+        .expect(200);
+    }
+
+    const extrato = await http()
+      .get(`/restaurantes/meu/entregadores/${idJoao}/extrato`)
+      .set('Authorization', loja.dono)
+      .expect(200);
+    expect(extrato.body).toMatchObject({
+      entregador: { id: idJoao, nome: 'João' },
+      quantidade: 2,
+      totalCentavos: 1200,
+    });
+    expect(
+      extrato.body.entregas.map((e: { id: string }) => e.id).sort(),
+    ).toEqual(ids.slice(0, 2).sort());
+    expect(extrato.body.entregas[0]).toMatchObject({
+      taxaEntregaCentavos: 600,
+    });
+
+    // Período no passado: nada a receber.
+    const antigo = await http()
+      .get(
+        `/restaurantes/meu/entregadores/${idJoao}/extrato?de=2020-01-01&ate=2020-01-31`,
+      )
+      .set('Authorization', loja.dono)
+      .expect(200);
+    expect(antigo.body).toMatchObject({ quantidade: 0, totalCentavos: 0 });
+
+    await http()
+      .get(
+        `/restaurantes/meu/entregadores/${idJoao}/extrato?de=2020-02-01&ate=2020-01-01`,
+      )
+      .set('Authorization', loja.dono)
+      .expect(400);
+    // O entregador não vê o extrato pelo painel do dono.
+    await http()
+      .get(`/restaurantes/meu/entregadores/${idJoao}/extrato`)
+      .set('Authorization', joao)
+      .expect((r) => expect(r.status).toBeGreaterThanOrEqual(400));
+  });
 });
