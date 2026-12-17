@@ -284,6 +284,22 @@ describe('entregas no painel principal', () => {
       .send({ codigoEntrega: '0000' })
       .expect(404);
 
+    // Se acontecer algo com a Maria, quem está no acompanhamento de pedidos confirma com o código do cliente.
+    const codigo2 = (
+      await http().get(`/pedidos/${p2}`).set('Authorization', cliente)
+    ).body.codigoEntrega as string;
+    await http()
+      .post(`/restaurantes/meu/pedidos/${p2}/status`)
+      .set('Authorization', loja.dono)
+      .send({ status: 'entregue', codigoEntrega: codigo2 === '0000' ? '1111' : '0000' })
+      .expect(400);
+    const confirmado = await http()
+      .post(`/restaurantes/meu/pedidos/${p2}/status`)
+      .set('Authorization', loja.dono)
+      .send({ status: 'entregue', codigoEntrega: codigo2 })
+      .expect(200);
+    expect(confirmado.body.status).toBe('entregue');
+
     // Outro dia: nada; dia inválido: erro.
     const ontem = await http()
       .get('/restaurantes/meu/entregas?dia=2020-01-01')
