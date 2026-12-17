@@ -87,7 +87,7 @@ describe('pagamento na entrega: dinheiro e débito', () => {
       .send({ nome: 'Zé', telefone: '27988880031', marcaMoto: 'Honda', modeloMoto: 'CG 160' })
       .expect(201);
     const entregadorId = (await http().get('/restaurantes/meu/entregadores').set('Authorization', dono)).body[0].id;
-    for (const status of ['aceito', 'em_preparo', 'pronto']) {
+    for (const status of ['em_preparo', 'pronto']) {
       await http().post(`/restaurantes/meu/pedidos/${pedidoId}/status`).set('Authorization', dono).send({ status }).expect(200);
     }
     await http().post(`/restaurantes/meu/pedidos/${pedidoId}/entregador`).set('Authorization', dono).send({ entregadorId }).expect(200);
@@ -102,7 +102,7 @@ describe('pagamento na entrega: dinheiro e débito', () => {
     await pedir({ formaPagamento: 'cheque' }).expect(400);
     const p = await pedir({ formaPagamento: 'dinheiro', trocoParaCentavos: 5000 }).expect(201);
     expect(p.body).toMatchObject({
-      status: 'recebido',
+      status: 'aceito',
       formaPagamento: 'dinheiro',
       trocoParaCentavos: 5000,
       totalCentavos: 3000,
@@ -111,19 +111,15 @@ describe('pagamento na entrega: dinheiro e débito', () => {
     });
     const lista = await http().get('/restaurantes/meu/pedidos').set('Authorization', dono).expect(200);
     const doRestaurante = (lista.body.pedidos ?? lista.body).find((x: { id: string }) => x.id === p.body.id);
-    expect(doRestaurante.status).toBe('recebido');
-    await http()
-      .post(`/restaurantes/meu/pedidos/${p.body.id}/status`)
-      .set('Authorization', dono)
-      .send({ status: 'aceito' })
-      .expect(200);
+    // Vai direto para a cozinha, sem o restaurante aceitar.
+    expect(doRestaurante.status).toBe('aceito');
   });
 
-  it('débito: sem cobrança pelo app e sem troco; o cliente pode cancelar antes de aceito', async () => {
+  it('débito: sem cobrança pelo app e sem troco', async () => {
     const { cliente, pedir } = await preparar();
     const p = await pedir({ formaPagamento: 'debito', trocoParaCentavos: 5000 }).expect(201);
     expect(p.body).toMatchObject({
-      status: 'recebido',
+      status: 'aceito',
       formaPagamento: 'debito',
       trocoParaCentavos: null,
       pagamento: null,
@@ -137,7 +133,7 @@ describe('pagamento na entrega: dinheiro e débito', () => {
     const { pedir } = await preparar();
     for (const forma of ['pix_entrega', 'credito_entrega']) {
       const p = await pedir({ formaPagamento: forma, trocoParaCentavos: 5000 }).expect(201);
-      expect(p.body).toMatchObject({ status: 'recebido', formaPagamento: forma, trocoParaCentavos: null, pagamento: null });
+      expect(p.body).toMatchObject({ status: 'aceito', formaPagamento: forma, trocoParaCentavos: null, pagamento: null });
     }
   });
 

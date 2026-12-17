@@ -24,7 +24,7 @@ const ETAPAS_RETIRADA: { status: StatusPedido; rotulo: string }[] = [
 
 const ETAPAS_MESA: { status: StatusPedido; rotulo: string }[] = [
   { status: 'recebido', rotulo: 'Recebido' },
-  { status: 'aceito', rotulo: 'Aceito pela cozinha' },
+  { status: 'aceito', rotulo: 'Enviado para a cozinha' },
   { status: 'em_preparo', rotulo: 'Em preparo' },
   { status: 'pronto', rotulo: 'Pronto' },
   { status: 'servido', rotulo: 'Servido' },
@@ -44,12 +44,8 @@ export function AcompanharPedido({
   const tema = useTheme();
   let etapas = modo === 'delivery' ? ETAPAS_DELIVERY : modo === 'retirada' ? ETAPAS_RETIRADA : ETAPAS_MESA;
   if (pagaNaEntrega && modo !== 'mesa') {
-    // Sem pagamento pelo app, o restaurante ainda confirma o pedido antes de ir para a cozinha.
-    etapas = [
-      { status: 'recebido', rotulo: 'Pedido enviado ao restaurante' },
-      { status: 'aceito', rotulo: 'Aceito pelo restaurante' },
-      ...etapas.slice(2),
-    ];
+    // Sem pagamento pelo app, o pedido vai direto para a cozinha (sem a etapa do pagamento).
+    etapas = [{ status: 'recebido', rotulo: 'Pedido enviado ao restaurante' }, ...etapas.slice(1)];
   }
   const atual = etapas.findIndex((e) => e.status === status);
 

@@ -173,7 +173,7 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
       .send({ nome: 'Rita', itens: [{ itemId: loja.aguaId, quantidade: 1 }] })
       .expect(201);
     const id = pedido.body.id as string;
-    for (const s of ['aceito', 'em_preparo']) await status(loja.dono, id, s).expect(200);
+    for (const s of ['em_preparo']) await status(loja.dono, id, s).expect(200);
     await esperar();
     const antes = push.para('ExponentPushToken[ana]').length;
     expect(push.para('ExponentPushToken[ana]').some((m) => m.titulo.includes('pronto'))).toBe(false);
@@ -302,12 +302,11 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
     const escolher = (entregadorId: string | null) =>
       http().post(`/restaurantes/meu/pedidos/${id}/entregador`).set('Authorization', loja.dono).send({ entregadorId });
 
-    // Escolhido assim que o pedido chega, antes de aceitar: João já vê a entrega.
+    // Escolhido assim que o pedido chega (já na fila da cozinha): João já vê a entrega.
     await escolher(idDe('João')).expect(200);
     const recebido = await http().get('/entregador/entregas').set('Authorization', joao.auth).expect(200);
-    expect(recebido.body.map((p: { id: string; status: string }) => [p.id, p.status])).toEqual([[id, 'recebido']]);
+    expect(recebido.body.map((p: { id: string; status: string }) => [p.id, p.status])).toEqual([[id, 'aceito']]);
 
-    await status(loja.dono, id, 'aceito').expect(200);
     await escolher(idDe('Lia')).expect(200);
     const trocado = await escolher(idDe('João')).expect(200);
     expect(trocado.body.entregador.nome).toBe('João');
@@ -365,7 +364,7 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
       })
       .expect(201);
     const id = criado.body.id as string;
-    for (const s of ['aceito', 'em_preparo', 'pronto']) await status(loja.dono, id, s).expect(200);
+    for (const s of ['em_preparo', 'pronto']) await status(loja.dono, id, s).expect(200);
     await esperar();
     expect(prontos('joao')).toHaveLength(0);
 
@@ -489,7 +488,7 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
       .expect(201);
     expect(pedido.body.garcom).toBeNull();
     const id = pedido.body.id as string;
-    for (const s of ['aceito', 'em_preparo', 'pronto']) await status(loja.dono, id, s).expect(200);
+    for (const s of ['em_preparo', 'pronto']) await status(loja.dono, id, s).expect(200);
     await http().post(`/mesas/${codigo}/fechar-comanda`).send({ forma: 'pix' }).expect(200);
     await esperar();
 

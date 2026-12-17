@@ -84,10 +84,7 @@ describe('painel da cozinha', () => {
     const mudar = (quem: string, status: string) =>
       http().post(`/restaurantes/meu/pedidos/${pedido.body.id}/status`).set('Authorization', quem).send({ status });
 
-    // Antes do aceite, a cozinha não vê o pedido; aceitar é com quem cuida dos pedidos.
-    expect((await http().get('/restaurantes/meu/pedidos').set('Authorization', cozinha).expect(200)).body).toEqual([]);
-    await mudar(cozinha, 'aceito').expect(403);
-    await mudar(dono, 'aceito').expect(200);
+    // O pedido da mesa vai direto para a cozinha, sem ninguém aceitar.
 
     // A cozinha vê a fila com o número da mesa e desde quando o pedido está no status atual.
     let fila = (await http().get('/restaurantes/meu/pedidos').set('Authorization', cozinha).expect(200)).body;

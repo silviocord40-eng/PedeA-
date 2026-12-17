@@ -109,15 +109,16 @@ describe('painel de pedidos ao vivo', () => {
     expect(aoVivoA.resposta.status).toBe(200);
     expect(aoVivoA.resposta.headers.get('content-type')).toContain('text/event-stream');
 
+    // O pedido chega e vai sozinho para a cozinha: dois avisos.
     const pedido = await http().post(`/mesas/${a.codigo}/pedidos`).send({ itens: [{ itemId: a.itemId }] }).expect(201);
-    expect(await aoVivoA.esperar(1)).toEqual([pedido.body.id]);
+    expect(await aoVivoA.esperar(2)).toEqual([pedido.body.id, pedido.body.id]);
 
     await http()
       .post(`/restaurantes/meu/pedidos/${pedido.body.id}/status`)
       .set('Authorization', a.dono)
-      .send({ status: 'aceito' })
+      .send({ status: 'em_preparo' })
       .expect(200);
-    expect(await aoVivoA.esperar(2)).toEqual([pedido.body.id, pedido.body.id]);
+    expect(await aoVivoA.esperar(3)).toEqual([pedido.body.id, pedido.body.id, pedido.body.id]);
     expect(aoVivoB.pedidos).toEqual([]);
 
     await aoVivoA.fechar();
@@ -144,12 +145,12 @@ describe('painel de pedidos ao vivo', () => {
       .set('Authorization', cliente)
       .send({ restauranteId: a.loja, formaPagamento: 'debito', tipo: 'retirada', itens: [{ itemId: a.itemId, quantidade: 2 }] })
       .expect(201);
-    expect(await aoVivo.esperar(1)).toEqual([pedido.body.id]);
+    expect(await aoVivo.esperar(2)).toEqual([pedido.body.id, pedido.body.id]);
     // Na hora em que pede, o cartão de fidelidade já mostra as unidades a caminho.
     const saldo = await http().get(`/lojas/${a.loja}/fidelidade`).set('Authorization', cliente).expect(200);
     expect(saldo.body[0]).toMatchObject({ progresso: 0, faltam: 5, aCaminho: 2 });
 
-    for (const status of ['aceito', 'em_preparo', 'pronto', 'entregue'])
+    for (const status of ['em_preparo', 'pronto', 'entregue'])
       await http()
         .post(`/restaurantes/meu/pedidos/${pedido.body.id}/status`)
         .set('Authorization', a.dono)

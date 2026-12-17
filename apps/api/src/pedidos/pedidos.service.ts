@@ -360,6 +360,8 @@ export class PedidosService {
 
     if (naEntrega) {
       this.notificacoes.aoMudarStatus(pedido, 'recebido');
+      // Vai direto para a cozinha: o restaurante não precisa aceitar (se não puder fazer, cancela).
+      await this.mudarStatus(pedido, 'aceito', 'sistema');
       return { ...(await this.detalhe(pedido.id)), pagamento: null };
     }
 
@@ -547,6 +549,8 @@ export class PedidosService {
     });
     // Quem lançou o pedido pelo painel não precisa ser avisado do que acabou de lançar.
     this.notificacoes.aoMudarStatus(pedido, 'recebido', origem.ator, origem.usuarioId);
+    // Vai direto para a cozinha: o restaurante não precisa aceitar.
+    await this.mudarStatus(pedido, 'aceito', 'sistema');
     return this.detalhe(pedido.id);
   }
 

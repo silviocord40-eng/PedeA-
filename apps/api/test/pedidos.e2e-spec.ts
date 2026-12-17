@@ -596,7 +596,7 @@ describe('pedidos', () => {
       .expect(201);
     expect(p1.body).toMatchObject({
       modo: 'mesa',
-      status: 'recebido',
+      status: 'aceito',
       totalCentavos: 9490,
       nomeCliente: 'Ana',
     });
@@ -621,7 +621,7 @@ describe('pedidos', () => {
       .expect(409);
 
     for (const p of painel.body) {
-      for (const status of ['aceito', 'em_preparo', 'pronto', 'servido']) {
+      for (const status of ['em_preparo', 'pronto', 'servido']) {
         await http()
           .post(`/restaurantes/meu/pedidos/${p.id}/status`)
           .set('Authorization', loja.dono)

@@ -37,7 +37,7 @@ const LARGURA_COLUNAS = 900;
 /**
  * Painel da cozinha: só os pedidos a produzir e em produção, em letras grandes, com o tempo de cada um.
  * Um toque começa o preparo, outro marca como pronto (e o pedido sai da cozinha).
- * Toca um alerta quando chega um pedido novo para a cozinha (pago pelo app ou aceito pelo restaurante).
+ * Toca um alerta quando chega um pedido novo para a cozinha (todo pedido vai direto para a cozinha).
  */
 export default function PainelCozinha() {
   const { token } = useExigirLogin();

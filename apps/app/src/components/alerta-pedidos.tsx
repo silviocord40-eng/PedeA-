@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
-import { api, pagaNaEntrega, type MeuRestaurante, type Pedido } from '@/lib/api';
+import { api, type MeuRestaurante, type Pedido } from '@/lib/api';
 import { avisar } from '@/lib/avisar';
 import { formatarPreco } from '@/lib/formatar';
 import { pushAtivo } from '@/lib/notificacoes';
@@ -13,15 +13,8 @@ import { useSessao } from '@/lib/sessao';
 import { useIntervalo } from '@/lib/use-intervalo';
 import { usePedidosAoVivo } from '@/lib/use-pedidos-ao-vivo';
 
-/** Pago pelo app: vai direto para a cozinha, sem o restaurante aceitar. */
-const pagoPeloApp = (p: Pedido) => p.modo !== 'mesa' && !pagaNaEntrega(p.formaPagamento);
-
-/**
- * Pedido novo, ainda sem ninguém mexer: o que espera o aceite (mesa e pagamento na entrega)
- * e o pago pelo app que acabou de ir para a cozinha.
- */
-const novo = (p: Pedido) =>
-  p.status === 'pago' || p.status === 'recebido' || (p.status === 'aceito' && pagoPeloApp(p));
+/** Pedido novo, ainda sem ninguém mexer: todo pedido vai sozinho para a cozinha e fica novo até começar o preparo. */
+const novo = (p: Pedido) => p.status === 'pago' || p.status === 'recebido' || p.status === 'aceito';
 
 function titulo(p: Pedido) {
   if (p.modo === 'mesa') return `Pedido novo na mesa #${p.numero}`;
@@ -37,7 +30,7 @@ function corpo(p: Pedido) {
 /**
  * Fica ligado em todas as telas enquanto o dono ou um profissional que cuida dos pedidos está logado:
  * quando chega pedido de delivery, retirada ou mesa, toca um som, mostra a notificação do navegador
- * e deixa um aviso no topo da tela até alguém aceitar o pedido (ou, no pago pelo app, até começar o preparo).
+ * e deixa um aviso no topo da tela até a cozinha começar o preparo.
  */
 export function AlertaPedidos() {
   const { token, usuario } = useSessao();
@@ -85,7 +78,7 @@ export function AlertaPedidos() {
           { som: true },
         );
       }
-      // O aviso na tela some quando o pedido é aceito (o pago pelo app, quando começa o preparo), recusado ou cancelado.
+      // O aviso na tela some quando a cozinha começa o preparo, ou quando o pedido é cancelado.
       const ids = new Set(esperando.map((p) => p.id));
       setNovos((atual) => [...atual.filter((p) => ids.has(p.id)), ...chegaram]);
     } catch {
@@ -118,7 +111,7 @@ export function AlertaPedidos() {
           <ThemedText type="small" style={estilos.texto}>
             {novos.length > 1
               ? 'Toque para ver'
-              : `${corpo(p)} · ${p.status === 'aceito' ? 'pago, já na cozinha' : naTelaDePedidos ? 'aceite abaixo' : 'toque para ver'}`}
+              : `${corpo(p)} · já na cozinha`}
           </ThemedText>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Fechar aviso" hitSlop={12} onPress={() => setNovos([])}>

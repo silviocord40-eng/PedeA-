@@ -35,7 +35,8 @@ interface Transicao {
 }
 
 const RECEBIDO_PAGA_NA_ENTREGA: readonly Transicao[] = [
-  { de: 'recebido', para: 'aceito', atores: ['restaurante'] },
+  // O pedido vai sozinho para a cozinha; o restaurante ainda aceita os que ficaram em "recebido" de antes.
+  { de: 'recebido', para: 'aceito', atores: ['restaurante', 'sistema'] },
   { de: 'recebido', para: 'recusado', atores: ['restaurante'] },
   { de: 'recebido', para: 'cancelado', atores: ['cliente', 'restaurante', 'admin'] },
 ];
@@ -91,7 +92,8 @@ const TRANSICOES: Record<ModoPedido, readonly Transicao[]> = {
     { de: 'pronto', para: 'entregue', atores: ['restaurante'] },
   ],
   mesa: [
-    { de: 'recebido', para: 'aceito', atores: ['restaurante'] },
+    // O pedido da mesa vai sozinho para a cozinha; o restaurante ainda aceita os que ficaram em "recebido" de antes.
+    { de: 'recebido', para: 'aceito', atores: ['restaurante', 'sistema'] },
     { de: 'recebido', para: 'recusado', atores: ['restaurante'] },
     { de: 'recebido', para: 'cancelado', atores: ['cliente', 'restaurante', 'admin'] },
     { de: 'aceito', para: 'em_preparo', atores: ['restaurante'] },
