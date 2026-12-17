@@ -47,7 +47,14 @@ export default function Layout() {
                 <Stack.Screen name="restaurante/metricas" options={{ title: 'Relatórios financeiros' }} />
                 <Stack.Screen name="restaurante/comissoes" options={{ title: 'Minhas comissões' }} />
                 <Stack.Screen name="restaurante/avaliacoes" options={{ title: 'Avaliações dos clientes' }} />
-                <Stack.Screen name="loja/[id]" options={{ title: 'Cardápio' }} />
+                <Stack.Screen
+                  name="loja/[id]"
+                  options={{ title: 'Cardápio', headerRight: () => <BotaoConfiguracoes mostrarNome /> }}
+                />
+                <Stack.Screen
+                  name="r/[slug]"
+                  options={{ title: 'Cardápio', headerRight: () => <BotaoConfiguracoes mostrarNome /> }}
+                />
                 <Stack.Screen name="carrinho" options={{ title: 'Carrinho' }} />
                 <Stack.Screen name="pedido/[id]" options={{ title: 'Acompanhar pedido' }} />
                 <Stack.Screen name="pedidos" options={{ title: 'Meus pedidos' }} />
