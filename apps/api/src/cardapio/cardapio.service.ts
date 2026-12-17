@@ -94,6 +94,8 @@ export class CardapioService {
   ): Promise<{
     restauranteId: string;
     dono: boolean;
+    /** Cadastro do profissional na equipe (null para o dono). */
+    funcionarioId: string | null;
     cargo: Cargo | null;
     nome: string | null;
     areas: Area[];
@@ -107,12 +109,14 @@ export class CardapioService {
       return {
         restauranteId: dono.id,
         dono: true,
+        funcionarioId: null,
         cargo: null,
         nome: null,
         areas: [...AREAS],
       };
     const [f] = await this.db
       .select({
+        id: funcionarios.id,
         restauranteId: funcionarios.restauranteId,
         cargo: funcionarios.cargo,
         funcaoId: funcionarios.funcaoId,
@@ -141,6 +145,7 @@ export class CardapioService {
     return {
       restauranteId: f.restauranteId,
       dono: false,
+      funcionarioId: f.id,
       cargo,
       nome: f.nome,
       areas: areasDoProfissional(cargo, f.funcaoId, f.permissoes, f.funcoes, f.areas),

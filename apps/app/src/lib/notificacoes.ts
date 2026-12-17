@@ -71,7 +71,10 @@ function abrir(dados: Record<string, unknown> | undefined) {
       router.push('/restaurante/pedidos');
       break;
     case 'restaurante/mesas':
-      router.push('/restaurante/mesas');
+      // Pedido novo na mesa do garçom: abre a tela Mesas já com essa mesa em destaque.
+      if (typeof dados?.mesaId === 'string')
+        router.push({ pathname: '/restaurante/mesas', params: { mesa: dados.mesaId } });
+      else router.push('/restaurante/mesas');
       break;
     case 'restaurante/caixa':
       router.push('/restaurante/caixa');

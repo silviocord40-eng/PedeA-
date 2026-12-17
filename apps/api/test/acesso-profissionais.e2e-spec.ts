@@ -85,7 +85,7 @@ describe('acesso dos profissionais com senha e permissões por função', () => 
 
     const meu = await http().get('/restaurantes/meu').set('Authorization', garcom).expect(200);
     expect(meu.body.nome).toBe('Guloso Burguer');
-    expect(meu.body.acesso).toEqual({ dono: false, cargo: 'garcom', nome: 'Ana', areas: ['pedidos', 'mesas'] });
+    expect(meu.body.acesso).toEqual({ dono: false, funcionarioId: expect.any(String), cargo: 'garcom', nome: 'Ana', areas: ['pedidos', 'mesas'] });
 
     await http().get('/restaurantes/meu/pedidos').set('Authorization', garcom).expect(200);
     await http().get('/restaurantes/meu/mesas').set('Authorization', garcom).expect(200);

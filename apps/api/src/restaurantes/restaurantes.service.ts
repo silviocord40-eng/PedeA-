@@ -179,7 +179,10 @@ export class RestaurantesService {
     return {
       ...completo,
       permissoesCargos: permissoesCompletas(r!.permissoesCargos),
-      acesso: { dono: acesso.dono, cargo: acesso.cargo, nome: acesso.nome, areas: acesso.areas },
+      acesso: {
+        dono: acesso.dono,
+        funcionarioId: acesso.funcionarioId,
+        cargo: acesso.cargo, nome: acesso.nome, areas: acesso.areas },
     };
   }
 

@@ -7,6 +7,7 @@ import {
   dispositivos,
   entregadores,
   funcionarios,
+  itensPedido,
   mesas,
   pedidos,
   restaurantes,
@@ -122,16 +123,25 @@ export class NotificacoesService {
     return [...new Set(lista.map((f) => f.usuarioId!))];
   }
 
-  /** Chamado depois de cada mudança de status (e quando nasce um pedido de mesa). */
-  aoMudarStatus(pedido: Pedido, para: StatusPedido, ator?: Ator) {
+  /**
+   * Chamado depois de cada mudança de status (e quando nasce um pedido de mesa).
+   * `autorId`: conta de quem fez a mudança pelo painel, que não precisa ser avisada dela.
+   */
+  aoMudarStatus(pedido: Pedido, para: StatusPedido, ator?: Ator, autorId?: string) {
     this.avisos.emitir(pedido.restauranteId, pedido.id, pedido.clienteId);
-    this.avisar(pedido, para, ator).catch((e) => this.logger.warn(`Falha ao notificar: ${e}`));
+    this.avisar(pedido, para, ator, autorId).catch((e) => this.logger.warn(`Falha ao notificar: ${e}`));
   }
 
-  private async avisar(pedido: Pedido, para: StatusPedido, ator?: Ator) {
+  private async avisar(pedido: Pedido, para: StatusPedido, ator?: Ator, autorId?: string) {
     const numero = pedido.id.slice(0, 4).toUpperCase();
 
-    // Pedido novo chegou para o restaurante: pago pelo app depois de pago; mesa e pagamento na entrega, na hora.
+    // Pedido novo na mesa: o garçom responsável pela mesa recebe o aviso dele, com o que foi pedido.
+    if (para === 'recebido' && pedido.modo === 'mesa') {
+      await this.avisarPedidoNaMesa(pedido, numero, autorId);
+      return;
+    }
+
+    // Pedido novo chegou para o restaurante: pago pelo app depois de pago; pagamento na entrega, na hora.
     // Vai para o dono e para todos da equipe que cuidam dos pedidos.
     if (para === 'pago' || para === 'recebido') {
       await this.enviarPara(await this.equipe(pedido.restauranteId, 'pedidos'), await this.pedidoNovo(pedido, numero));
@@ -168,6 +178,32 @@ export class NotificacoesService {
         dados: { tela: 'pedido', pedidoId: pedido.id },
       });
     }
+  }
+
+  /**
+   * Pedido novo na mesa (pelo QR Code ou lançado pela equipe). O garçom responsável pela mesa recebe um aviso
+   * só dele, com os itens, que abre a tela Mesas já nessa mesa. O resto da equipe de pedidos recebe o aviso de
+   * pedido novo, menos os outros garçons: a mesa já tem o dela. Mesa sem garçom avisa todos, como antes.
+   */
+  private async avisarPedidoNaMesa(pedido: Pedido, numero: string, autorId?: string) {
+    const mesa = await this.mesaDoPedido(pedido);
+    const [garcom] = pedido.garcomId ? await this.contasDosGarcons(pedido.restauranteId, [pedido.garcomId]) : [];
+    if (garcom && garcom !== autorId) {
+      const itens = await this.db
+        .select({ nome: itensPedido.nome, quantidade: itensPedido.quantidade })
+        .from(itensPedido)
+        .where(eq(itensPedido.pedidoId, pedido.id));
+      const lista = itens.map((i) => `${i.quantidade}× ${i.nome}`).join(', ');
+      await this.enviarPara([garcom], {
+        titulo: mesa ? `Pedido novo na sua mesa ${mesa.numero}` : `Pedido novo na sua mesa #${numero}`,
+        corpo: `${pedido.nomeCliente ? `${pedido.nomeCliente}: ` : ''}${lista}. Total: ${reais(pedido.totalCentavos)}.`,
+        dados: { tela: 'restaurante/mesas', pedidoId: pedido.id, ...(mesa ? { mesaId: mesa.id } : {}) },
+      });
+    }
+    const equipe = (await this.equipe(pedido.restauranteId, 'pedidos', garcom ? 'garcom' : undefined)).filter(
+      (id) => id !== garcom && id !== autorId,
+    );
+    await this.enviarPara(equipe, await this.pedidoNovo(pedido, numero, !!autorId));
   }
 
   /**
@@ -230,24 +266,34 @@ export class NotificacoesService {
   }
 
   private async numeroDaMesa(pedido: Pedido): Promise<string | null> {
+    return (await this.mesaDoPedido(pedido))?.numero ?? null;
+  }
+
+  private async mesaDoPedido(pedido: Pedido): Promise<{ id: string; numero: string } | null> {
     if (!pedido.contaMesaId) return null;
     const [mesa] = await this.db
-      .select({ numero: mesas.numero })
+      .select({ id: mesas.id, numero: mesas.numero })
       .from(contasMesa)
       .innerJoin(mesas, eq(mesas.id, contasMesa.mesaId))
       .where(eq(contasMesa.id, pedido.contaMesaId));
-    return mesa?.numero ?? null;
+    return mesa ?? null;
   }
 
   /** Título e texto do aviso de pedido novo: diz se é delivery, retirada ou de qual mesa. */
-  private async pedidoNovo(pedido: Pedido, numero: string): Promise<MensagemPush> {
+  private async pedidoNovo(pedido: Pedido, numero: string, pelaEquipe = false): Promise<MensagemPush> {
     const dados = { tela: 'restaurante/pedidos', pedidoId: pedido.id };
     const total = `Total: ${reais(pedido.totalCentavos)}.`;
     if (pedido.modo === 'mesa') {
       const mesa = await this.numeroDaMesa(pedido);
       return {
         titulo: mesa ? `Pedido novo na mesa ${mesa}` : `Pedido novo na mesa #${numero}`,
-        corpo: `${pedido.nomeCliente ? `${pedido.nomeCliente} pediu pelo QR Code. ` : 'Pedido feito pelo QR Code. '}${total}`,
+        corpo: `${
+          pelaEquipe
+            ? 'Lançado pela equipe. '
+            : pedido.nomeCliente
+              ? `${pedido.nomeCliente} pediu pelo QR Code. `
+              : 'Pedido feito pelo QR Code. '
+        }${total}`,
         dados,
       };
     }
@@ -273,8 +319,8 @@ export class NotificacoesService {
     };
   }
 
-  /** Dono e profissionais habilitados, com conta no app, cuja função dá acesso à área. */
-  private async equipe(restauranteId: string, area: Area): Promise<string[]> {
+  /** Dono e profissionais habilitados, com conta no app, cuja função dá acesso à área (menos os do cargo `exceto`). */
+  private async equipe(restauranteId: string, area: Area, exceto?: Cargo): Promise<string[]> {
     const [loja] = await this.db
       .select({
         donoId: restaurantes.donoId,
@@ -301,6 +347,7 @@ export class NotificacoesService {
         ),
       );
     const ids = time
+      .filter((f) => f.cargo !== exceto)
       .filter((f) =>
         areasDoProfissional(f.cargo as Cargo, f.funcaoId, loja.permissoes, loja.funcoes, f.areas).includes(area),
       )
