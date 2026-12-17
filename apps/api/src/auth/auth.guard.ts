@@ -39,35 +39,54 @@ export class AutenticadoGuard implements CanActivate {
       acesso?: Acesso;
     }>();
     const [tipo, token] = (req.headers.authorization ?? '').split(' ');
-    if (tipo !== 'Bearer' || !token) throw new UnauthorizedException('Faça login para continuar.');
+    if (tipo !== 'Bearer' || !token)
+      throw new UnauthorizedException('Faça login para continuar.');
 
     const lido = await lerToken(token, this.config.jwtSecret);
-    if (!lido) throw new UnauthorizedException('Sessão expirada. Faça login de novo.');
+    if (!lido)
+      throw new UnauthorizedException('Sessão expirada. Faça login de novo.');
 
-    const [usuario] = await this.db.select().from(usuarios).where(eq(usuarios.id, lido.id)).limit(1);
-    if (!usuario) throw new UnauthorizedException('Sessão expirada. Faça login de novo.');
+    const [usuario] = await this.db
+      .select()
+      .from(usuarios)
+      .where(eq(usuarios.id, lido.id))
+      .limit(1);
+    if (!usuario)
+      throw new UnauthorizedException('Sessão expirada. Faça login de novo.');
 
     const soTelefone = lido.nivel !== 'completo';
     if (soTelefone) {
       // Entrou só com o celular: só pedir pelo link. Conta que ganhou senha ou outro papel depois exige login de novo.
       if (usuario.papel !== 'cliente' || usuario.senhaHash) {
-        throw new UnauthorizedException('Entre de novo com o código ou a senha.');
+        throw new UnauthorizedException(
+          'Entre de novo com o código ou a senha.',
+        );
       }
-      const liberado = this.reflector.getAllAndOverride<boolean | undefined>(SO_TELEFONE, [
-        contexto.getHandler(),
-        contexto.getClass(),
-      ]);
+      const liberado = this.reflector.getAllAndOverride<boolean | undefined>(
+        SO_TELEFONE,
+        [contexto.getHandler(), contexto.getClass()],
+      );
       if (!liberado) {
-        throw new ForbiddenException('Para esta área, entre com o código por SMS ou com a senha.');
+        throw new ForbiddenException(
+          'Para esta área, entre com o código por SMS ou com a senha.',
+        );
       }
     }
-    req.acesso = { soTelefone, cadastroNovo: lido.nivel === 'telefone-novo', desde: lido.emitidoEm };
+    req.acesso = {
+      soTelefone,
+      cadastroNovo: lido.nivel === 'telefone-novo',
+      desde: lido.emitidoEm,
+    };
 
-    const papeis = this.reflector.getAllAndOverride<Papel[] | undefined>(PAPEIS, [
-      contexto.getHandler(),
-      contexto.getClass(),
-    ]);
-    if (papeis && usuario.papel !== 'admin' && !papeis.includes(usuario.papel)) {
+    const papeis = this.reflector.getAllAndOverride<Papel[] | undefined>(
+      PAPEIS,
+      [contexto.getHandler(), contexto.getClass()],
+    );
+    if (
+      papeis &&
+      usuario.papel !== 'admin' &&
+      !papeis.includes(usuario.papel)
+    ) {
       throw new ForbiddenException('Você não tem acesso a esta área.');
     }
 
@@ -77,5 +96,6 @@ export class AutenticadoGuard implements CanActivate {
 }
 
 export const UsuarioAtual = createParamDecorator(
-  (_: unknown, contexto: ExecutionContext) => contexto.switchToHttp().getRequest<{ usuario: Usuario }>().usuario,
+  (_: unknown, contexto: ExecutionContext) =>
+    contexto.switchToHttp().getRequest<{ usuario: Usuario }>().usuario,
 );

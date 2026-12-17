@@ -6,7 +6,11 @@ import { EnviadorSms, EnviadorSmsConsole } from './enviador-sms.js';
 
 @Module({
   controllers: [AuthController],
-  providers: [AuthService, AutenticadoGuard, { provide: EnviadorSms, useClass: EnviadorSmsConsole }],
+  providers: [
+    AuthService,
+    AutenticadoGuard,
+    { provide: EnviadorSms, useClass: EnviadorSmsConsole },
+  ],
   exports: [AutenticadoGuard],
 })
 export class AuthModule {}

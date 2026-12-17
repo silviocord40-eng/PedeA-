@@ -1,4 +1,8 @@
-import { createParamDecorator, type ExecutionContext, SetMetadata } from '@nestjs/common';
+import {
+  createParamDecorator,
+  type ExecutionContext,
+  SetMetadata,
+} from '@nestjs/common';
 
 /**
  * Como o usuário entrou. Com `soTelefone`, ele só digitou o celular: pode pedir e acompanhar os pedidos
@@ -12,11 +16,15 @@ export interface Acesso {
   desde: Date;
 }
 
-export const ACESSO_COMPLETO: Acesso = { soTelefone: false, desde: new Date(0) };
+export const ACESSO_COMPLETO: Acesso = {
+  soTelefone: false,
+  desde: new Date(0),
+};
 
 export const AcessoAtual = createParamDecorator(
   (_: unknown, contexto: ExecutionContext): Acesso =>
-    contexto.switchToHttp().getRequest<{ acesso?: Acesso }>().acesso ?? ACESSO_COMPLETO,
+    contexto.switchToHttp().getRequest<{ acesso?: Acesso }>().acesso ??
+    ACESSO_COMPLETO,
 );
 
 /**
@@ -46,7 +54,8 @@ export function mascararEndereco(endereco: string): string {
   const [rua = '', ...resto] = semCep.split(' - ');
   const ruaMascarada = rua.replace(
     /(\d)(\d*)/g,
-    (_, primeiro: string, outros: string) => primeiro + '*'.repeat(outros.length || 1),
+    (_, primeiro: string, outros: string) =>
+      primeiro + '*'.repeat(outros.length || 1),
   );
   return [ruaMascarada, ...resto].join(' - ');
 }

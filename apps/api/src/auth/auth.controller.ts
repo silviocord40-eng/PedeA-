@@ -1,18 +1,45 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Patch, Post, UseGuards } from '@nestjs/common';
-import { pontoOpcional, textoAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  pontoOpcional,
+  textoAnulavel,
+  textoObrigatorio,
+  textoOpcional,
+} from '../comum/validar.js';
 import { AutenticadoGuard, UsuarioAtual } from './auth.guard.js';
-import { type Acesso, AcessoAtual, dadosEscondidos, LiberadoSoTelefone } from './acesso.js';
-import { AuthService, publicarMascarado, publicarUsuario, type Usuario } from './auth.service.js';
+import {
+  type Acesso,
+  AcessoAtual,
+  dadosEscondidos,
+  LiberadoSoTelefone,
+} from './acesso.js';
+import {
+  AuthService,
+  publicarMascarado,
+  publicarUsuario,
+  type Usuario,
+} from './auth.service.js';
 
 @Controller('auth')
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
-  /** Passo 1: o app manda o celular e recebe um código por SMS. */
+  /** Passo 1: o app manda o celular e recebe um código por SMS. Com { "finalidade": "cadastro" }, celular já cadastrado é recusado (409). */
   @Post('codigo')
   @HttpCode(202)
   solicitarCodigo(@Body() corpo: unknown) {
-    return this.auth.solicitarCodigo(textoObrigatorio(corpo, 'telefone', 'seu celular'));
+    return this.auth.solicitarCodigo(
+      textoObrigatorio(corpo, 'telefone', 'seu celular'),
+      textoOpcional(corpo, 'finalidade') === 'cadastro',
+    );
   }
 
   /** Passo 2: o app manda o código e recebe o token de acesso. */
@@ -30,14 +57,20 @@ export class AuthController {
   @Post('telefone')
   @HttpCode(200)
   entrarSoTelefone(@Body() corpo: unknown) {
-    return this.auth.entrarSoTelefone(textoObrigatorio(corpo, 'telefone', 'seu celular'), textoOpcional(corpo, 'nome'));
+    return this.auth.entrarSoTelefone(
+      textoObrigatorio(corpo, 'telefone', 'seu celular'),
+      textoOpcional(corpo, 'nome'),
+    );
   }
 
   /** Login: { "telefone": "27999990000", "senha": "..." }. */
   @Post('login')
   @HttpCode(200)
   login(@Body() corpo: unknown) {
-    return this.auth.login(textoObrigatorio(corpo, 'telefone', 'seu celular'), senhaDoCorpo(corpo, 'senha'));
+    return this.auth.login(
+      textoObrigatorio(corpo, 'telefone', 'seu celular'),
+      senhaDoCorpo(corpo, 'senha'),
+    );
   }
 
   /** Cadastre-se: { nome, telefone, senha, codigo } — o código chega por SMS ao pedir POST /auth/codigo. */
@@ -77,7 +110,8 @@ export class AuthController {
   @HttpCode(200)
   @UseGuards(AutenticadoGuard)
   trocarSenha(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
-    const atual = (corpo as Record<string, unknown> | null | undefined)?.senhaAtual;
+    const atual = (corpo as Record<string, unknown> | null | undefined)
+      ?.senhaAtual;
     return this.auth.trocarSenha(
       usuario,
       typeof atual === 'string' && atual ? atual : undefined,
@@ -89,7 +123,11 @@ export class AuthController {
   @Patch('eu')
   @UseGuards(AutenticadoGuard)
   @LiberadoSoTelefone()
-  async atualizarEu(@UsuarioAtual() usuario: Usuario, @AcessoAtual() acesso: Acesso, @Body() corpo: unknown) {
+  async atualizarEu(
+    @UsuarioAtual() usuario: Usuario,
+    @AcessoAtual() acesso: Acesso,
+    @Body() corpo: unknown,
+  ) {
     const endereco = textoAnulavel(corpo, 'endereco');
     const ponto = pontoOpcional(corpo);
     let dados = {
@@ -98,7 +136,10 @@ export class AuthController {
       complemento: textoAnulavel(corpo, 'complemento'),
       // Endereço novo sem ponto no mapa apaga o ponto antigo, que seria de outro lugar.
       ...(ponto || endereco !== undefined
-        ? { latitude: ponto?.latitude ?? null, longitude: ponto?.longitude ?? null }
+        ? {
+            latitude: ponto?.latitude ?? null,
+            longitude: ponto?.longitude ?? null,
+          }
         : {}),
     };
     if (dadosEscondidos(acesso, usuario)) {
@@ -107,11 +148,16 @@ export class AuthController {
       dados = {
         nome: undefined,
         endereco: temEndereco ? undefined : dados.endereco,
-        complemento: temEndereco || usuario.complemento ? undefined : dados.complemento,
-        ...(temEndereco ? {} : { latitude: dados.latitude, longitude: dados.longitude }),
+        complemento:
+          temEndereco || usuario.complemento ? undefined : dados.complemento,
+        ...(temEndereco
+          ? {}
+          : { latitude: dados.latitude, longitude: dados.longitude }),
       };
       const atualizado = await this.auth.atualizarPerfil(usuario.id, dados);
-      return temEndereco ? publicarMascarado(atualizado) : publicarUsuario(atualizado);
+      return temEndereco
+        ? publicarMascarado(atualizado)
+        : publicarUsuario(atualizado);
     }
     return publicarUsuario(await this.auth.atualizarPerfil(usuario.id, dados));
   }
@@ -120,6 +166,7 @@ export class AuthController {
 /** A senha não leva trim: espaços contam. */
 function senhaDoCorpo(corpo: unknown, campo: string): string {
   const valor = (corpo as Record<string, unknown> | null | undefined)?.[campo];
-  if (typeof valor !== 'string' || !valor) throw new BadRequestException('Informe a senha.');
+  if (typeof valor !== 'string' || !valor)
+    throw new BadRequestException('Informe a senha.');
   return valor;
 }
