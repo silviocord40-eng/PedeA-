@@ -190,6 +190,85 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
     expect(push.para('ExponentPushToken[bia]').some((m) => m.titulo.includes('pronto'))).toBe(false);
   });
 
+  it('avisa o garçom responsável pela mesa quando sai um pedido nela, e só ele entre os garçons', async () => {
+    const loja = await montarLoja();
+    await http()
+      .post('/dispositivos')
+      .set('Authorization', loja.dono)
+      .send({ token: 'ExponentPushToken[dono]', plataforma: 'android' })
+      .expect(204);
+    const ana = await profissional(
+      loja.dono,
+      { nome: 'Ana', cargo: 'garcom', telefone: '27911110081' },
+      'ExponentPushToken[ana]',
+    );
+    const bia = await profissional(
+      loja.dono,
+      { nome: 'Bia', cargo: 'garcom', telefone: '27911110082' },
+      'ExponentPushToken[bia]',
+    );
+    await profissional(
+      loja.dono,
+      { nome: 'Caio', cargo: 'cozinheiro', telefone: '27911110083' },
+      'ExponentPushToken[caio]',
+    );
+
+    const mesa = await http()
+      .post('/restaurantes/meu/mesas')
+      .set('Authorization', loja.dono)
+      .send({ numero: '5' })
+      .expect(201);
+    await http()
+      .patch(`/restaurantes/meu/mesas/${mesa.body.id}`)
+      .set('Authorization', loja.dono)
+      .send({ garcomId: ana.id })
+      .expect(200);
+
+    // A garçonete sabe quem ela é na equipe, para a tela Mesas destacar as mesas dela.
+    const eu = await http().get('/restaurantes/meu').set('Authorization', ana.auth).expect(200);
+    expect(eu.body.acesso.funcionarioId).toBe(ana.id);
+
+    const pedido = await http()
+      .post(`/mesas/${mesa.body.link.split('/').at(-1)}/pedidos`)
+      .send({ nome: 'Rita', itens: [{ itemId: loja.aguaId, quantidade: 2 }] })
+      .expect(201);
+    await esperar();
+
+    expect(push.para('ExponentPushToken[ana]')).toEqual([
+      {
+        titulo: 'Pedido novo na sua mesa 5',
+        corpo: 'Rita: 2× Água. Total: R$ 8,00.',
+        dados: { tela: 'restaurante/mesas', mesaId: mesa.body.id, pedidoId: pedido.body.id },
+      },
+    ]);
+    // Outra garçonete não é avisada da mesa que não é dela; o dono e a cozinha recebem o aviso de pedido novo.
+    expect(push.para('ExponentPushToken[bia]')).toHaveLength(0);
+    for (const quem of ['dono', 'caio'])
+      expect(push.para(`ExponentPushToken[${quem}]`)).toEqual([
+        expect.objectContaining({ titulo: 'Pedido novo na mesa 5' }),
+      ]);
+
+    // O pedido já aparece na mesa, na tela Mesas da garçonete.
+    const mesas = await http().get('/restaurantes/meu/mesas').set('Authorization', ana.auth).expect(200);
+    const daAna = mesas.body.find((m: { id: string }) => m.id === mesa.body.id);
+    expect(daAna.garcomId).toBe(ana.id);
+    expect(daAna.conta.pedidos.map((p: { id: string }) => p.id)).toEqual([pedido.body.id]);
+
+    // Quando a própria garçonete lança o pedido pelo painel, ela não é avisada do que acabou de lançar.
+    await http()
+      .post(`/restaurantes/meu/mesas/${mesa.body.id}/pedidos`)
+      .set('Authorization', ana.auth)
+      .send({ itens: [{ itemId: loja.aguaId, quantidade: 1 }] })
+      .expect(201);
+    await esperar();
+    expect(push.para('ExponentPushToken[ana]')).toHaveLength(1);
+    expect(push.para('ExponentPushToken[caio]').at(-1)).toMatchObject({
+      titulo: 'Pedido novo na mesa 5',
+      corpo: expect.stringContaining('Lançado pela equipe.'),
+    });
+    expect(push.para('ExponentPushToken[bia]')).toHaveLength(0);
+  });
+
   it('avisa o entregador escolhido quando o delivery fica pronto, e ele mesmo sai para entregar', async () => {
     const loja = await montarLoja();
     const cliente = await entrar('27911112222', 'Cliente');

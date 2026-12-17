@@ -210,7 +210,14 @@ export interface MeuRestaurante {
   /** Funções criadas pelo dono, com o nome e os acessos de cada uma. */
   funcoes: FuncaoCriada[];
   /** Quem está usando o painel: o dono ou um profissional, e o que pode acessar. */
-  acesso: { dono: boolean; cargo: Cargo | null; nome: string | null; areas: Area[] };
+  acesso: {
+    dono: boolean;
+    /** Cadastro do profissional na equipe (null para o dono): com ele a tela Mesas acha as mesas do garçom. */
+    funcionarioId: string | null;
+    cargo: Cargo | null;
+    nome: string | null;
+    areas: Area[];
+  };
   assinatura: {
     status: StatusAssinatura;
     precoMensal: string;

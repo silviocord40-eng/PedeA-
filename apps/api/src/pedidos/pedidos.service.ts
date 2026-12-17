@@ -544,7 +544,8 @@ export class PedidosService {
       await this.comandas.abrir(tx, p);
       return p;
     });
-    this.notificacoes.aoMudarStatus(pedido, 'recebido');
+    // Quem lançou o pedido pelo painel não precisa ser avisado do que acabou de lançar.
+    this.notificacoes.aoMudarStatus(pedido, 'recebido', origem.ator, origem.usuarioId);
     return this.detalhe(pedido.id);
   }
 

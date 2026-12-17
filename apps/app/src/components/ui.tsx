@@ -145,9 +145,19 @@ export function Erro({ mensagem }: { mensagem: string | null }) {
   );
 }
 
-export function Cartao({ children }: { children: ReactNode }) {
+/** `destaque`: borda na cor principal, para chamar a atenção (ex.: a mesa que acabou de receber pedido). */
+export function Cartao({ children, destaque = false }: { children: ReactNode; destaque?: boolean }) {
   const tema = useTheme();
-  return <View style={[estilos.cartao, { backgroundColor: tema.backgroundElement }]}>{children}</View>;
+  return (
+    <View
+      style={[
+        estilos.cartao,
+        { backgroundColor: tema.backgroundElement },
+        destaque ? { borderWidth: 2, borderColor: tema.primary } : null,
+      ]}>
+      {children}
+    </View>
+  );
 }
 
 /** Lista de opções em "pílulas" (escolha única). */

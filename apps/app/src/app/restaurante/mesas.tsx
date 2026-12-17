@@ -1,19 +1,37 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ErroApi, type FormaRecebimento, type Funcionario, type Mesa, ROTULO_FORMA_RECEBIMENTO, ROTULO_STATUS } from '@/lib/api';
+import {
+  api,
+  ErroApi,
+  type FormaRecebimento,
+  type Funcionario,
+  type Mesa,
+  type MeuRestaurante,
+  ROTULO_FORMA_RECEBIMENTO,
+  ROTULO_STATUS,
+} from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
+import { usePedidosAoVivo } from '@/lib/use-pedidos-ao-vivo';
 
-/** Ícone Mesas do painel: contas abertas, garçom e fechamento. O cadastro das mesas e o QR Code ficam em Minha loja. */
+/**
+ * Ícone Mesas do painel: contas abertas, garçom e fechamento. O cadastro das mesas e o QR Code ficam em Minha loja.
+ * Atualiza na hora quando sai pedido numa mesa. O garçom vê as mesas dele primeiro, e a notificação de pedido
+ * novo abre a tela com a mesa em destaque.
+ */
 export default function MesasTela() {
   const tema = useTheme();
   const { token } = useExigirLogin();
+  const { mesa: mesaAvisada } = useLocalSearchParams<{ mesa?: string }>();
+  /** Cadastro de quem está logado na equipe (null para o dono), para achar as mesas dele. */
+  const [eu, setEu] = useState<string | null>(null);
   const [lista, setLista] = useState<Mesa[] | null>(null);
   const [garcons, setGarcons] = useState<Funcionario[]>([]);
   const [erro, setErro] = useState<string | null>(null);
@@ -33,11 +51,24 @@ export default function MesasTela() {
   useEffect(() => {
     carregar();
     if (token)
+      api<MeuRestaurante>('/restaurantes/meu', { token })
+        .then((r) => setEu(r.acesso.funcionarioId))
+        .catch(() => {});
+    if (token)
       api<Funcionario[]>('/restaurantes/meu/funcionarios', { token })
         .then((equipe) => setGarcons(equipe.filter((f) => f.cargo === 'garcom' && f.habilitado !== false)))
         .catch(() => {});
   }, [carregar, token]);
-  useIntervalo(carregar, 15000);
+  // Pedido novo numa mesa aparece na hora; a cada tanto recarrega também, caso a conexão ao vivo caia.
+  const aoVivo = usePedidosAoVivo(token, carregar);
+  useIntervalo(carregar, aoVivo ? 60000 : 15000);
+
+  /** As mesas do garçom logado vêm primeiro; a ordem do resto não muda. */
+  const ordenadas = useMemo(
+    () => (lista && eu ? [...lista].sort((a, b) => Number(b.garcomId === eu) - Number(a.garcomId === eu)) : lista),
+    [lista, eu],
+  );
+  const temMinhas = !!eu && !!lista?.some((m) => m.garcomId === eu);
 
   async function acao(fn: () => Promise<unknown>) {
     setErro(null);
@@ -64,125 +95,150 @@ export default function MesasTela() {
       {lista?.length === 0 ? (
         <ThemedText themeColor="textSecondary">Nenhuma mesa cadastrada. Crie as mesas em Minha loja.</ThemedText>
       ) : null}
-      {lista?.map((m) => (
-        <Cartao key={m.id}>
-          <ThemedText type="smallBold">Mesa {m.numero}</ThemedText>
-          {garcons.length > 0 ? (
-            <View style={{ gap: Spacing.one }}>
-              <ThemedText type="small" themeColor="textSecondary">
-                Garçom da mesa
-              </ThemedText>
-              <Pilulas
-                opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...garcons.map((g) => ({ valor: g.id, rotulo: g.nome }))]}
-                valor={m.garcomId ?? ''}
-                desativado={ocupado}
-                aoEscolher={(garcomId) =>
-                  acao(() =>
-                    api(`/restaurantes/meu/mesas/${m.id}`, {
-                      metodo: 'PATCH',
-                      token,
-                      corpo: { garcomId: garcomId || null },
-                    }),
-                  )
-                }
-              />
-            </View>
-          ) : null}
-          {m.conta ? (
-            <>
-              <ThemedText type="small">
-                Conta aberta: {formatarPreco(m.conta.totalCentavos)} em {m.conta.pedidos.length}{' '}
-                {m.conta.pedidos.length === 1 ? 'pedido' : 'pedidos'}
-              </ThemedText>
-              {m.conta.pedidos.map((p) => {
-                const cancelado = p.status === 'cancelado' || p.status === 'recusado';
-                return (
-                  <View key={p.id} style={{ gap: 2, paddingTop: Spacing.one }}>
-                    <ThemedText type="smallBold">
-                      #{p.numero} {p.nomeCliente ? `(${p.nomeCliente}) ` : ''}· {ROTULO_STATUS[p.status]} ·{' '}
-                      {formatarPreco(p.totalCentavos)}
-                    </ThemedText>
-                    {/* Os itens de cada pedido (também os feitos pelo QR Code), para o garçom saber o que levar. */}
-                    {p.itens.map((i, n) => (
-                      <View key={n} style={{ paddingLeft: Spacing.two }}>
-                        <ThemedText
-                          type="small"
-                          themeColor={cancelado ? 'textSecondary' : undefined}
-                          style={cancelado ? { textDecorationLine: 'line-through' } : undefined}>
-                          {i.quantidade}× {i.nome}
-                          {i.brinde ? ' (brinde)' : ''}
-                        </ThemedText>
-                        {i.adicionais ? (
-                          <ThemedText type="small" themeColor="textSecondary">
-                            + {i.adicionais}
-                          </ThemedText>
-                        ) : null}
-                        {i.observacao ? (
-                          <ThemedText type="small" themeColor="textSecondary">
-                            Obs.: {i.observacao}
-                          </ThemedText>
-                        ) : null}
-                      </View>
-                    ))}
-                    {p.observacao ? (
-                      <ThemedText type="small" themeColor="textSecondary" style={{ paddingLeft: Spacing.two }}>
-                        Obs. do pedido: {p.observacao}
-                      </ThemedText>
-                    ) : null}
-                    {p.status === 'pronto' ? (
-                      <Botao
-                        titulo="Entreguei na mesa"
-                        desativado={ocupado}
-                        onPress={() =>
-                          acao(() =>
-                            api(`/restaurantes/meu/pedidos/${p.id}/status`, {
-                              metodo: 'POST',
-                              token,
-                              corpo: { status: 'servido' },
-                            }),
-                          )
-                        }
-                      />
-                    ) : null}
-                  </View>
-                );
-              })}
-              {m.conta.fechamentoPedidoEm ? (
-                <ThemedText type="smallBold" style={{ color: tema.danger }}>
-                  O cliente pediu para fechar a comanda
-                  {m.conta.formaPreferida ? ` (vai pagar com ${ROTULO_FORMA_RECEBIMENTO[m.conta.formaPreferida]})` : ''}.
-                </ThemedText>
-              ) : null}
-              <ThemedText type="small" themeColor="textSecondary">
-                Como a mesa pagou?
-              </ThemedText>
-              <Pilulas
-                opcoes={FORMAS_MESA}
-                valor={formas[m.id] ?? m.conta.formaPreferida ?? null}
-                desativado={ocupado}
-                aoEscolher={(f) => setFormas({ ...formas, [m.id]: f })}
-              />
-              <Botao
-                titulo="Conta paga, fechar mesa"
-                desativado={ocupado || !(formas[m.id] ?? m.conta.formaPreferida)}
-                onPress={() =>
-                  acao(() =>
-                    api(`/restaurantes/meu/mesas/${m.id}/fechar-conta`, {
-                      metodo: 'POST',
-                      token,
-                      corpo: { forma: formas[m.id] ?? m.conta?.formaPreferida },
-                    }),
-                  )
-                }
-              />
-            </>
-          ) : (
-            <ThemedText type="small" themeColor="textSecondary">
-              Sem conta aberta.
+      {temMinhas ? (
+        <ThemedText type="small" themeColor="textSecondary">
+          Suas mesas aparecem primeiro. Quando sair pedido nelas, você recebe a notificação.
+        </ThemedText>
+      ) : null}
+      {ordenadas?.map((m) => {
+        const minha = !!eu && m.garcomId === eu;
+        const novos = m.conta?.pedidos.filter((p) => p.status === 'recebido').length ?? 0;
+        return (
+          <Cartao key={m.id} destaque={m.id === mesaAvisada || (minha && novos > 0)}>
+            <ThemedText type="smallBold">
+              Mesa {m.numero}
+              {minha ? ' · Sua mesa' : ''}
             </ThemedText>
-          )}
-        </Cartao>
-      ))}
+            {novos > 0 ? (
+              <ThemedText type="smallBold" style={{ color: tema.primary }}>
+                {novos === 1 ? 'Pedido novo nesta mesa' : `${novos} pedidos novos nesta mesa`}
+              </ThemedText>
+            ) : null}
+            {garcons.length > 0 ? (
+              <View style={{ gap: Spacing.one }}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Garçom da mesa
+                </ThemedText>
+                <Pilulas
+                  opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...garcons.map((g) => ({ valor: g.id, rotulo: g.nome }))]}
+                  valor={m.garcomId ?? ''}
+                  desativado={ocupado}
+                  aoEscolher={(garcomId) =>
+                    acao(() =>
+                      api(`/restaurantes/meu/mesas/${m.id}`, {
+                        metodo: 'PATCH',
+                        token,
+                        corpo: { garcomId: garcomId || null },
+                      }),
+                    )
+                  }
+                />
+              </View>
+            ) : null}
+            {m.conta ? (
+              <>
+                <ThemedText type="small">
+                  Conta aberta: {formatarPreco(m.conta.totalCentavos)} em {m.conta.pedidos.length}{' '}
+                  {m.conta.pedidos.length === 1 ? 'pedido' : 'pedidos'}
+                </ThemedText>
+                {m.conta.pedidos.map((p) => {
+                  const cancelado = p.status === 'cancelado' || p.status === 'recusado';
+                  return (
+                    <View key={p.id} style={{ gap: 2, paddingTop: Spacing.one }}>
+                      <ThemedText
+                        type="smallBold"
+                        style={p.status === 'recebido' ? { color: tema.primary } : undefined}>
+                        {p.status === 'recebido' ? 'Novo · ' : ''}#{p.numero}{' '}
+                        {p.nomeCliente ? `(${p.nomeCliente}) ` : ''}· {ROTULO_STATUS[p.status]} ·{' '}
+                        {formatarPreco(p.totalCentavos)}
+                      </ThemedText>
+                      {/* Os itens de cada pedido (também os feitos pelo QR Code), para o garçom saber o que levar. */}
+                      {p.itens.map((i, n) => (
+                        <View key={n} style={{ paddingLeft: Spacing.two }}>
+                          <ThemedText
+                            type="small"
+                            themeColor={cancelado ? 'textSecondary' : undefined}
+                            style={cancelado ? { textDecorationLine: 'line-through' } : undefined}>
+                            {i.quantidade}× {i.nome}
+                            {i.brinde ? ' (brinde)' : ''}
+                          </ThemedText>
+                          {i.adicionais ? (
+                            <ThemedText type="small" themeColor="textSecondary">
+                              + {i.adicionais}
+                            </ThemedText>
+                          ) : null}
+                          {i.observacao ? (
+                            <ThemedText type="small" themeColor="textSecondary">
+                              Obs.: {i.observacao}
+                            </ThemedText>
+                          ) : null}
+                        </View>
+                      ))}
+                      {p.observacao ? (
+                        <ThemedText type="small" themeColor="textSecondary" style={{ paddingLeft: Spacing.two }}>
+                          Obs. do pedido: {p.observacao}
+                        </ThemedText>
+                      ) : null}
+                      {p.status === 'pronto' ? (
+                        <Botao
+                          titulo="Entreguei na mesa"
+                          desativado={ocupado}
+                          onPress={() =>
+                            acao(() =>
+                              api(`/restaurantes/meu/pedidos/${p.id}/status`, {
+                                metodo: 'POST',
+                                token,
+                                corpo: { status: 'servido' },
+                              }),
+                            )
+                          }
+                        />
+                      ) : null}
+                    </View>
+                  );
+                })}
+                {m.conta.fechamentoPedidoEm ? (
+                  <ThemedText type="smallBold" style={{ color: tema.danger }}>
+                    O cliente pediu para fechar a comanda
+                    {m.conta.formaPreferida
+                      ? ` (vai pagar com ${ROTULO_FORMA_RECEBIMENTO[m.conta.formaPreferida]})`
+                      : ''}
+                    .
+                  </ThemedText>
+                ) : null}
+                <ThemedText type="small" themeColor="textSecondary">
+                  Como a mesa pagou?
+                </ThemedText>
+                <Pilulas
+                  opcoes={FORMAS_MESA}
+                  valor={formas[m.id] ?? m.conta.formaPreferida ?? null}
+                  desativado={ocupado}
+                  aoEscolher={(f) => setFormas({ ...formas, [m.id]: f })}
+                />
+                <Botao
+                  titulo="Conta paga, fechar mesa"
+                  desativado={ocupado || !(formas[m.id] ?? m.conta.formaPreferida)}
+                  onPress={() =>
+                    acao(() =>
+                      api(`/restaurantes/meu/mesas/${m.id}/fechar-conta`, {
+                        metodo: 'POST',
+                        token,
+                        corpo: {
+                          forma: formas[m.id] ?? m.conta?.formaPreferida,
+                        },
+                      }),
+                    )
+                  }
+                />
+              </>
+            ) : (
+              <ThemedText type="small" themeColor="textSecondary">
+                Sem conta aberta.
+              </ThemedText>
+            )}
+          </Cartao>
+        );
+      })}
     </Tela>
   );
 }
