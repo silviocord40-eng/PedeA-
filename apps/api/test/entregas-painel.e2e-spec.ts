@@ -365,6 +365,38 @@ describe('entregas no painel principal', () => {
       )
       .set('Authorization', loja.dono)
       .expect(400);
+    // O próprio entregador vê o mesmo total, com o quanto cada restaurante deve.
+    const meu = await http()
+      .get('/entregador/extrato')
+      .set('Authorization', joao)
+      .expect(200);
+    expect(meu.body).toMatchObject({
+      quantidade: 2,
+      totalCentavos: 1200,
+      restaurantes: [
+        {
+          id: loja.lojaId,
+          nome: 'Moqueca da Praia',
+          quantidade: 2,
+          totalCentavos: 1200,
+        },
+      ],
+    });
+    expect(meu.body.entregas[0]).toMatchObject({
+      taxaEntregaCentavos: 600,
+      restaurante: 'Moqueca da Praia',
+    });
+    const meuAntigo = await http()
+      .get('/entregador/extrato?de=2020-01-01&ate=2020-01-31')
+      .set('Authorization', joao)
+      .expect(200);
+    expect(meuAntigo.body).toMatchObject({ quantidade: 0, totalCentavos: 0 });
+    // Quem não é entregador não tem extrato.
+    await http()
+      .get('/entregador/extrato')
+      .set('Authorization', cliente)
+      .expect(403);
+
     // O entregador não vê o extrato pelo painel do dono.
     await http()
       .get(`/restaurantes/meu/entregadores/${idJoao}/extrato`)

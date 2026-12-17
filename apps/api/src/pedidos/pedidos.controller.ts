@@ -321,15 +321,7 @@ export class RestaurantePedidosController {
     @Query('de') de?: string,
     @Query('ate') ate?: string,
   ) {
-    const hoje = diaDeBrasilia(new Date());
-    const inicio = lerDiaOpcional(de, 'de') ?? hoje;
-    const fim = lerDiaOpcional(ate, 'ate') ?? hoje;
-    if (inicio > fim)
-      throw new BadRequestException(
-        'A data inicial deve ser antes da data final.',
-      );
-    if (Date.parse(fim) - Date.parse(inicio) > 366 * 24 * 60 * 60 * 1000)
-      throw new BadRequestException('Escolha um período de até 1 ano.');
+    const { inicio, fim } = lerPeriodo(de, ate);
     return this.pedidos.extratoDoEntregador(
       await this.cardapio.restauranteDoDono(u.id),
       id,
@@ -587,6 +579,20 @@ export class EntregadorController {
     return this.pedidos.entregasDoEntregador(u);
   }
 
+  /**
+   * Quanto o entregador tem a receber dos restaurantes: cada entrega concluída no período, com a taxa, e o total.
+   * Ex.: ?de=2026-12-01&ate=2026-12-15. Sem datas, vale o dia de hoje.
+   */
+  @Get('extrato')
+  extrato(
+    @UsuarioAtual() u: Usuario,
+    @Query('de') de?: string,
+    @Query('ate') ate?: string,
+  ) {
+    const { inicio, fim } = lerPeriodo(de, ate);
+    return this.pedidos.extratoDoProprioEntregador(u, inicio, fim);
+  }
+
   /** Ex.: { "latitude": -20.33, "longitude": -40.29 }. Enviado a cada 15 segundos com entrega em rota. */
   @Post('localizacao')
   @HttpCode(204)
@@ -670,4 +676,18 @@ function lerDiaOpcional(dia: string | undefined, campo: string) {
       `O campo "${campo}" deve estar no formato AAAA-MM-DD.`,
     );
   return dia;
+}
+
+/** Período de/até (AAAA-MM-DD). Sem datas, vale o dia de hoje; no máximo 1 ano. */
+function lerPeriodo(de: string | undefined, ate: string | undefined) {
+  const hoje = diaDeBrasilia(new Date());
+  const inicio = lerDiaOpcional(de, 'de') ?? hoje;
+  const fim = lerDiaOpcional(ate, 'ate') ?? hoje;
+  if (inicio > fim)
+    throw new BadRequestException(
+      'A data inicial deve ser antes da data final.',
+    );
+  if (Date.parse(fim) - Date.parse(inicio) > 366 * 24 * 60 * 60 * 1000)
+    throw new BadRequestException('Escolha um período de até 1 ano.');
+  return { inicio, fim };
 }

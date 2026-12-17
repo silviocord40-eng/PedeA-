@@ -53,6 +53,7 @@ export default function Layout() {
                 <Stack.Screen name="pedidos" options={{ title: 'Meus pedidos' }} />
                 <Stack.Screen name="mesa/[codigo]" options={{ title: 'Cardápio da mesa' }} />
                 <Stack.Screen name="entregador" options={{ title: 'Entregas' }} />
+                <Stack.Screen name="entregador-a-receber" options={{ title: 'A receber' }} />
                 <Stack.Screen name="admin" options={{ title: 'Administração' }} />
                 <Stack.Screen
                   name="configuracoes/index"

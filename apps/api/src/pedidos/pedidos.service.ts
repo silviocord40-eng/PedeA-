@@ -924,6 +924,79 @@ export class PedidosService {
     };
   }
 
+  /**
+   * O que o próprio entregador tem a receber num período (dias de Brasília, de e até inclusive): cada entrega que
+   * ele concluiu, com a taxa, o total e quanto cada restaurante deve a ele. Conta também restaurantes de que ele
+   * já saiu, porque o valor das entregas feitas continua a receber.
+   */
+  async extratoDoProprioEntregador(usuario: Usuario, de: string, ate: string) {
+    const cadastros = await this.db
+      .select({ id: entregadores.id })
+      .from(entregadores)
+      .where(eq(entregadores.telefone, usuario.telefone));
+    if (cadastros.length === 0)
+      throw new ForbiddenException(
+        'Seu celular não está cadastrado como entregador de nenhum restaurante.',
+      );
+    const inicio = new Date(Date.parse(`${de}T00:00:00Z`) + FUSO_BRASILIA_MS);
+    const fim = new Date(
+      Date.parse(`${ate}T00:00:00Z`) + FUSO_BRASILIA_MS + 24 * 60 * 60 * 1000,
+    );
+    const lista = await this.db
+      .select({
+        id: pedidos.id,
+        criadoEm: pedidos.criadoEm,
+        nomeCliente: pedidos.nomeCliente,
+        enderecoEntrega: pedidos.enderecoEntrega,
+        taxaEntregaCentavos: pedidos.taxaEntregaCentavos,
+        totalCentavos: pedidos.totalCentavos,
+        restauranteId: pedidos.restauranteId,
+        restaurante: restaurantes.nome,
+      })
+      .from(pedidos)
+      .innerJoin(restaurantes, eq(restaurantes.id, pedidos.restauranteId))
+      .where(
+        and(
+          inArray(
+            pedidos.entregadorId,
+            cadastros.map((c) => c.id),
+          ),
+          eq(pedidos.status, 'entregue'),
+          gte(pedidos.criadoEm, inicio),
+          lt(pedidos.criadoEm, fim),
+        ),
+      )
+      .orderBy(desc(pedidos.criadoEm));
+    const porRestaurante = new Map<
+      string,
+      { id: string; nome: string; quantidade: number; totalCentavos: number }
+    >();
+    for (const p of lista) {
+      const r = porRestaurante.get(p.restauranteId) ?? {
+        id: p.restauranteId,
+        nome: p.restaurante,
+        quantidade: 0,
+        totalCentavos: 0,
+      };
+      r.quantidade++;
+      r.totalCentavos += p.taxaEntregaCentavos;
+      porRestaurante.set(p.restauranteId, r);
+    }
+    return {
+      de,
+      ate,
+      quantidade: lista.length,
+      totalCentavos: lista.reduce((s, p) => s + p.taxaEntregaCentavos, 0),
+      restaurantes: [...porRestaurante.values()].sort(
+        (a, b) => b.totalCentavos - a.totalCentavos,
+      ),
+      entregas: lista.map((p) => ({
+        ...p,
+        numero: p.id.slice(0, 4).toUpperCase(),
+      })),
+    };
+  }
+
   // ---------- Entregador ----------
 
   /** Cadastros de entregador ligados ao celular de quem entrou (pode trabalhar para mais de um restaurante). */
