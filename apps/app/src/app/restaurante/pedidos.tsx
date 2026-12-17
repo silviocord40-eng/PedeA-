@@ -228,6 +228,7 @@ function CartaoPedido({
   aoMudar: () => void;
 }) {
   const tema = useTheme();
+  const [codigo, setCodigo] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [excluindo, setExcluindo] = useState(false);
@@ -440,8 +441,22 @@ function CartaoPedido({
             </ThemedText>
           ) : null}
           <ThemedText type="small" themeColor="textSecondary">
-            O entregador confirma a entrega no app dele, com o código que o cliente informa.
+            O entregador confirma a entrega no app dele. Se acontecer alguma coisa com o entregador, confirme por aqui
+            com o código de 4 números que o cliente recebeu.
           </ThemedText>
+          <Campo
+            rotulo="Código de entrega"
+            keyboardType="number-pad"
+            maxLength={4}
+            value={codigo}
+            onChangeText={(t) => setCodigo(t.replace(/\D/g, ''))}
+          />
+          <Botao
+            titulo="Confirmar entrega"
+            carregando={ocupado}
+            desativado={codigo.length !== 4}
+            onPress={() => mudar('entregue', { codigoEntrega: codigo })}
+          />
         </View>
       ) : null}
 
