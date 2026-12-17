@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
@@ -76,6 +77,11 @@ export default function EntregadorTela() {
   return (
     <Tela>
       <ThemedText type="subtitle">Minhas entregas</ThemedText>
+      <Botao
+        titulo="Taxas e total a receber"
+        variante="secundario"
+        onPress={() => router.push('/entregador-a-receber')}
+      />
       {permissao ? (
         <Cartao>
           <ThemedText type="small">Quer ser avisado quando chegar uma entrega nova?</ThemedText>
