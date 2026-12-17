@@ -639,6 +639,11 @@ export class PedidosService {
     const pedido = await this.buscar(pedidoId);
     if (pedido.restauranteId !== restauranteId)
       throw new NotFoundException('Pedido não encontrado.');
+    // Pedido que já chegou ao cliente (entregue, retirado ou servido na mesa) fica no caixa e nos relatórios.
+    if (pedido.status === 'entregue' || pedido.status === 'servido')
+      throw new ConflictException(
+        'Pedido pago e já entregue não pode ser excluído.',
+      );
     const [pago] = await this.db
       .select({ id: pagamentos.id })
       .from(pagamentos)
