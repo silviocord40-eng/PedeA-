@@ -227,6 +227,12 @@ describe('comanda de cada pedido para o caixa', () => {
     await status(pix.body.id, 'cancelado');
     await http().delete(`/restaurantes/meu/pedidos/${pix.body.id}`).set('Authorization', dono).expect(204);
     expect((await comandas()).comandas).toHaveLength(0);
+
+    // Pedido pago e já entregue não pode ser excluído.
+    const retirado = await pedir({ formaPagamento: 'debito', tipo: 'retirada' });
+    await status(retirado.body.id, 'em_preparo', 'pronto', 'entregue');
+    const negado = await http().delete(`/restaurantes/meu/pedidos/${retirado.body.id}`).set('Authorization', dono).expect(409);
+    expect(negado.body.message).toBe('Pedido pago e já entregue não pode ser excluído.');
   });
 
   it('mesa: pedido de quem está logado no app entra em Meus pedidos; sem login, pede do mesmo jeito', async () => {

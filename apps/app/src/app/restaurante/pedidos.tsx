@@ -234,6 +234,8 @@ function CartaoPedido({
   const [cancelando, setCancelando] = useState(false);
   const passo = proximo(pedido);
   const podeRecusar = pedido.status === 'pago' || pedido.status === 'recebido';
+  /** Pedido pago e já entregue (ou servido na mesa) não pode ser excluído. */
+  const jaEntregue = pedido.status === 'entregue' || pedido.status === 'servido';
   // Depois de ir para a cozinha, o pedido ainda pode ser cancelado até ficar pronto (o pago pelo app é estornado).
   const podeCancelar = pedido.status === 'aceito' || pedido.status === 'em_preparo';
   const pagoPeloApp = pedido.modo !== 'mesa' && !pagaNaEntrega(pedido.formaPagamento);
@@ -490,7 +492,7 @@ function CartaoPedido({
             <Botao titulo="Sim, excluir" carregando={ocupado} onPress={excluir} />
           </View>
         </View>
-      ) : dono ? (
+      ) : dono && !jaEntregue ? (
         <Botao
           titulo="Excluir pedido"
           variante="secundario"
