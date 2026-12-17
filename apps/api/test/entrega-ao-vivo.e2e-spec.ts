@@ -261,13 +261,14 @@ describe('entrega ao vivo e notificações', () => {
     await esperar();
     expect(push.para(tokenCliente).at(-1)?.corpo).toContain('O restaurante cancelou o pedido');
 
-    // A mesa pede a conta: avisa o dono e quem cuida do caixa.
+    // A mesa pede a conta: avisa o dono e quem cuida do caixa. Sem mesas distribuídas, todos os garçons também.
     const antes = Object.fromEntries(Object.entries(tokens).map(([k, t]) => [k, push.para(t).length]));
     await http().post(`/mesas/${codigo}/fechar-comanda`).send({ forma: 'pix' }).expect(200);
     await esperar();
     expect(push.para(tokens.dono).at(-1)?.titulo).toBe('Mesa 7 pediu para fechar a comanda');
     expect(push.para(tokens.Bia).at(-1)?.titulo).toBe('Mesa 7 pediu para fechar a comanda');
-    expect(push.para(tokens.Ana)).toHaveLength(antes.Ana);
+    expect(push.para(tokens.Ana)).toHaveLength(antes.Ana + 1);
+    expect(push.para(tokens.Ana).at(-1)?.titulo).toBe('Mesa 7 pediu a conta');
     expect(push.para(tokens.Caio)).toHaveLength(antes.Caio);
   });
 });

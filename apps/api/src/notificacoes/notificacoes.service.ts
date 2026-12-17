@@ -74,6 +74,7 @@ export class NotificacoesService {
     totalCentavos: number;
     forma: string | null;
     garcomIds: string[];
+    todosGarcons?: boolean;
   }) {
     this.avisos.emitir(dados.restauranteId, dados.pedidoId);
     this.avisarFechamento(dados).catch((e) => this.logger.warn(`Falha ao notificar: ${e}`));
@@ -85,10 +86,16 @@ export class NotificacoesService {
     totalCentavos: number;
     forma: string | null;
     garcomIds: string[];
+    todosGarcons?: boolean;
   }) {
     const total = `Total: ${reais(dados.totalCentavos)}`;
     const forma = dados.forma ? ROTULO_FORMA[dados.forma] ?? dados.forma : null;
-    const garcons = await this.contasDosGarcons(dados.restauranteId, dados.garcomIds);
+    const garcons = [
+      ...new Set([
+        ...(await this.contasDosGarcons(dados.restauranteId, dados.garcomIds)),
+        ...(dados.todosGarcons ? await this.todosOsGarcons(dados.restauranteId) : []),
+      ]),
+    ];
     await this.enviarPara(garcons, {
       titulo: `Mesa ${dados.mesa} pediu a conta`,
       corpo: `${total}${forma ? ` · vai pagar com ${forma}` : ''}. ${
@@ -103,6 +110,23 @@ export class NotificacoesService {
       corpo: `${total}${forma ? ` · vai pagar com ${forma}` : ''}`,
       dados: { tela: 'restaurante/caixa' },
     });
+  }
+
+  /** Contas no app de todos os garçons da loja, habilitados (mesas sem garçom fixo: todos atendem todas). */
+  private async todosOsGarcons(restauranteId: string): Promise<string[]> {
+    const lista = await this.db
+      .select({ usuarioId: funcionarios.usuarioId })
+      .from(funcionarios)
+      .where(
+        and(
+          eq(funcionarios.restauranteId, restauranteId),
+          eq(funcionarios.cargo, 'garcom'),
+          eq(funcionarios.ativo, true),
+          eq(funcionarios.habilitado, true),
+          isNotNull(funcionarios.usuarioId),
+        ),
+      );
+    return [...new Set(lista.map((f) => f.usuarioId!))];
   }
 
   /** Contas no app dos garçons indicados que ainda estão na equipe e habilitados. */
@@ -218,18 +242,18 @@ export class NotificacoesService {
     );
   }
 
-  /** Pedido pronto na cozinha: avisa o garçom responsável (mesa) ou o entregador escolhido (delivery). */
+  /**
+   * Pedido pronto na cozinha: avisa o garçom responsável (mesa) ou o entregador escolhido (delivery).
+   * Pedido de mesa sem garçom (mesas não distribuídas): avisa todos os garçons.
+   */
   private async avisarProntoParaQuemLeva(pedido: Pedido, numero: string) {
-    if (pedido.modo === 'mesa' && pedido.garcomId) {
-      const [garcom] = await this.db
-        .select({ usuarioId: funcionarios.usuarioId })
-        .from(funcionarios)
-        .where(
-          and(eq(funcionarios.id, pedido.garcomId), eq(funcionarios.ativo, true), eq(funcionarios.habilitado, true)),
-        );
-      if (!garcom?.usuarioId) return;
+    if (pedido.modo === 'mesa') {
+      const garcons = pedido.garcomId
+        ? await this.contasDosGarcons(pedido.restauranteId, [pedido.garcomId])
+        : await this.todosOsGarcons(pedido.restauranteId);
+      if (!garcons.length) return;
       const mesa = await this.numeroDaMesa(pedido);
-      await this.enviarPara([garcom.usuarioId], {
+      await this.enviarPara(garcons, {
         titulo: mesa ? `Pedido da mesa ${mesa} pronto` : `Pedido #${numero} pronto`,
         corpo: `O pedido #${numero}${pedido.nomeCliente ? ` de ${pedido.nomeCliente}` : ''} está pronto na cozinha. Pode levar${
           mesa ? ` para a mesa ${mesa}` : ' para a mesa'

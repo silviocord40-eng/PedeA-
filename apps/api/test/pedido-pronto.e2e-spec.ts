@@ -89,7 +89,7 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
     await http()
       .patch('/restaurantes/meu')
       .set('Authorization', dono)
-      .send({ aberto: true, taxaEntregaCentavos: 600 })
+      .send({ aberto: true, taxaEntregaCentavos: 600, distribuirMesas: true })
       .expect(200);
 
     const moqueca = await http()
@@ -448,5 +448,51 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
       ]);
     // Garçom de outra mesa não é avisado.
     expect(conta('bia')).toEqual([]);
+  });
+  it('sem mesas distribuídas, todos os garçons são avisados de todas as mesas', async () => {
+    const loja = await montarLoja();
+    await http().patch('/restaurantes/meu').set('Authorization', loja.dono).send({ distribuirMesas: false }).expect(200);
+    const ana = await profissional(
+      loja.dono,
+      { nome: 'Ana', cargo: 'garcom', telefone: '27911110091' },
+      'ExponentPushToken[ana]',
+    );
+    await profissional(loja.dono, { nome: 'Bia', cargo: 'garcom', telefone: '27911110092' }, 'ExponentPushToken[bia]');
+
+    // Só o dono escolhe se distribui as mesas e qual mesa é de qual garçom.
+    await http().patch('/restaurantes/meu').set('Authorization', ana.auth).send({ distribuirMesas: true }).expect(403);
+    const mesa = await http()
+      .post('/restaurantes/meu/mesas')
+      .set('Authorization', loja.dono)
+      .send({ numero: '9' })
+      .expect(201);
+    await http()
+      .patch(`/restaurantes/meu/mesas/${mesa.body.id}`)
+      .set('Authorization', ana.auth)
+      .send({ garcomId: ana.id })
+      .expect(403);
+    await http()
+      .patch(`/restaurantes/meu/mesas/${mesa.body.id}`)
+      .set('Authorization', loja.dono)
+      .send({ garcomId: ana.id })
+      .expect(409);
+
+    const codigo = mesa.body.link.split('/').at(-1);
+    const pedido = await http()
+      .post(`/mesas/${codigo}/pedidos`)
+      .send({ nome: 'Rita', itens: [{ itemId: loja.aguaId, quantidade: 1 }] })
+      .expect(201);
+    expect(pedido.body.garcom).toBeNull();
+    const id = pedido.body.id as string;
+    for (const s of ['aceito', 'em_preparo', 'pronto']) await status(loja.dono, id, s).expect(200);
+    await http().post(`/mesas/${codigo}/fechar-comanda`).send({ forma: 'pix' }).expect(200);
+    await esperar();
+
+    for (const quem of ['ana', 'bia'])
+      expect(push.para(`ExponentPushToken[${quem}]`).map((m) => m.titulo)).toEqual([
+        'Pedido novo na mesa 9',
+        'Pedido da mesa 9 pronto',
+        'Mesa 9 pediu a conta',
+      ]);
   });
 });

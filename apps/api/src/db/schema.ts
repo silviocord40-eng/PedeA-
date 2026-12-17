@@ -131,6 +131,11 @@ export const restaurantes = pgTable('restaurantes', {
    * o garçom anota e lança o pedido no painel (o QR Code só mostra o cardápio e a comanda).
    */
   cardapioMesa: text('cardapio_mesa').$type<CardapioMesa>().notNull().default('digital'),
+  /**
+   * Mesas distribuídas entre os garçons: o dono escolhe em Minha loja as mesas de cada garçom, e só o garçom da
+   * mesa é avisado dos pedidos dela. Sem distribuição, todos os garçons atendem (e são avisados de) todas as mesas.
+   */
+  distribuirMesas: boolean('distribuir_mesas').notNull().default(false),
   /** O restaurante paga comissão aos garçons sobre os pedidos de mesa. */
   comissaoGarcons: boolean('comissao_garcons').notNull().default(false),
   fotoUrl: text('foto_url'),

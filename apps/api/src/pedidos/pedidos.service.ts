@@ -492,7 +492,8 @@ export class PedidosService {
       dados.itens,
       await this.itensDoCardapio(loja.id),
     );
-    const garcom = await this.garcomDaMesa(loja.id, mesa.garcomId);
+    // Sem mesas distribuídas, a mesa não tem garçom fixo: todos atendem, e o pedido nasce sem garçom.
+    const garcom = loja.distribuirMesas ? await this.garcomDaMesa(loja.id, mesa.garcomId) : null;
     const comissao = loja.comissaoGarcons
       ? (garcom?.comissaoPontosBase ?? null)
       : null;
@@ -1350,7 +1351,7 @@ export class PedidosService {
       throw new BadRequestException(
         'Na mesa, o pagamento é no caixa ou na maquininha.',
       );
-    const { mesa } = await this.mesaPorCodigo(codigoQr);
+    const { mesa, loja } = await this.mesaPorCodigo(codigoQr);
     const conta = await this.contaAberta(mesa.id);
     if (!conta || conta.pedidos.length === 0)
       throw new BadRequestException('Esta mesa ainda não tem pedidos.');
@@ -1366,10 +1367,11 @@ export class PedidosService {
       mesa: mesa.numero,
       totalCentavos: conta.totalCentavos,
       forma,
-      // O garçom responsável: o da mesa e quem atendeu os pedidos desta comanda.
+      // O garçom responsável: o da mesa e quem atendeu os pedidos desta comanda. Sem mesas distribuídas, todos.
+      todosGarcons: !loja.distribuirMesas,
       garcomIds: [
         ...new Set(
-          [mesa.garcomId, ...conta.pedidos.map((p) => p.garcomId)].filter(
+          [loja.distribuirMesas ? mesa.garcomId : null, ...conta.pedidos.map((p) => p.garcomId)].filter(
             (id): id is string => !!id,
           ),
         ),
@@ -1428,13 +1430,23 @@ export class PedidosService {
     return { id, numero, link, qrCodePng };
   }
 
-  /** Garçom padrão da mesa (null tira). Vale para os próximos pedidos dela. */
+  /** Garçom da mesa (null tira), escolhido pelo dono quando as mesas são distribuídas. Vale para os próximos pedidos dela. */
   async definirGarcomDaMesa(
     restauranteId: string,
     mesaId: string,
     garcomId: string | null,
   ) {
     const mesa = await this.mesaDoRestaurante(restauranteId, mesaId);
+    if (garcomId) {
+      const [loja] = await this.db
+        .select({ distribuirMesas: restaurantes.distribuirMesas })
+        .from(restaurantes)
+        .where(eq(restaurantes.id, restauranteId));
+      if (!loja?.distribuirMesas)
+        throw new ConflictException(
+          'Ligue "Distribuir mesas entre os garçons" em Minha loja para escolher o garçom de cada mesa.',
+        );
+    }
     if (garcomId)
       await this.funcionariosService.garcom(restauranteId, garcomId);
     await this.db.update(mesas).set({ garcomId }).where(eq(mesas.id, mesa.id));
