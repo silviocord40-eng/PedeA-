@@ -50,6 +50,17 @@ export default function CarrinhoTela() {
   const [observacao, setObservacao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
+  // "Não é você?": sai da conta e abre o cadastro de cliente novo, sem levar nada do cliente anterior.
+  const [novoCliente, setNovoCliente] = useState(false);
+  async function naoSouEu() {
+    setNome('');
+    setEndereco({ endereco: '', latitude: null, longitude: null });
+    setComplemento('');
+    setEmCasa(null);
+    setCpf('');
+    setNovoCliente(true);
+    await sair();
+  }
 
   useEffect(() => {
     if (!carrinho.restauranteId) return;
@@ -444,7 +455,7 @@ export default function CarrinhoTela() {
       <Cartao>
         <ThemedText type="smallBold">Seus dados</ThemedText>
         {!token || !usuario ? (
-          <EntrarPeloCelular />
+          <EntrarPeloCelular novoCliente={novoCliente} pedeEndereco={!retirada} />
         ) : (
           <>
             {usuario.mascarado ? (
@@ -464,7 +475,7 @@ export default function CarrinhoTela() {
               <ThemedText type="small" style={{ flex: 1 }}>
                 Celular: {mascaraCelular(usuario.telefone.replace('+55', ''))}
               </ThemedText>
-              <Pressable accessibilityRole="button" onPress={sair}>
+              <Pressable accessibilityRole="button" onPress={naoSouEu}>
                 <ThemedText type="small" style={{ color: tema.primary }}>
                   Não é você?
                 </ThemedText>

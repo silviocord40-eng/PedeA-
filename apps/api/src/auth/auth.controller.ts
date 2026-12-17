@@ -53,13 +53,17 @@ export class AuthController {
     );
   }
 
-  /** Pedir pelo link só com o celular: { "telefone": "27999990000", "nome": "Maria da Silva" (só no primeiro acesso) }. */
+  /**
+   * Pedir pelo link só com o celular: { "telefone": "27999990000", "nome": "Maria da Silva" (só no primeiro acesso) }.
+   * Com "novo": true (cliente novo, depois do "Não é você?"), celular que já tem cadastro é recusado (409).
+   */
   @Post('telefone')
   @HttpCode(200)
   entrarSoTelefone(@Body() corpo: unknown) {
     return this.auth.entrarSoTelefone(
       textoObrigatorio(corpo, 'telefone', 'seu celular'),
       textoOpcional(corpo, 'nome'),
+      (corpo as Record<string, unknown> | null | undefined)?.novo === true,
     );
   }
 

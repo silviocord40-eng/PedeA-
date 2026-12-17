@@ -17,13 +17,23 @@ const digitos = (t: string) => t.replace(/\D/g, '');
  * endereço salvos (com parte escondida, por segurança); quem é novo informa o nome completo e o cadastro
  * fica salvo na hora. Contas com senha, da equipe ou de entregador continuam confirmando por código.
  */
-export function EntrarPeloCelular() {
+export function EntrarPeloCelular({
+  novoCliente = false,
+  pedeEndereco = true,
+}: {
+  /** Veio do "Não é você?": abre direto o cadastro de cliente novo (nome, celular e endereço). */
+  novoCliente?: boolean;
+  /** Na retirada o endereço não é pedido. */
+  pedeEndereco?: boolean;
+} = {}) {
   const tema = useTheme();
   const { iniciar } = useSessao();
   const [telefone, setTelefone] = useState('');
   const [codigo, setCodigo] = useState('');
   const [nome, setNome] = useState('');
-  const [etapa, setEtapa] = useState<'celular' | 'nome' | 'codigo'>('celular');
+  const [etapa, setEtapa] = useState<'celular' | 'nome' | 'codigo' | 'novo'>(novoCliente ? 'novo' : 'celular');
+  const [endereco, setEndereco] = useState('');
+  const [complemento, setComplemento] = useState('');
   const [codigoDemo, setCodigoDemo] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -72,6 +82,87 @@ export function EntrarPeloCelular() {
         throw e;
       }
     });
+
+  /**
+   * Cliente novo depois do "Não é você?": cria a conta com nome e celular e já salva o endereço.
+   * Celular que já é de outro cliente é recusado pela API; a pessoa informa o próprio celular.
+   */
+  const cadastrarNovo = () =>
+    executar(async () => {
+      const r = await api<{ token: string; usuario: Usuario }>('/auth/telefone', {
+        metodo: 'POST',
+        corpo: { telefone: digitos(telefone), nome: nome.trim(), novo: true },
+      });
+      let usuario = r.usuario;
+      if (pedeEndereco && endereco.trim()) {
+        usuario = await api<Usuario>('/auth/eu', {
+          metodo: 'PATCH',
+          token: r.token,
+          corpo: { endereco: endereco.trim(), complemento: complemento.trim() || null },
+        });
+      }
+      await iniciar(r.token, usuario);
+    });
+
+  const novoOk =
+    nome.trim().length >= 3 && digitos(telefone).length === 11 && (!pedeEndereco || endereco.trim().length >= 5);
+
+  if (etapa === 'novo') {
+    return (
+      <View style={{ gap: Spacing.two }}>
+        <ThemedText type="small" themeColor="textSecondary">
+          Novo por aqui? Preencha seus dados para fazer o pedido. Use o seu próprio celular: cada celular é de um
+          cliente só.
+        </ThemedText>
+        <Campo
+          rotulo="Nome completo"
+          placeholder="Ex.: Maria da Silva"
+          autoComplete="name"
+          autoCapitalize="words"
+          value={nome}
+          onChangeText={setNome}
+        />
+        <Campo
+          rotulo="Celular"
+          placeholder="(27) 99999-0000"
+          keyboardType="phone-pad"
+          autoComplete="tel"
+          value={telefone}
+          onChangeText={(t) => setTelefone(mascaraCelular(t))}
+        />
+        {pedeEndereco ? (
+          <>
+            <Campo
+              rotulo="Endereço da sua casa"
+              placeholder="Rua, número e bairro"
+              autoComplete="street-address"
+              value={endereco}
+              onChangeText={setEndereco}
+              dica="Depois você confere o ponto no mapa."
+            />
+            <Campo
+              rotulo="Complemento (opcional)"
+              placeholder="Apto, bloco, ponto de referência"
+              value={complemento}
+              onChangeText={setComplemento}
+            />
+          </>
+        ) : null}
+        <Erro mensagem={erro} />
+        <Botao titulo="Cadastrar e continuar" onPress={cadastrarNovo} carregando={ocupado} desativado={!novoOk} />
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setEtapa('celular');
+            setErro(null);
+          }}>
+          <ThemedText type="small" style={{ color: tema.primary }}>
+            Já tenho cadastro
+          </ThemedText>
+        </Pressable>
+      </View>
+    );
+  }
 
   const confirmarCodigo = () =>
     executar(async () => {

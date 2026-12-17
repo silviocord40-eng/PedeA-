@@ -164,6 +164,30 @@ describe('login com celular e senha', () => {
       .expect(200);
     expect(r.body.usuario.nome).toBe('Bruno Lima');
 
+    // "Não é você?" no link: o cadastro de cliente novo não entra na conta de quem já tem o celular.
+    const outro = await http()
+      .post('/auth/telefone')
+      .send({ telefone: '27966660012', nome: 'Carla Dias', novo: true })
+      .expect(409);
+    expect(outro.body.message).toMatch(/outro cliente/);
+    const carla = await http()
+      .post('/auth/telefone')
+      .send({ telefone: '27966660014', nome: 'Carla Dias', novo: true })
+      .expect(200);
+    expect(carla.body.usuario).toMatchObject({
+      nome: 'Carla Dias',
+      telefone: '+5527966660014',
+    });
+    const comEndereco = await http()
+      .patch('/auth/eu')
+      .set('Authorization', `Bearer ${carla.body.token}`)
+      .send({ endereco: 'Rua das Flores, 10, Centro', complemento: 'Casa 2' })
+      .expect(200);
+    expect(comEndereco.body).toMatchObject({
+      endereco: 'Rua das Flores, 10, Centro',
+      complemento: 'Casa 2',
+    });
+
     // Celular novo continua podendo pedir o código de cadastro.
     await http()
       .post('/auth/codigo')

@@ -81,6 +81,9 @@ export function publicarUsuario(u: Usuario) {
 
 export type Usuario = typeof usuarios.$inferSelect;
 
+export const CELULAR_DE_OUTRO_CLIENTE =
+  'Este celular já está cadastrado em nome de outro cliente. Informe o seu próprio celular.';
+
 export const CELULAR_JA_CADASTRADO =
   'Este celular já está cadastrado. Entre com sua senha ou use "Esqueci minha senha".';
 
@@ -285,8 +288,11 @@ export class AuthService {
    * Quem volta recebe uma sessão limitada (ver acesso.ts), com o endereço salvo mascarado.
    * Contas protegidas (com senha, da equipe, entregador ou admin) continuam exigindo o código ou a senha.
    */
-  async entrarSoTelefone(entrada: string, nome?: string) {
+  async entrarSoTelefone(entrada: string, nome?: string, clienteNovo = false) {
     const telefone = this.telefoneValido(entrada);
+    // "Não é você?": o formulário de cliente novo não entra na conta de quem já tem este celular.
+    if (clienteNovo && (await this.buscarPorTelefone(telefone)))
+      throw new ConflictException(CELULAR_DE_OUTRO_CLIENTE);
     const protegida = new ConflictException(
       'Este celular tem uma conta protegida. Entre com o código por SMS ou com a senha.',
     );
