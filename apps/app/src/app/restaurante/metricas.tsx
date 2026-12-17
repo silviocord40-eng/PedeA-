@@ -10,19 +10,12 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Metricas, ROTULO_DESPESA } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
+import { intervalo, type Periodo, PERIODOS } from '@/lib/periodo';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
-type Periodo = 'hoje' | '7d' | '30d' | 'mes' | 'mes_passado';
 type Modo = 'todos' | 'delivery' | 'retirada' | 'mesa';
 type Ranking = 'faturamento' | 'quantidade' | 'lucro';
 
-const PERIODOS: { valor: Periodo; rotulo: string }[] = [
-  { valor: 'hoje', rotulo: 'Hoje' },
-  { valor: '7d', rotulo: '7 dias' },
-  { valor: '30d', rotulo: '30 dias' },
-  { valor: 'mes', rotulo: 'Este mês' },
-  { valor: 'mes_passado', rotulo: 'Mês passado' },
-];
 const MODOS: { valor: Modo; rotulo: string }[] = [
   { valor: 'todos', rotulo: 'Todos' },
   { valor: 'delivery', rotulo: 'Delivery' },
@@ -45,30 +38,6 @@ const NOME_PAGAMENTO = {
   dinheiro: 'Dinheiro',
   no_local: 'No local (mesa)',
 } as const;
-
-function iso(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
-function intervalo(p: Periodo): { de: string; ate: string } {
-  const hoje = new Date();
-  const menos = (n: number) => new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate() - n);
-  switch (p) {
-    case 'hoje':
-      return { de: iso(hoje), ate: iso(hoje) };
-    case '7d':
-      return { de: iso(menos(6)), ate: iso(hoje) };
-    case '30d':
-      return { de: iso(menos(29)), ate: iso(hoje) };
-    case 'mes':
-      return { de: iso(new Date(hoje.getFullYear(), hoje.getMonth(), 1)), ate: iso(hoje) };
-    case 'mes_passado':
-      return {
-        de: iso(new Date(hoje.getFullYear(), hoje.getMonth() - 1, 1)),
-        ate: iso(new Date(hoje.getFullYear(), hoje.getMonth(), 0)),
-      };
-  }
-}
 
 /** "2026-12-09" → "09/12" */
 const diaCurto = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}`;
@@ -300,64 +269,7 @@ export default function MetricasTela() {
 
           {modoDados === 'todos' ? <Resultado dados={dados} /> : null}
 
-          <View style={estilos.grade}>
-            <Numero
-              rotulo="Produto mais pedido"
-              valor={r.maisPedido?.nome ?? '—'}
-              nota={r.maisPedido ? plural(r.maisPedido.quantidade, 'vendido', 'vendidos') : undefined}
-              pequeno
-            />
-            <Numero
-              rotulo="Produto mais rentável"
-              valor={r.maisRentavel?.nome ?? '—'}
-              nota={
-                r.maisRentavel
-                  ? `${formatarPreco(r.maisRentavel.lucroCentavos)} de lucro`
-                  : 'cadastre o custo dos itens'
-              }
-              pequeno
-            />
-          </View>
-
-          <Cartao>
-            <ThemedText type="smallBold">Faturamento por dia</ThemedText>
-            <BarrasVerticais titulo="Faturamento por dia" barras={barrasDia} formatarEixo={precoCurto} />
-          </Cartao>
-
-          <Cartao>
-            <View style={{ gap: Spacing.two }}>
-              <ThemedText type="smallBold">Produtos</ThemedText>
-              <Filtro opcoes={RANKINGS} valor={ranking} aoMudar={setRanking} rotulo="Ordenar produtos por" />
-            </View>
-            {barrasProduto.length === 0 ? (
-              <ThemedText type="small" themeColor="textSecondary">
-                {ranking === 'lucro'
-                  ? 'Cadastre o custo dos itens no cardápio para ver o lucro por produto.'
-                  : 'Nenhuma venda no período.'}
-              </ThemedText>
-            ) : (
-              <BarrasHorizontais titulo="Ranking de produtos" barras={barrasProduto} />
-            )}
-          </Cartao>
-
-          <Cartao>
-            <ThemedText type="smallBold">Pedidos por horário</ThemedText>
-            <BarrasVerticais
-              titulo="Pedidos por horário"
-              barras={barrasHora}
-              formatarEixo={(v) => plural(v, 'pedido', 'pedidos')}
-              altura={110}
-            />
-          </Cartao>
-
-          {/* Na mesa o pagamento é sempre no local: o gráfico não diria nada. */}
-          {modoDados !== 'mesa' && barrasPagamento.length > 0 ? (
-            <Cartao>
-              <ThemedText type="smallBold">Por forma de pagamento</ThemedText>
-              <BarrasHorizontais titulo="Faturamento por forma de pagamento" barras={barrasPagamento} />
-            </Cartao>
-          ) : null}
-
+          {/* Comissão de cada garçom e o total, logo abaixo do resultado. */}
           {dados.comissoes && (modoDados === 'todos' || modoDados === 'mesa') ? (
             <Cartao>
               <ThemedText type="smallBold">Comissão dos garçons</ThemedText>
@@ -413,6 +325,64 @@ export default function MetricasTela() {
                   {formatarPreco(dados.comissoes.semGarcom.vendasCentavos)}).
                 </ThemedText>
               ) : null}
+            </Cartao>
+          ) : null}
+
+          <View style={estilos.grade}>
+            <Numero
+              rotulo="Produto mais pedido"
+              valor={r.maisPedido?.nome ?? '—'}
+              nota={r.maisPedido ? plural(r.maisPedido.quantidade, 'vendido', 'vendidos') : undefined}
+              pequeno
+            />
+            <Numero
+              rotulo="Produto mais rentável"
+              valor={r.maisRentavel?.nome ?? '—'}
+              nota={
+                r.maisRentavel
+                  ? `${formatarPreco(r.maisRentavel.lucroCentavos)} de lucro`
+                  : 'cadastre o custo dos itens'
+              }
+              pequeno
+            />
+          </View>
+
+          <Cartao>
+            <ThemedText type="smallBold">Faturamento por dia</ThemedText>
+            <BarrasVerticais titulo="Faturamento por dia" barras={barrasDia} formatarEixo={precoCurto} />
+          </Cartao>
+
+          <Cartao>
+            <View style={{ gap: Spacing.two }}>
+              <ThemedText type="smallBold">Produtos</ThemedText>
+              <Filtro opcoes={RANKINGS} valor={ranking} aoMudar={setRanking} rotulo="Ordenar produtos por" />
+            </View>
+            {barrasProduto.length === 0 ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                {ranking === 'lucro'
+                  ? 'Cadastre o custo dos itens no cardápio para ver o lucro por produto.'
+                  : 'Nenhuma venda no período.'}
+              </ThemedText>
+            ) : (
+              <BarrasHorizontais titulo="Ranking de produtos" barras={barrasProduto} />
+            )}
+          </Cartao>
+
+          <Cartao>
+            <ThemedText type="smallBold">Pedidos por horário</ThemedText>
+            <BarrasVerticais
+              titulo="Pedidos por horário"
+              barras={barrasHora}
+              formatarEixo={(v) => plural(v, 'pedido', 'pedidos')}
+              altura={110}
+            />
+          </Cartao>
+
+          {/* Na mesa o pagamento é sempre no local: o gráfico não diria nada. */}
+          {modoDados !== 'mesa' && barrasPagamento.length > 0 ? (
+            <Cartao>
+              <ThemedText type="smallBold">Por forma de pagamento</ThemedText>
+              <BarrasHorizontais titulo="Faturamento por forma de pagamento" barras={barrasPagamento} />
             </Cartao>
           ) : null}
 
