@@ -69,7 +69,7 @@ export default function EntregadorTela() {
 
   const emRota = lista?.filter((e) => e.status === 'em_rota') ?? [];
   const paraBuscar = lista?.filter((e) => e.status === 'pronto') ?? [];
-  const naCozinha = lista?.filter((e) => e.status === 'aceito' || e.status === 'em_preparo') ?? [];
+  const naCozinha = lista?.filter((e) => e.status === 'recebido' || e.status === 'aceito' || e.status === 'em_preparo') ?? [];
   const feitas = lista?.filter((e) => e.status === 'entregue') ?? [];
   const gps = useEnviarLocalizacao(emRota.length > 0, token);
 
@@ -133,7 +133,7 @@ export default function EntregadorTela() {
                 <ThemedText type="smallBold" style={{ flex: 1 }}>
                   Pedido #{e.numero} · {e.restaurante}
                 </ThemedText>
-                <Selo texto={e.status === 'em_preparo' ? 'Em preparo' : 'Na fila'} cor={tema.textSecondary} />
+                <Selo texto={e.status === 'em_preparo' ? 'Em preparo' : e.status === 'recebido' ? 'Recebido' : 'Na fila'} cor={tema.textSecondary} />
               </View>
               <ThemedText type="small" themeColor="textSecondary">
                 {e.enderecoEntrega}

@@ -867,7 +867,10 @@ export class PedidosService {
       .then((l) => l.map((e) => e.id));
   }
 
-  /** Entregas deste entregador: as que vai buscar (na cozinha ou prontas), em rota, e as entregues nas últimas 12 horas. */
+  /**
+   * Entregas deste entregador: as que vai buscar (recebidas, na cozinha ou prontas) e as em rota, de qualquer dia,
+   * e as entregues nas últimas 12 horas.
+   */
   async entregasDoEntregador(usuario: Usuario) {
     const ids = await this.cadastrosDoEntregador(usuario);
     if (ids.length === 0)
@@ -886,14 +889,11 @@ export class PedidosService {
       .where(
         and(
           inArray(pedidos.entregadorId, ids),
-          inArray(pedidos.status, [
-            'aceito',
-            'em_preparo',
-            'pronto',
-            'em_rota',
-            'entregue',
-          ]),
-          gte(pedidos.criadoEm, desde),
+          or(
+            // O dono pode escolher o entregador assim que o pedido chega; ele já vê o que vai levar.
+            inArray(pedidos.status, [...ESCOLHE_ENTREGADOR, 'em_rota']),
+            and(eq(pedidos.status, 'entregue'), gte(pedidos.criadoEm, desde)),
+          ),
         ),
       )
       .orderBy(desc(pedidos.criadoEm))
