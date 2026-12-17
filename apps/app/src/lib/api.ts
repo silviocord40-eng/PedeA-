@@ -582,6 +582,25 @@ export interface Avaliacoes {
   }[];
 }
 
+/** As comissões do garçom no período (tela Minhas comissões). */
+export interface MinhasComissoes {
+  periodo: { de: string; ate: string };
+  /** O restaurante trabalha com comissão dos garçons. */
+  ativa: boolean;
+  nome: string | null;
+  percentualAtual: number | null;
+  resumo: { pedidos: number; vendasCentavos: number; totalCentavos: number };
+  comissoes: {
+    pedidoId: string;
+    numero: string;
+    criadoEm: string;
+    mesa: string | null;
+    vendasCentavos: number;
+    percentual: number;
+    comissaoCentavos: number;
+  }[];
+}
+
 export interface Metricas {
   periodo: { de: string; ate: string; modo: 'todos' | 'delivery' | 'retirada' | 'mesa' };
   /** Lucro líquido do período. null quando filtrado por um tipo de pedido. */

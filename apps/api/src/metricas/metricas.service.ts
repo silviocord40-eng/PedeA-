@@ -334,6 +334,72 @@ export class MetricasService {
   }
 
   /**
+   * Comissões de um garçom no período: cada pedido de mesa dele, com o valor vendido,
+   * a porcentagem gravada no pedido e a comissão, e o total a receber.
+   */
+  async comissoesDoGarcom(restauranteId: string, garcomId: string, filtro: FiltroMetricas, agora = new Date()) {
+    const { de, ate, inicio, fim } = lerPeriodo({ de: filtro.de, ate: filtro.ate }, agora);
+    const [loja] = await this.db
+      .select({ comissaoGarcons: restaurantes.comissaoGarcons })
+      .from(restaurantes)
+      .where(eq(restaurantes.id, restauranteId));
+    const [garcom] = await this.db
+      .select({ nome: funcionarios.nome, comissaoPontosBase: funcionarios.comissaoPontosBase })
+      .from(funcionarios)
+      .where(and(eq(funcionarios.id, garcomId), eq(funcionarios.restauranteId, restauranteId)));
+    const ativa = !!loja?.comissaoGarcons;
+    const lista = ativa
+      ? await this.db
+          .select({
+            id: pedidos.id,
+            criadoEm: pedidos.criadoEm,
+            subtotalCentavos: pedidos.subtotalCentavos,
+            comissaoPontosBase: pedidos.comissaoPontosBase,
+            mesa: mesas.numero,
+          })
+          .from(pedidos)
+          .leftJoin(contasMesa, eq(contasMesa.id, pedidos.contaMesaId))
+          .leftJoin(mesas, eq(mesas.id, contasMesa.mesaId))
+          .where(
+            and(
+              eq(pedidos.restauranteId, restauranteId),
+              eq(pedidos.garcomId, garcomId),
+              eq(pedidos.modo, 'mesa'),
+              inArray(pedidos.status, [...VENDAS]),
+              gte(pedidos.criadoEm, inicio),
+              lt(pedidos.criadoEm, fim),
+            ),
+          )
+          .orderBy(desc(pedidos.criadoEm))
+      : [];
+    const itens = lista.map((p) => ({
+      pedidoId: p.id,
+      numero: p.id.slice(0, 4).toUpperCase(),
+      criadoEm: p.criadoEm.toISOString(),
+      mesa: p.mesa ?? null,
+      vendasCentavos: p.subtotalCentavos,
+      percentual: (p.comissaoPontosBase ?? 0) / 100,
+      // Mesma conta dos relatórios financeiros: a porcentagem de quando o pedido foi feito.
+      comissaoCentavos: Math.round((p.subtotalCentavos * (p.comissaoPontosBase ?? 0)) / 10000),
+    }));
+    return {
+      periodo: { de, ate },
+      /** O restaurante trabalha com comissão dos garçons. */
+      ativa,
+      nome: garcom?.nome ?? null,
+      /** Porcentagem atual do garçom (os pedidos guardam a de quando foram feitos). */
+      percentualAtual: garcom?.comissaoPontosBase != null ? garcom.comissaoPontosBase / 100 : null,
+      resumo: {
+        pedidos: itens.length,
+        vendasCentavos: soma(itens, (i) => i.vendasCentavos),
+        totalCentavos: soma(itens, (i) => i.comissaoCentavos),
+      },
+      /** Do mais recente para o mais antigo. */
+      comissoes: itens,
+    };
+  }
+
+  /**
    * Avaliações dos clientes no período (pela data em que avaliaram): nota média,
    * quantas notas de cada valor (0 a 10), NPS, média por dia, por tipo de pedido e as últimas avaliações.
    */

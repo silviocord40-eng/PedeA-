@@ -214,6 +214,33 @@ describe('funcionários, garçom da mesa e comissão', () => {
     expect(c.totalCentavos).toBe(2500);
     expect(c.semGarcom).toEqual({ pedidos: 1, vendasCentavos: 10000 });
 
+    // A Ana entra no painel e vê as comissões dela, pedido a pedido, e o total a receber.
+    const login = await http().post('/auth/login').send({ telefone: '27966660001', senha: 'segredo1' }).expect(200);
+    const anaToken = `Bearer ${login.body.token}`;
+    const minhas = await http().get('/restaurantes/meu/minhas-comissoes').set('Authorization', anaToken).expect(200);
+    expect(minhas.body).toMatchObject({
+      ativa: true,
+      nome: 'Ana',
+      percentualAtual: 25,
+      resumo: { pedidos: 2, vendasCentavos: 30000, totalCentavos: 2000 },
+    });
+    expect(minhas.body.comissoes.map((x: { pedidoId: string }) => x.pedidoId)).toEqual([p1.body.id, p0.body.id]);
+    expect(minhas.body.comissoes[0]).toMatchObject({ mesa: '1', vendasCentavos: 20000, percentual: 10, comissaoCentavos: 2000 });
+    expect(minhas.body.comissoes[1]).toMatchObject({ vendasCentavos: 10000, percentual: 0, comissaoCentavos: 0 });
+    // Filtro de período: um dia antigo não tem nada.
+    const vazio = await http()
+      .get('/restaurantes/meu/minhas-comissoes?de=2020-01-01&ate=2020-01-31')
+      .set('Authorization', anaToken)
+      .expect(200);
+    expect(vazio.body.resumo).toEqual({ pedidos: 0, vendasCentavos: 0, totalCentavos: 0 });
+    // Só o garçom: o dono e o cozinheiro não usam esta tela.
+    await http().get('/restaurantes/meu/minhas-comissoes').set('Authorization', dono).expect(403);
+    const betoLogin = await http().post('/auth/login').send({ telefone: '27966660003', senha: 'segredo1' }).expect(200);
+    await http()
+      .get('/restaurantes/meu/minhas-comissoes')
+      .set('Authorization', `Bearer ${betoLogin.body.token}`)
+      .expect(403);
+
     // Desabilitada, a Bia não pode ser escolhida, mas continua nos relatórios.
     const desab = await http()
       .patch(`/restaurantes/meu/funcionarios/${bia}`)

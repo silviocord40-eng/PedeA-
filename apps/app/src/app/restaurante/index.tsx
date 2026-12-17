@@ -89,6 +89,8 @@ export default function MeuRestauranteTela() {
     ...(!acesso.dono && acesso.areas.includes('entregas') ? [MINHAS_ENTREGAS] : []),
     // Com o cardápio manual nas mesas, o garçom faz o pedido pelo celular e escolhe a mesa.
     ...(restaurante.cardapioMesa === 'manual' && acesso.areas.includes('mesas') ? [FAZER_PEDIDO] : []),
+    // O garçom vê as comissões dele quando o restaurante trabalha com comissão.
+    ...(!acesso.dono && acesso.cargo === 'garcom' && restaurante.comissaoGarcons ? [MINHAS_COMISSOES] : []),
     ...ATALHOS.filter((a) => (a.area ? acesso.areas.includes(a.area) : acesso.dono)),
   ];
   return (
@@ -282,6 +284,15 @@ const FAZER_PEDIDO: Atalho = {
   dica: 'Escolha a mesa e lance o pedido',
   rota: '/restaurante/fazer-pedido',
   area: 'mesas',
+};
+
+const MINHAS_COMISSOES: Atalho = {
+  icone: 'cash-outline',
+  cor: '#2F9E44',
+  titulo: 'Minhas comissões',
+  dica: 'Cada comissão e o total a receber',
+  rota: '/restaurante/comissoes',
+  area: null,
 };
 
 const MINHAS_ENTREGAS: Atalho = {
