@@ -32,6 +32,8 @@ export default function MesasTela() {
   const { mesa: mesaAvisada } = useLocalSearchParams<{ mesa?: string }>();
   /** Cadastro de quem está logado na equipe (null para o dono), para achar as mesas dele. */
   const [eu, setEu] = useState<string | null>(null);
+  /** A loja distribui as mesas entre os garçons (escolha do dono em Minha loja). */
+  const [distribuir, setDistribuir] = useState(false);
   const [lista, setLista] = useState<Mesa[] | null>(null);
   const [garcons, setGarcons] = useState<Funcionario[]>([]);
   const [erro, setErro] = useState<string | null>(null);
@@ -52,7 +54,11 @@ export default function MesasTela() {
     carregar();
     if (token)
       api<MeuRestaurante>('/restaurantes/meu', { token })
-        .then((r) => setEu(r.acesso.funcionarioId))
+        // Sem mesas distribuídas, nenhuma mesa é "minha": todos os garçons atendem todas.
+        .then((r) => {
+          setDistribuir(r.distribuirMesas);
+          setEu(r.distribuirMesas ? r.acesso.funcionarioId : null);
+        })
         .catch(() => {});
     if (token)
       api<Funcionario[]>('/restaurantes/meu/funcionarios', { token })
@@ -114,26 +120,11 @@ export default function MesasTela() {
                 {novos === 1 ? 'Pedido novo nesta mesa' : `${novos} pedidos novos nesta mesa`}
               </ThemedText>
             ) : null}
-            {garcons.length > 0 ? (
-              <View style={{ gap: Spacing.one }}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Garçom da mesa
-                </ThemedText>
-                <Pilulas
-                  opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...garcons.map((g) => ({ valor: g.id, rotulo: g.nome }))]}
-                  valor={m.garcomId ?? ''}
-                  desativado={ocupado}
-                  aoEscolher={(garcomId) =>
-                    acao(() =>
-                      api(`/restaurantes/meu/mesas/${m.id}`, {
-                        metodo: 'PATCH',
-                        token,
-                        corpo: { garcomId: garcomId || null },
-                      }),
-                    )
-                  }
-                />
-              </View>
+            {/* Quem é o garçom da mesa: o dono escolhe em Minha loja, quando distribui as mesas. */}
+            {distribuir && !minha && m.garcomId && garcons.some((g) => g.id === m.garcomId) ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                Garçom: {garcons.find((g) => g.id === m.garcomId)!.nome}
+              </ThemedText>
             ) : null}
             {m.conta ? (
               <>

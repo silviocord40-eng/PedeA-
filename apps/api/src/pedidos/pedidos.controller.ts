@@ -404,7 +404,7 @@ export class RestaurantePedidosController {
     );
   }
 
-  /** Garçom padrão da mesa. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */
+  /** Garçom da mesa, escolhido pelo dono em Minha loja. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */
   @Patch('mesas/:id')
   async garcomDaMesa(
     @UsuarioAtual() u: Usuario,
@@ -412,7 +412,7 @@ export class RestaurantePedidosController {
     @Body() corpo: unknown,
   ) {
     return this.pedidos.definirGarcomDaMesa(
-      await this.cardapio.restauranteDoDono(u.id, 'mesas'),
+      await this.cardapio.restauranteDoDono(u.id),
       id,
       lerGarcomId(corpo),
     );

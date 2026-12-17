@@ -139,6 +139,13 @@ describe('funcionários, garçom da mesa e comissão', () => {
       .send({ numero: '1' })
       .expect(201);
     const codigo = mesa.body.link.split('/').at(-1);
+    // Sem as mesas distribuídas entre os garçons, a mesa não tem garçom.
+    await http()
+      .patch(`/restaurantes/meu/mesas/${mesa.body.id}`)
+      .set('Authorization', dono)
+      .send({ garcomId: ana })
+      .expect(409);
+    await http().patch('/restaurantes/meu').set('Authorization', dono).send({ distribuirMesas: true }).expect(200);
     await http()
       .patch(`/restaurantes/meu/mesas/${mesa.body.id}`)
       .set('Authorization', dono)

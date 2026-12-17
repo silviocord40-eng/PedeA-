@@ -150,6 +150,7 @@ export class RestaurantesController {
       logoUrl: fotoAnulavel(corpo, 'logoUrl'),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
       comissaoGarcons: booleanoOpcional(corpo, 'comissaoGarcons'),
+      distribuirMesas: booleanoOpcional(corpo, 'distribuirMesas'),
       cardapioMesa: lerCardapioMesa(corpo),
       aceitaRetirada: booleanoOpcional(corpo, 'aceitaRetirada'),
       slug: textoOpcional(corpo, 'slug'),
@@ -167,7 +168,9 @@ export class RestaurantesController {
     };
     const mudancas = Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined));
     // Comissão, acessos da equipe e o jeito de atender as mesas ficam com o dono; o resto, com quem tem acesso a "Minha loja".
-    const soDono = 'permissoesCargos' in mudancas || 'funcoes' in mudancas || 'comissaoGarcons' in mudancas || 'cardapioMesa' in mudancas;
+    const soDono = ['permissoesCargos', 'funcoes', 'comissaoGarcons', 'cardapioMesa', 'distribuirMesas'].some(
+      (campo) => campo in mudancas,
+    );
     return this.restaurantes.ajustar(await this.donoPara(usuario, 'loja', soDono), mudancas);
   }
 }

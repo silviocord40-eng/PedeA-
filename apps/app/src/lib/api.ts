@@ -193,6 +193,8 @@ export interface MeuRestaurante {
   fotoUrl: string | null;
   /** O restaurante paga comissão aos garçons nos pedidos de mesa. */
   comissaoGarcons: boolean;
+  /** Mesas distribuídas: o dono escolhe as mesas de cada garçom, e só ele é avisado dos pedidos delas. */
+  distribuirMesas: boolean;
   /** Mesas: "digital" = o cliente pede pelo QR Code; "manual" = o garçom anota e lança o pedido. */
   cardapioMesa: CardapioMesa;
   slug: string;

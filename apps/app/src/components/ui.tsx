@@ -202,6 +202,48 @@ export function Pilulas<T extends string>({
   );
 }
 
+/** Pílulas de escolha múltipla: cada uma liga e desliga sozinha. */
+export function Marcadores<T extends string>({
+  opcoes,
+  marcados,
+  aoTocar,
+  desativado = false,
+}: {
+  opcoes: { valor: T; rotulo: string }[];
+  marcados: readonly T[];
+  aoTocar: (v: T) => void;
+  desativado?: boolean;
+}) {
+  const tema = useTheme();
+  return (
+    <View style={estilos.pilulas}>
+      {opcoes.map((o) => {
+        const ativa = marcados.includes(o.valor);
+        return (
+          <Pressable
+            key={o.valor}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: ativa, disabled: desativado }}
+            disabled={desativado}
+            onPress={() => aoTocar(o.valor)}
+            style={[
+              estilos.pilula,
+              {
+                borderColor: ativa ? tema.primary : tema.border,
+                backgroundColor: ativa ? tema.primary : 'transparent',
+                opacity: desativado ? 0.6 : 1,
+              },
+            ]}>
+            <ThemedText type="small" style={{ color: ativa ? tema.onPrimary : tema.text }}>
+              {o.rotulo}
+            </ThemedText>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 const estilos = StyleSheet.create({
   pilulas: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   pilula: { borderWidth: 1, borderRadius: 999, paddingHorizontal: Spacing.three, paddingVertical: Spacing.two },

@@ -46,7 +46,7 @@ export default function MinhaLojaTela() {
       <EditarLink restaurante={restaurante} aoMudar={aoMudar} />
       <AjustesLoja restaurante={restaurante} aoMudar={aoMudar} />
       <TaxaEntrega restaurante={restaurante} aoMudar={aoMudar} />
-      <MesasDaLoja />
+      <MesasDaLoja restaurante={restaurante} aoMudar={aoMudar} />
       <Cartao>
         <ThemedText type="smallBold">Dados fiscais</ThemedText>
         <ThemedText type="small">CNPJ: {mascaraCnpj(restaurante.cnpj)}</ThemedText>
