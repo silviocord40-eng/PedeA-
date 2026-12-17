@@ -302,6 +302,11 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
     const escolher = (entregadorId: string | null) =>
       http().post(`/restaurantes/meu/pedidos/${id}/entregador`).set('Authorization', loja.dono).send({ entregadorId });
 
+    // Escolhido assim que o pedido chega, antes de aceitar: João já vê a entrega.
+    await escolher(idDe('João')).expect(200);
+    const recebido = await http().get('/entregador/entregas').set('Authorization', joao.auth).expect(200);
+    expect(recebido.body.map((p: { id: string; status: string }) => [p.id, p.status])).toEqual([[id, 'recebido']]);
+
     await status(loja.dono, id, 'aceito').expect(200);
     await escolher(idDe('Lia')).expect(200);
     const trocado = await escolher(idDe('João')).expect(200);
