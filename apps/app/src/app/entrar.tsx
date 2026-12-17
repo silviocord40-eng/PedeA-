@@ -101,7 +101,8 @@ export default function Entrar() {
     executar(async () => {
       const r = await api<{ codigoDemo?: string }>('/auth/codigo', {
         metodo: 'POST',
-        corpo: { telefone: digitos(telefone) },
+        // No cadastro, a API já recusa celular de quem tem conta, antes de mandar o SMS.
+        corpo: { telefone: digitos(telefone), ...(modo === 'cadastro' ? { finalidade: 'cadastro' } : {}) },
       });
       setCodigoDemo(r.codigoDemo ?? null);
       setCodigo(r.codigoDemo ?? '');
