@@ -860,6 +860,70 @@ export class PedidosService {
     };
   }
 
+  /**
+   * Quanto um entregador tem a receber num período (dias de Brasília, AAAA-MM-DD, de e até inclusive): cada entrega
+   * que ele concluiu, com a taxa de entrega, e o total. Vale também para quem já saiu da equipe.
+   */
+  async extratoDoEntregador(
+    restauranteId: string,
+    entregadorId: string,
+    de: string,
+    ate: string,
+  ) {
+    if (!idValido(entregadorId))
+      throw new NotFoundException('Entregador não encontrado.');
+    const [entregador] = await this.db
+      .select({
+        id: entregadores.id,
+        nome: entregadores.nome,
+        ativo: entregadores.ativo,
+      })
+      .from(entregadores)
+      .where(
+        and(
+          eq(entregadores.id, entregadorId),
+          eq(entregadores.restauranteId, restauranteId),
+        ),
+      )
+      .limit(1);
+    if (!entregador) throw new NotFoundException('Entregador não encontrado.');
+    const inicio = new Date(Date.parse(`${de}T00:00:00Z`) + FUSO_BRASILIA_MS);
+    const fim = new Date(
+      Date.parse(`${ate}T00:00:00Z`) + FUSO_BRASILIA_MS + 24 * 60 * 60 * 1000,
+    );
+    const lista = await this.db
+      .select({
+        id: pedidos.id,
+        criadoEm: pedidos.criadoEm,
+        nomeCliente: pedidos.nomeCliente,
+        enderecoEntrega: pedidos.enderecoEntrega,
+        taxaEntregaCentavos: pedidos.taxaEntregaCentavos,
+        totalCentavos: pedidos.totalCentavos,
+      })
+      .from(pedidos)
+      .where(
+        and(
+          eq(pedidos.restauranteId, restauranteId),
+          eq(pedidos.entregadorId, entregadorId),
+          eq(pedidos.status, 'entregue'),
+          gte(pedidos.criadoEm, inicio),
+          lt(pedidos.criadoEm, fim),
+        ),
+      )
+      .orderBy(desc(pedidos.criadoEm));
+    return {
+      entregador,
+      de,
+      ate,
+      quantidade: lista.length,
+      totalCentavos: lista.reduce((s, p) => s + p.taxaEntregaCentavos, 0),
+      entregas: lista.map((p) => ({
+        ...p,
+        numero: p.id.slice(0, 4).toUpperCase(),
+      })),
+    };
+  }
+
   // ---------- Entregador ----------
 
   /** Cadastros de entregador ligados ao celular de quem entrou (pode trabalhar para mais de um restaurante). */
