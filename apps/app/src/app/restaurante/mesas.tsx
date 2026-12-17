@@ -15,6 +15,7 @@ import {
   type MeuRestaurante,
   ROTULO_FORMA_RECEBIMENTO,
   ROTULO_STATUS,
+  type StatusPedido,
 } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
@@ -108,7 +109,7 @@ export default function MesasTela() {
       ) : null}
       {ordenadas?.map((m) => {
         const minha = !!eu && m.garcomId === eu;
-        const novos = m.conta?.pedidos.filter((p) => p.status === 'recebido').length ?? 0;
+        const novos = m.conta?.pedidos.filter((p) => NOVO.includes(p.status)).length ?? 0;
         return (
           <Cartao key={m.id} destaque={m.id === mesaAvisada || (minha && novos > 0)}>
             <ThemedText type="smallBold">
@@ -138,8 +139,8 @@ export default function MesasTela() {
                     <View key={p.id} style={{ gap: 2, paddingTop: Spacing.one }}>
                       <ThemedText
                         type="smallBold"
-                        style={p.status === 'recebido' ? { color: tema.primary } : undefined}>
-                        {p.status === 'recebido' ? 'Novo · ' : ''}#{p.numero}{' '}
+                        style={NOVO.includes(p.status) ? { color: tema.primary } : undefined}>
+                        {NOVO.includes(p.status) ? 'Novo · ' : ''}#{p.numero}{' '}
                         {p.nomeCliente ? `(${p.nomeCliente}) ` : ''}· {ROTULO_STATUS[p.status]} ·{' '}
                         {formatarPreco(p.totalCentavos)}
                       </ThemedText>
@@ -233,6 +234,9 @@ export default function MesasTela() {
     </Tela>
   );
 }
+
+/** Pedido novo na mesa: chegou e está na fila da cozinha, ainda sem começar o preparo. */
+const NOVO: StatusPedido[] = ['recebido', 'aceito'];
 
 const FORMAS_MESA = (['dinheiro', 'debito', 'credito', 'pix'] as const).map((f) => ({
   valor: f as FormaRecebimento,

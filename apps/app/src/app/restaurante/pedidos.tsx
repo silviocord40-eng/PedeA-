@@ -42,9 +42,7 @@ import { usePedidosAoVivo } from '@/lib/use-pedidos-ao-vivo';
 /** Próximo passo de cada pedido no painel do restaurante. */
 function proximo(p: Pedido): { status: StatusPedido; titulo: string } | null {
   switch (p.status) {
-    case 'pago':
-    case 'recebido':
-      return { status: 'aceito', titulo: 'Aceitar' };
+    // Todo pedido vai sozinho para a cozinha: não há "Aceitar".
     // Na cozinha, começar o preparo e marcar como pronto é só no painel da cozinha.
     case 'pronto':
       if (p.modo === 'mesa') return { status: 'servido', titulo: 'Marcar como servido' };

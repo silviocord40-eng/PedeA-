@@ -105,7 +105,7 @@ describe('cardápio das mesas (digital ou manual), painel das mesas e cardápio 
       .set('Authorization', dono)
       .send({ forma: 'pix' })
       .expect(409);
-    for (const status of ['aceito', 'em_preparo', 'pronto', 'servido'])
+    for (const status of ['em_preparo', 'pronto', 'servido'])
       await http()
         .post(`/restaurantes/meu/pedidos/${lancado.body.id}/status`)
         .set('Authorization', dono)
@@ -165,9 +165,9 @@ describe('cardápio das mesas (digital ou manual), painel das mesas e cardápio 
     await http()
       .post(`/restaurantes/meu/pedidos/${pedido.body.id}/status`)
       .set('Authorization', garcom)
-      .send({ status: 'aceito' })
+      .send({ status: 'em_preparo' })
       .expect(403);
-    for (const status of ['aceito', 'em_preparo', 'pronto'])
+    for (const status of ['em_preparo', 'pronto'])
       await http()
         .post(`/restaurantes/meu/pedidos/${pedido.body.id}/status`)
         .set('Authorization', dono)

@@ -42,12 +42,12 @@ describe('pedido de delivery', () => {
     expect(proximosStatus('delivery', 'pago', 'restaurante')).toEqual(['aceito', 'recusado', 'cancelado']);
   });
 
-  it('o sistema manda o pedido pago direto para a cozinha', () => {
+  it('o sistema manda todo pedido direto para a cozinha', () => {
     expect(podeTransicionar('delivery', 'pago', 'aceito', 'sistema')).toBe(true);
     expect(podeTransicionar('retirada', 'pago', 'aceito', 'sistema')).toBe(true);
-    // Pagamento na entrega e mesa continuam esperando o restaurante aceitar.
-    expect(podeTransicionar('delivery', 'recebido', 'aceito', 'sistema')).toBe(false);
-    expect(podeTransicionar('mesa', 'recebido', 'aceito', 'sistema')).toBe(false);
+    // Pagamento na entrega e mesa também vão direto, sem o restaurante aceitar.
+    expect(podeTransicionar('delivery', 'recebido', 'aceito', 'sistema')).toBe(true);
+    expect(podeTransicionar('mesa', 'recebido', 'aceito', 'sistema')).toBe(true);
   });
 
   it('o restaurante pode cancelar o pedido aceito ou em preparo, com estorno', () => {

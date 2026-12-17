@@ -109,8 +109,8 @@ describe('comanda de cada pedido para o caixa', () => {
     const painel = await http().get('/restaurantes/meu/pedidos').set('Authorization', dono).expect(200);
     expect(painel.body.find((p: { id: string }) => p.id === dinheiro.body.id).comanda).toMatchObject({ numero: 1, situacao: 'aberta' });
 
-    // Pedido recusado: a comanda é cancelada junto.
-    await status(debito.body.id, 'recusado');
+    // Pedido cancelado: a comanda é cancelada junto.
+    await status(debito.body.id, 'cancelado');
     expect((await daComanda(debito.body.id)).situacao).toBe('cancelada');
     const cancelada = await daComanda(debito.body.id);
     await http().post(`/restaurantes/meu/comandas/${cancelada.id}/fechar`).set('Authorization', dono).send({}).expect(409);
@@ -168,8 +168,8 @@ describe('comanda de cada pedido para o caixa', () => {
     await http().post(`/restaurantes/meu/comandas/${ca.id}/fechar`).set('Authorization', dono).send({ forma: 'app' }).expect(400);
     await http().post(`/restaurantes/meu/comandas/${ca.id}/fechar`).set('Authorization', dono).send({ forma: 'credito' }).expect(200);
 
-    await status(a.body.id, 'aceito', 'em_preparo', 'pronto', 'servido');
-    await status(b.body.id, 'aceito', 'em_preparo', 'pronto', 'servido');
+    await status(a.body.id, 'em_preparo', 'pronto', 'servido');
+    await status(b.body.id, 'em_preparo', 'pronto', 'servido');
     expect((await http().get(`/mesas/${codigo}`).expect(200)).body.conta).not.toBeNull();
     const cb = await daComanda(b.body.id);
     await http().post(`/restaurantes/meu/comandas/${cb.id}/fechar`).set('Authorization', dono).send({ forma: 'pix' }).expect(200);
@@ -178,7 +178,7 @@ describe('comanda de cada pedido para o caixa', () => {
 
     // Nova conta na mesa, fechada de uma vez pela tela de mesas, com a forma.
     const c = await http().post(`/mesas/${codigo}/pedidos`).send({ itens: [{ itemId }] }).expect(201);
-    await status(c.body.id, 'aceito', 'em_preparo', 'pronto', 'servido');
+    await status(c.body.id, 'em_preparo', 'pronto', 'servido');
     await http()
       .post(`/restaurantes/meu/mesas/${mesa.body.id}/fechar-conta`)
       .set('Authorization', dono)

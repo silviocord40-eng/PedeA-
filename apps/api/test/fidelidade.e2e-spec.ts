@@ -104,7 +104,7 @@ describe('programa de fidelidade', () => {
         })
         .expect(201);
     const concluir = async (pedidoId: string) => {
-      for (const status of ['aceito', 'em_preparo', 'pronto', 'entregue']) {
+      for (const status of ['em_preparo', 'pronto', 'entregue']) {
         await http()
           .post(`/restaurantes/meu/pedidos/${pedidoId}/status`)
           .set('Authorization', dono)
@@ -140,7 +140,11 @@ describe('programa de fidelidade', () => {
 
     // Pedido cancelado não conta.
     const cancelado = await pedir([{ itemId: acai.body.id, quantidade: 5 }]);
-    await http().post(`/pedidos/${cancelado.body.id}/cancelar`).set('Authorization', cliente).expect(200);
+    await http()
+      .post(`/restaurantes/meu/pedidos/${cancelado.body.id}/status`)
+      .set('Authorization', dono)
+      .send({ status: 'cancelado' })
+      .expect(200);
 
     const p2 = await pedir([{ itemId: acai.body.id, quantidade: 1 }]);
     expect(p2.body.totalCentavos).toBe(2000);
@@ -171,7 +175,11 @@ describe('programa de fidelidade', () => {
       .expect(201);
     expect(guardado.body.totalCentavos).toBe(2000);
     expect((await saldo())[0]).toMatchObject({ disponiveis: 1 });
-    await http().post(`/pedidos/${guardado.body.id}/cancelar`).set('Authorization', cliente).expect(200);
+    await http()
+      .post(`/restaurantes/meu/pedidos/${guardado.body.id}/status`)
+      .set('Authorization', dono)
+      .send({ status: 'cancelado' })
+      .expect(200);
 
     // Escolhe usar o brinde (usarBrindes com o produto): 1 açaí grátis (paga só a granola) + 1 pago.
     const p3 = (
@@ -259,7 +267,7 @@ describe('programa de fidelidade', () => {
         })
         .expect(201);
     const p = await pedir('debito', 2);
-    for (const status of ['aceito', 'em_preparo', 'pronto', 'entregue']) {
+    for (const status of ['em_preparo', 'pronto', 'entregue']) {
       await http()
         .post(`/restaurantes/meu/pedidos/${p.body.id}/status`)
         .set('Authorization', dono)
@@ -269,7 +277,7 @@ describe('programa de fidelidade', () => {
     const gratis = await pedir('pix', 1);
     expect(gratis.body).toMatchObject({
       totalCentavos: 0,
-      status: 'recebido',
+      status: 'aceito',
       pagamento: null,
     });
   });

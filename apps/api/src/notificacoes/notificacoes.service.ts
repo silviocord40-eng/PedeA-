@@ -169,15 +169,18 @@ export class NotificacoesService {
     // Vai para o dono e para todos da equipe que cuidam dos pedidos.
     if (para === 'pago' || para === 'recebido') {
       await this.enviarPara(await this.equipe(pedido.restauranteId, 'pedidos'), await this.pedidoNovo(pedido, numero));
-      if (para === 'pago' && pedido.clienteId && pedido.modo !== 'mesa')
+      if (pedido.clienteId && pedido.modo !== 'mesa')
         await this.enviarPara([pedido.clienteId], {
           titulo: 'PedeAí',
-          corpo: `Pagamento confirmado! O pedido #${numero} já foi para a cozinha do restaurante.`,
+          corpo:
+            para === 'pago'
+              ? `Pagamento confirmado! O pedido #${numero} já foi para a cozinha do restaurante.`
+              : `Pedido recebido! O pedido #${numero} já foi para a cozinha do restaurante.`,
           dados: { tela: 'pedido', pedidoId: pedido.id },
         });
       return;
     }
-    // O pedido pago foi para a cozinha sozinho, logo depois do pagamento: o aviso de pagamento confirmado já basta.
+    // O pedido foi para a cozinha sozinho, logo que chegou: o aviso de pagamento confirmado ou de pedido recebido já basta.
     if (para === 'aceito' && ator === 'sistema') return;
 
     // Ficou pronto: avisa quem vai levar. O garçom responsável leva à mesa; o entregador escolhido vem buscar.
