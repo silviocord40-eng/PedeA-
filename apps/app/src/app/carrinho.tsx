@@ -472,7 +472,9 @@ export default function CarrinhoTela() {
             </View>
             {retirada ? null : (
               <View style={{ gap: Spacing.one }}>
-                <ThemedText type="smallBold">Você está em casa agora?</ThemedText>
+                <ThemedText type="smallBold" style={{ color: tema.danger }}>
+                  Você está em casa agora?
+                </ThemedText>
                 <Pilulas
                   opcoes={[
                     { valor: 'sim' as const, rotulo: 'Sim, estou em casa' },
