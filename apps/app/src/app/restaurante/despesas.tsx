@@ -260,7 +260,13 @@ export default function DespesasTela() {
           <ThemedText type="smallBold">Fornecedor (opcional)</ThemedText>
           {fornecedores.length ? (
             <Pilulas
-              opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...fornecedores.map((f) => ({ valor: f.id, rotulo: f.nome }))]}
+              opcoes={[
+                { valor: '', rotulo: 'Nenhum' },
+                // Em ordem alfabética, para o dono achar o fornecedor rápido.
+                ...[...fornecedores]
+                  .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }))
+                  .map((f) => ({ valor: f.id, rotulo: f.nome })),
+              ]}
               valor={form.fornecedorId ?? ''}
               aoEscolher={(id) =>
                 setForm((f) => ({
