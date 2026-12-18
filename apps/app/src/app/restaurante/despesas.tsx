@@ -7,7 +7,7 @@ import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type CategoriaDespesa, type Despesa, ErroApi, type Fornecedor, ROTULO_DESPESA } from '@/lib/api';
-import { formatarPreco } from '@/lib/formatar';
+import { formatarPreco, mascaraCnpj, mascaraTelefone } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
 const MESES = [
@@ -33,6 +33,7 @@ const TIPOS = [
   { valor: 'avulsa' as const, rotulo: 'Avulsa (uma vez)' },
 ];
 
+const digitos = (t: string) => t.replace(/\D/g, '');
 const hojeLocal = () => new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 10);
 const nomeMes = (mes: string) => `${MESES[Number(mes.slice(5, 7)) - 1]} de ${mes.slice(0, 4)}`;
 const mesBr = (mes: string) => `${mes.slice(5, 7)}/${mes.slice(0, 4)}`;
@@ -83,6 +84,9 @@ export default function DespesasTela() {
   const [apagando, setApagando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const [novoForn, setNovoForn] = useState<{ nome: string; cnpj: string; telefone: string } | null>(null);
+  const [erroForn, setErroForn] = useState<string | null>(null);
+  const [salvandoForn, setSalvandoForn] = useState(false);
 
   const carregar = useCallback(async () => {
     if (!token) return;
@@ -103,6 +107,39 @@ export default function DespesasTela() {
         .then(setFornecedores)
         .catch(() => {});
   }, [token]);
+
+  const telForn = digitos(novoForn?.telefone ?? '');
+  const fornCompleto =
+    !!novoForn?.nome.trim() && digitos(novoForn.cnpj).length === 14 && (!telForn || telForn.length >= 10);
+
+  function escolherFornecedor(id: string) {
+    setForm((f) => ({
+      ...f,
+      fornecedorId: id || null,
+      categoria: f.categoria ?? (id ? 'fornecedores' : null),
+    }));
+  }
+
+  /** Cadastra o fornecedor sem sair da despesa e já deixa ele escolhido. */
+  async function cadastrarFornecedor() {
+    if (!novoForn) return;
+    setErroForn(null);
+    setSalvandoForn(true);
+    try {
+      const novo = await api<Fornecedor>('/restaurantes/meu/fornecedores', {
+        metodo: 'POST',
+        token,
+        corpo: { nome: novoForn.nome.trim(), cnpj: digitos(novoForn.cnpj), telefone: telForn || null },
+      });
+      setFornecedores((l) => [...l, novo]);
+      escolherFornecedor(novo.id);
+      setNovoForn(null);
+    } catch (e) {
+      setErroForn(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setSalvandoForn(false);
+    }
+  }
 
   const valor = lerValor(form.valor);
   const dia = lerDia(form.dia);
@@ -259,29 +296,81 @@ export default function DespesasTela() {
         <View style={{ gap: Spacing.one }}>
           <ThemedText type="smallBold">Fornecedor (opcional)</ThemedText>
           {fornecedores.length ? (
-            <Pilulas
-              opcoes={[
-                { valor: '', rotulo: 'Nenhum' },
-                // Em ordem alfabética, para o dono achar o fornecedor rápido.
-                ...[...fornecedores]
-                  .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }))
-                  .map((f) => ({ valor: f.id, rotulo: f.nome })),
-              ]}
-              valor={form.fornecedorId ?? ''}
-              aoEscolher={(id) =>
-                setForm((f) => ({
-                  ...f,
-                  fornecedorId: id || null,
-                  categoria: f.categoria ?? (id ? 'fornecedores' : null),
-                }))
-              }
-            />
-          ) : null}
-          <Pressable accessibilityRole="link" onPress={() => router.push('/restaurante/fornecedores')}>
-            <ThemedText type="small" style={{ color: tema.primary }}>
-              {fornecedores.length ? 'Cadastrar outro fornecedor' : 'Cadastrar fornecedores'}
+            <>
+              <ThemedText type="small" themeColor="textSecondary">
+                Escolha um fornecedor já cadastrado:
+              </ThemedText>
+              <Pilulas
+                opcoes={[
+                  { valor: '', rotulo: 'Nenhum' },
+                  // Em ordem alfabética, para o dono achar o fornecedor rápido.
+                  ...[...fornecedores]
+                    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR', { sensitivity: 'base' }))
+                    .map((f) => ({ valor: f.id, rotulo: f.nome })),
+                ]}
+                valor={form.fornecedorId ?? ''}
+                aoEscolher={escolherFornecedor}
+              />
+            </>
+          ) : (
+            <ThemedText type="small" themeColor="textSecondary">
+              Nenhum fornecedor cadastrado ainda.
             </ThemedText>
-          </Pressable>
+          )}
+          {novoForn ? (
+            <View
+              style={{
+                gap: Spacing.two,
+                borderWidth: 1,
+                borderColor: tema.border,
+                borderRadius: Spacing.two,
+                padding: Spacing.two,
+              }}>
+              <ThemedText type="smallBold">Cadastrar fornecedor</ThemedText>
+              <Campo
+                rotulo="Nome"
+                placeholder="Ex.: Distribuidora Sol"
+                autoCapitalize="words"
+                value={novoForn.nome}
+                onChangeText={(nome) => setNovoForn((n) => n && { ...n, nome })}
+              />
+              <Campo
+                rotulo="CNPJ"
+                placeholder="00.000.000/0000-00"
+                keyboardType="number-pad"
+                value={novoForn.cnpj}
+                onChangeText={(t) => setNovoForn((n) => n && { ...n, cnpj: mascaraCnpj(t) })}
+              />
+              <Campo
+                rotulo="Telefone (opcional)"
+                placeholder="(27) 3333-4444"
+                keyboardType="phone-pad"
+                value={novoForn.telefone}
+                onChangeText={(t) => setNovoForn((n) => n && { ...n, telefone: mascaraTelefone(t) })}
+              />
+              <Erro mensagem={erroForn} />
+              <Botao
+                titulo="Salvar fornecedor"
+                onPress={cadastrarFornecedor}
+                carregando={salvandoForn}
+                desativado={!fornCompleto}
+              />
+              <Botao
+                titulo="Cancelar"
+                variante="secundario"
+                onPress={() => {
+                  setNovoForn(null);
+                  setErroForn(null);
+                }}
+              />
+            </View>
+          ) : (
+            <Botao
+              titulo="+ Cadastrar novo fornecedor"
+              variante="secundario"
+              onPress={() => setNovoForn({ nome: '', cnpj: '', telefone: '' })}
+            />
+          )}
         </View>
         <Campo
           rotulo="Número da NF (opcional)"
