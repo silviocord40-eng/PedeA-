@@ -18,6 +18,8 @@ import {
   type StatusPedido,
 } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
+import { imprimirComandaDaMesa } from '@/lib/imprimir-comanda';
+import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
 import { usePedidosAoVivo } from '@/lib/use-pedidos-ao-vivo';
@@ -30,6 +32,9 @@ import { usePedidosAoVivo } from '@/lib/use-pedidos-ao-vivo';
 export default function MesasTela() {
   const tema = useTheme();
   const { token } = useExigirLogin();
+  const { usuario } = useSessao();
+  /** Nome da loja, no topo da comanda impressa. */
+  const [loja, setLoja] = useState<string | null>(null);
   const { mesa: mesaAvisada } = useLocalSearchParams<{ mesa?: string }>();
   /** Cadastro de quem está logado na equipe (null para o dono), para achar as mesas dele. */
   const [eu, setEu] = useState<string | null>(null);
@@ -57,6 +62,7 @@ export default function MesasTela() {
       api<MeuRestaurante>('/restaurantes/meu', { token })
         // Sem mesas distribuídas, nenhuma mesa é "minha": todos os garçons atendem todas.
         .then((r) => {
+          setLoja(r.nome);
           setDistribuir(r.distribuirMesas);
           setEu(r.distribuirMesas ? r.acesso.funcionarioId : null);
         })
@@ -198,6 +204,20 @@ export default function MesasTela() {
                     .
                   </ThemedText>
                 ) : null}
+                <Botao
+                  titulo="Imprimir comanda"
+                  variante="secundario"
+                  onPress={() =>
+                    setErro(
+                      imprimirComandaDaMesa(
+                        m,
+                        loja,
+                        usuario?.nome,
+                        garcons.find((g) => g.id === m.garcomId)?.nome,
+                      ),
+                    )
+                  }
+                />
                 <ThemedText type="small" themeColor="textSecondary">
                   Como a mesa pagou?
                 </ThemedText>
