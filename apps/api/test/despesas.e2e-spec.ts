@@ -134,10 +134,10 @@ describe('despesas e lucro líquido nos relatórios', () => {
       itensSemCusto: 0,
     });
 
-    // Um dia só: a fixa entra proporcional (1/dias do mês).
+    // Um dia só: a fixa entra com o valor total do mês, não proporcional aos dias.
     const umDia = (await metricas(hoje, hoje)).body.resultado;
     expect(umDia.despesasPorCategoria.find((c: { categoria: string }) => c.categoria === 'aluguel').valorCentavos).toBe(
-      Math.round(9300 / ultimoDia),
+      9300,
     );
     // Filtrando por tipo de pedido não há resultado (as despesas são do restaurante todo).
     expect((await metricas(hoje, hoje, 'delivery')).body.resultado).toBeNull();
