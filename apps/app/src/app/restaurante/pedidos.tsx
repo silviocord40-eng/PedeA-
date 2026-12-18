@@ -35,6 +35,8 @@ import {
   ordenarPedidos,
 } from '@/lib/painel-pedidos';
 import { formatarData, formatarPreco, mascaraCelular } from '@/lib/formatar';
+import { imprimirComanda } from '@/lib/imprimir-comanda';
+import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
 import { usePedidosAoVivo } from '@/lib/use-pedidos-ao-vivo';
@@ -73,6 +75,7 @@ export default function PainelPedidos() {
   const [modo, setModo] = useState<FiltroModo>('todos');
   const [busca, setBusca] = useState('');
   const [dono, setDono] = useState(false);
+  const [loja, setLoja] = useState<string | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
 
   const carregar = useCallback(async () => {
@@ -101,7 +104,10 @@ export default function PainelPedidos() {
         .catch(() => {});
     if (token)
       api<MeuRestaurante>('/restaurantes/meu', { token })
-        .then((r) => setDono(r.acesso.dono))
+        .then((r) => {
+          setDono(r.acesso.dono);
+          setLoja(r.nome);
+        })
         .catch(() => {});
     if (token)
       api<Funcionario[]>('/restaurantes/meu/funcionarios', { token })
@@ -190,6 +196,7 @@ export default function PainelPedidos() {
               entregadores={entregadores}
               garcons={garcons}
               dono={dono}
+              loja={loja}
               agora={agora}
               token={token!}
               aoMudar={carregar}
@@ -214,6 +221,7 @@ function CartaoPedido({
   entregadores,
   garcons,
   dono,
+  loja,
   agora,
   token,
   aoMudar,
@@ -223,11 +231,14 @@ function CartaoPedido({
   garcons: Funcionario[];
   /** Só o dono vê o botão Excluir. */
   dono: boolean;
+  /** Nome da loja, no topo da comanda impressa. */
+  loja: string | null;
   agora: number;
   token: string;
   aoMudar: () => void;
 }) {
   const tema = useTheme();
+  const { usuario } = useSessao();
   const [codigo, setCodigo] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
@@ -370,6 +381,12 @@ function CartaoPedido({
           ) : null}
         </View>
       ) : null}
+
+      <Botao
+        titulo="Imprimir comanda"
+        variante="secundario"
+        onPress={() => setErro(imprimirComanda(pedido, loja, usuario?.nome))}
+      />
 
       {pedido.modo !== 'mesa' && pedido.telefoneCliente ? (
         <Botao titulo="Ligar para o cliente" variante="secundario" onPress={() => ligar(pedido.telefoneCliente!)} />
