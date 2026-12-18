@@ -38,7 +38,17 @@ export interface DadosDespesa {
 
 type Despesa = typeof despesas.$inferSelect;
 
-const diasNoMes = (ano: number, mes: number) => new Date(Date.UTC(ano, mes, 0)).getUTCDate();
+/** Meses (AAAA-MM) de `de` até `ate`, inclusive. */
+function mesesEntre(de: string, ate: string): string[] {
+  const meses: string[] = [];
+  let [ano, mes] = de.split('-').map(Number) as [number, number];
+  for (let atual = de; atual <= ate; atual = `${ano}-${String(mes).padStart(2, '0')}`) {
+    meses.push(atual);
+    mes += 1;
+    if (mes > 12) [ano, mes] = [ano + 1, 1];
+  }
+  return meses;
+}
 
 /** Despesas do restaurante e o quanto elas pesam num período. */
 @Injectable()
@@ -95,27 +105,23 @@ export class DespesasService {
   }
 
   /**
-   * Total de despesas entre dois dias (AAAA-MM-DD, inclusive). A fixa entra proporcional aos dias:
-   * um mês inteiro conta o valor cheio; uma semana conta 7/30 (ou 7/31) do valor.
+   * Total de despesas entre dois dias (AAAA-MM-DD, inclusive). A fixa entra com o valor cheio em cada
+   * mês do período em que ela vale, mesmo que o período pegue só alguns dias daquele mês.
    */
   async noPeriodo(restauranteId: string, de: string, ate: string) {
     const todas = await this.todas(restauranteId);
     const porCategoria = new Map<string, number>();
     const somar = (categoria: string, valor: number) =>
       porCategoria.set(categoria, (porCategoria.get(categoria) ?? 0) + valor);
+    const meses = mesesEntre(de.slice(0, 7), ate.slice(0, 7));
     for (const d of todas) {
       if (d.tipo === 'avulsa') {
         if (d.data >= de && d.data <= ate) somar(d.categoria, d.valorCentavos);
         continue;
       }
-      // Fixa: soma o valor de cada dia do período em que ela vale.
-      let valor = 0;
-      for (let t = Date.parse(`${de}T00:00:00Z`); t <= Date.parse(`${ate}T00:00:00Z`); t += 86_400_000) {
-        const dia = new Date(t);
-        const mes = dia.toISOString().slice(0, 7);
-        if (mes < d.data.slice(0, 7) || (d.fimMes && mes > d.fimMes)) continue;
-        valor += d.valorCentavos / diasNoMes(dia.getUTCFullYear(), dia.getUTCMonth() + 1);
-      }
+      // Fixa: valor total em cada mês do período em que ela vale.
+      const inicio = d.data.slice(0, 7);
+      const valor = meses.filter((mes) => mes >= inicio && (!d.fimMes || mes <= d.fimMes)).length * d.valorCentavos;
       if (valor > 0) somar(d.categoria, valor);
     }
     const categorias = [...porCategoria.entries()]

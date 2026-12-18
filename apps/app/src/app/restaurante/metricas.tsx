@@ -458,7 +458,7 @@ function Resultado({ dados }: { dados: Metricas }) {
         </ThemedText>
       ) : (
         <ThemedText type="small" themeColor="textSecondary">
-          As despesas fixas entram proporcionais aos dias do período.
+          As despesas fixas entram com o valor total de cada mês do período.
         </ThemedText>
       )}
       <Pressable accessibilityRole="link" onPress={() => router.push('/restaurante/despesas')}>
