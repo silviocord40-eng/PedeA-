@@ -113,17 +113,37 @@ export class DespesasService {
     const porCategoria = new Map<string, number>();
     const somar = (categoria: string, valor: number) =>
       porCategoria.set(categoria, (porCategoria.get(categoria) ?? 0) + valor);
+    // Linhas do relatório: cada despesa fixa sai sozinha, pela descrição (aluguel, folha...);
+    // as avulsas são somadas por categoria.
+    type Linha = { rotulo: string | null; categoria: string; tipo: 'fixa' | 'avulsa'; valor: number };
+    const linhas = new Map<string, Linha>();
+    const somarLinha = (chave: string, linha: Omit<Linha, 'valor'>, valor: number) => {
+      const atual = linhas.get(chave) ?? { ...linha, valor: 0 };
+      atual.valor += valor;
+      linhas.set(chave, atual);
+    };
     const meses = mesesEntre(de.slice(0, 7), ate.slice(0, 7));
     for (const d of todas) {
       if (d.tipo === 'avulsa') {
-        if (d.data >= de && d.data <= ate) somar(d.categoria, d.valorCentavos);
+        if (d.data >= de && d.data <= ate) {
+          somar(d.categoria, d.valorCentavos);
+          somarLinha(`avulsa:${d.categoria}`, { rotulo: null, categoria: d.categoria, tipo: 'avulsa' }, d.valorCentavos);
+        }
         continue;
       }
       // Fixa: valor total em cada mês do período em que ela vale.
       const inicio = d.data.slice(0, 7);
       const valor = meses.filter((mes) => mes >= inicio && (!d.fimMes || mes <= d.fimMes)).length * d.valorCentavos;
-      if (valor > 0) somar(d.categoria, valor);
+      if (valor > 0) {
+        somar(d.categoria, valor);
+        const rotulo = d.descricao.trim();
+        somarLinha(`fixa:${rotulo.toLocaleLowerCase('pt-BR')}`, { rotulo, categoria: d.categoria, tipo: 'fixa' }, valor);
+      }
     }
+    const detalhadas = [...linhas.values()]
+      .map(({ valor, ...l }) => ({ ...l, valorCentavos: Math.round(valor) }))
+      .filter((l) => l.valorCentavos > 0)
+      .sort((a, b) => (a.tipo === b.tipo ? b.valorCentavos - a.valorCentavos : a.tipo === 'fixa' ? -1 : 1));
     const categorias = [...porCategoria.entries()]
       .map(([categoria, v]) => ({ categoria, valorCentavos: Math.round(v) }))
       .filter((c) => c.valorCentavos > 0)
@@ -131,6 +151,7 @@ export class DespesasService {
     return {
       totalCentavos: categorias.reduce((t, c) => t + c.valorCentavos, 0),
       porCategoria: categorias,
+      detalhadas,
       cadastradas: todas.length,
     };
   }

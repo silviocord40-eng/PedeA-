@@ -440,8 +440,16 @@ function Resultado({ dados }: { dados: Metricas }) {
         {linha('Custo dos produtos', r.custoProdutosCentavos, { menos: true })}
         {r.comissoesCentavos ? linha('Comissões dos garçons', r.comissoesCentavos, { menos: true }) : null}
         {linha('Lucro bruto', r.lucroBrutoCentavos, { negrito: true })}
-        {r.despesasPorCategoria.map((c) =>
-          linha(ROTULO_DESPESA[c.categoria] ?? c.categoria, c.valorCentavos, { menos: true }),
+        {(
+          r.despesasDetalhadas ??
+          r.despesasPorCategoria.map((c) => ({ ...c, rotulo: null, tipo: 'avulsa' as const }))
+        ).map((c) =>
+          linha(
+            c.rotulo ??
+              `${ROTULO_DESPESA[c.categoria] ?? c.categoria}${r.despesasDetalhadas ? ' (avulsas)' : ''}`,
+            c.valorCentavos,
+            { menos: true },
+          ),
         )}
         {r.despesasPorCategoria.length === 0 ? linha('Despesas', 0, { menos: true }) : null}
         {linha('Lucro líquido', r.lucroLiquidoCentavos, { negrito: true, cor: positivo ? tema.success : tema.danger })}
