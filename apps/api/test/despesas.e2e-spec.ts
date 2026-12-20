@@ -129,10 +129,30 @@ describe('despesas e lucro líquido nos relatórios', () => {
         { categoria: 'aluguel', valorCentavos: 9300 },
         { categoria: 'luz', valorCentavos: 4000 },
       ],
+      despesasDetalhadas: [
+        { rotulo: 'Aluguel', categoria: 'aluguel', tipo: 'fixa', valorCentavos: 9300 },
+        { rotulo: null, categoria: 'luz', tipo: 'avulsa', valorCentavos: 4000 },
+      ],
       lucroLiquidoCentavos: 4700,
       margemLiquidaPercentual: 15.7,
       itensSemCusto: 0,
     });
+
+    // Duas fixas na mesma categoria saem em linhas separadas, pela descrição.
+    const folha = await d({
+      descricao: 'Folha de pagamento',
+      categoria: 'aluguel',
+      valorCentavos: 8000,
+      tipo: 'fixa',
+      data: mes,
+    }).expect(201);
+    const separadas = (await metricas(`${mes}-01`, `${mes}-${ultimoDia}`)).body.resultado.despesasDetalhadas;
+    expect(separadas.map((l: { rotulo: string | null; valorCentavos: number }) => [l.rotulo, l.valorCentavos])).toEqual([
+      ['Aluguel', 9300],
+      ['Folha de pagamento', 8000],
+      [null, 4000],
+    ]);
+    await http().delete(`/restaurantes/meu/despesas/${folha.body.id}`).set('Authorization', dono).expect(204);
 
     // Um dia só: a fixa entra com o valor total do mês, não proporcional aos dias.
     const umDia = (await metricas(hoje, hoje)).body.resultado;

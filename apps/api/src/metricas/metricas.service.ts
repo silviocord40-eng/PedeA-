@@ -280,6 +280,8 @@ export class MetricasService {
         lucroBrutoCentavos,
         despesasCentavos: gastos.totalCentavos,
         despesasPorCategoria: gastos.porCategoria,
+        /** Cada despesa fixa numa linha (pela descrição) e as avulsas somadas por categoria. */
+        despesasDetalhadas: gastos.detalhadas,
         despesasCadastradas: gastos.cadastradas,
         lucroLiquidoCentavos,
         margemLiquidaPercentual:

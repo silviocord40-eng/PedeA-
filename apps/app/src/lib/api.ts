@@ -611,6 +611,13 @@ export interface Metricas {
     lucroBrutoCentavos: number;
     despesasCentavos: number;
     despesasPorCategoria: { categoria: CategoriaDespesa; valorCentavos: number }[];
+    /** Cada despesa fixa numa linha (rotulo = descrição); as avulsas somadas por categoria (rotulo null). */
+    despesasDetalhadas?: {
+      rotulo: string | null;
+      categoria: CategoriaDespesa;
+      tipo: 'fixa' | 'avulsa';
+      valorCentavos: number;
+    }[];
     despesasCadastradas: number;
     lucroLiquidoCentavos: number;
     margemLiquidaPercentual: number | null;
