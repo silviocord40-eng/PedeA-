@@ -6,7 +6,6 @@ import { ThemedText } from "@/components/themed-text";
 import { Spacing } from "@/constants/theme";
 import { useTheme } from "@/hooks/use-theme";
 import type { Cardapio, SaldoFidelidade } from "@/lib/api";
-import { textoFidelidade } from "@/lib/fidelidade";
 
 import { ItemParaEscolher, type Selecao } from "./escolher-item";
 
@@ -21,7 +20,7 @@ export function CardapioCliente({
   cardapio: Cardapio;
   selecao: Selecao;
   aoMudar: (s: Selecao) => void;
-  /** Delivery e retirada: mostra o programa de fidelidade, com o saldo do cliente logado por produto. */
+  /** Delivery e retirada: mostra o cartão de fidelidade em cada produto do programa, com o saldo do cliente logado. */
   fidelidade?: Record<string, SaldoFidelidade>;
   /** Mesa com cardápio manual: o cliente só consulta o cardápio; quem lança o pedido é o garçom. */
   soLeitura?: boolean;
@@ -40,15 +39,9 @@ export function CardapioCliente({
       </ThemedText>
     );
   }
-  const comPrograma = fidelidade
-    ? secoes.flatMap((s) => s.itens).filter((i) => i.fidelidadeMeta)
-    : [];
   const atual = secoes.find((s) => s.id === abaId) ?? secoes[0];
   return (
     <>
-      {comPrograma.length ? (
-        <AvisoFidelidade itens={comPrograma} saldos={fidelidade!} />
-      ) : null}
       {secoes.length > 1 ? (
         <AbasCategorias
           secoes={secoes.map((s) => ({
@@ -185,59 +178,5 @@ function AbasCategorias({
         );
       })}
     </ScrollView>
-  );
-}
-
-/** No topo do cardápio de entrega: quais produtos dão brinde e, com login, os brindes já ganhos. */
-function AvisoFidelidade({
-  itens,
-  saldos,
-}: {
-  itens: { id: string; nome: string; fidelidadeMeta?: number | null }[];
-  saldos: Record<string, SaldoFidelidade>;
-}) {
-  const tema = useTheme();
-  const ganhos = itens.reduce(
-    (t, i) => t + (saldos[i.id]?.disponiveis ?? 0),
-    0,
-  );
-  return (
-    <View
-      style={{
-        borderRadius: 16,
-        padding: Spacing.three,
-        gap: Spacing.one,
-        backgroundColor: tema.success + "14",
-        borderWidth: 1,
-        borderColor: tema.success + "55",
-      }}
-    >
-      <View
-        style={{ flexDirection: "row", alignItems: "center", gap: Spacing.two }}
-      >
-        <Ionicons name="gift" size={24} color={tema.success} />
-        <ThemedText
-          type="smallBold"
-          style={{ color: tema.success, flex: 1, fontSize: 17 }}
-        >
-          Programa de fidelidade
-        </ThemedText>
-      </View>
-      {itens.map((i) => (
-        <ThemedText key={i.id} type="small">
-          • {i.nome}: {textoFidelidade(i.fidelidadeMeta!).toLowerCase()}
-          {saldos[i.id]?.disponiveis
-            ? ` (você tem ${saldos[i.id].disponiveis} grátis)`
-            : saldos[i.id]?.progresso
-              ? ` (você tem ${saldos[i.id].progresso} de ${i.fidelidadeMeta})`
-              : ""}
-        </ThemedText>
-      ))}
-      <ThemedText type="small" themeColor="textSecondary">
-        {ganhos
-          ? "Você tem prêmio para usar! Escolha o produto e confirme o brinde no carrinho."
-          : "Valem os pedidos de entrega e retirada. Procure o selo Fidelidade nos produtos."}
-      </ThemedText>
-    </View>
   );
 }
