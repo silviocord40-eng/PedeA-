@@ -113,6 +113,10 @@ Para ligar:
 
 O token vai no cabeçalho `Authorization: Bearer <token>`. Admins são os celulares listados em `ADMIN_TELEFONES`.
 
+## Página para restaurantes
+
+A página de divulgação fica em `/para-restaurantes` (arquivos em `apps/app/public/para-restaurantes`). É HTML puro, sem etapa de build própria, e entra no `expo export` junto com o app. Os botões de WhatsApp aparecem quando `EXPO_PUBLIC_WHATSAPP_PEDEAI` está preenchido. Se o preço ou os dias de teste mudarem em `packages/shared`, atualize também os textos dela.
+
 ## App instalável e notificações
 
 Veja [docs/app-instalavel.md](docs/app-instalavel.md).

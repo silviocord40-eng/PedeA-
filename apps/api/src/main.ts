@@ -4,13 +4,17 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module.js';
+import { CONFIG, type Config } from './config.js';
 import { configurarCorpo } from './corpo.js';
+import { CAMINHO_PAGINA_RESTAURANTES, montarPaginaRestaurantes } from './pagina-restaurantes.js';
 
 // Lê o arquivo .env da pasta da API, se existir (veja .env.example).
 if (existsSync('.env')) process.loadEnvFile('.env');
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bodyParser: false,
+  });
   app.enableCors();
   configurarCorpo(app);
   app.enableShutdownHooks();
@@ -21,8 +25,19 @@ async function bootstrap() {
     app.setGlobalPrefix('api');
     app.useStaticAssets(pastaApp, { index: false, maxAge: '1h' });
     const indexHtml = readFileSync(join(pastaApp, 'index.html'), 'utf8');
+    // Página de divulgação para restaurantes (HTML próprio, fora do app).
+    const arquivoRestaurantes = join(pastaApp, CAMINHO_PAGINA_RESTAURANTES, 'index.html');
+    const paginaRestaurantes = existsSync(arquivoRestaurantes)
+      ? montarPaginaRestaurantes(readFileSync(arquivoRestaurantes, 'utf8'), {
+          whatsapp: process.env.EXPO_PUBLIC_WHATSAPP_PEDEAI,
+          appUrl: app.get<Config>(CONFIG).appUrl,
+        })
+      : null;
     app.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'GET' || req.path.startsWith('/api')) return next();
+      // Sem a barra no fim, os arquivos estáticos já redirecionam para o endereço com barra.
+      if (paginaRestaurantes && req.path === `${CAMINHO_PAGINA_RESTAURANTES}/`)
+        return res.type('html').send(paginaRestaurantes);
       // No link de pedidos (/r/<slug>), o celular já encontra o manifesto e o ícone para criar o atalho.
       const slug = req.path.match(/^\/r\/([a-z0-9-]{3,40})\/?$/i)?.[1]?.toLowerCase();
       if (!slug) return res.sendFile(join(pastaApp, 'index.html'));
