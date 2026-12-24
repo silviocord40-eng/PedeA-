@@ -20,7 +20,7 @@ import {
   ROTULO_AREA,
   ROTULO_CARGO,
 } from '@/lib/api';
-import { mascaraCelular } from '@/lib/formatar';
+import { formatarPreco, lerValor, mascaraCelular, precoParaCampo } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
 const VAZIO = {
@@ -34,6 +34,7 @@ const VAZIO = {
   areas: null as Area[] | null,
   endereco: '',
   comissao: '',
+  salario: '',
   fotoUrl: null as string | null,
   senha: '',
   temAcesso: false,
@@ -118,6 +119,7 @@ export default function FuncionariosTela() {
     });
   }
 
+  const salarioCentavos = form.salario.trim() ? lerValor(form.salario) : null;
   const garcom = form.cargo === 'garcom';
   const entregador = form.cargo === 'entregador';
   const comissao = lerComissao(form.comissao);
@@ -127,6 +129,7 @@ export default function FuncionariosTela() {
     (form.cargo !== 'outro' || form.funcaoId || form.cargoDescricao.trim()) &&
     form.telefone.replace(/\D/g, '').length === 11 &&
     (!garcom || !comComissao || comissao !== undefined) &&
+    (!form.salario.trim() || !!salarioCentavos) &&
     // A senha do painel é obrigatória: quem ainda não tem precisa criar uma.
     (form.senha ? form.senha.length >= 6 : !!editando && form.temAcesso);
 
@@ -148,6 +151,7 @@ export default function FuncionariosTela() {
           endereco: form.endereco.trim() || null,
           // Com a comissão desligada, o valor guardado não muda.
           ...(garcom && comComissao ? { comissaoPercentual: comissao ?? null } : {}),
+          salarioCentavos,
           fotoUrl: form.fotoUrl,
           ...(entregador
             ? { marcaMoto: form.marcaMoto.trim() || null, modeloMoto: form.modeloMoto.trim() || null }
@@ -190,6 +194,7 @@ export default function FuncionariosTela() {
       areas: f.areas ?? null,
       endereco: f.endereco ?? '',
       comissao: f.comissaoPercentual ? String(f.comissaoPercentual).replace('.', ',') : '',
+      salario: f.salarioCentavos ? precoParaCampo(f.salarioCentavos) : '',
       fotoUrl: f.fotoUrl,
       senha: '',
       temAcesso: !!f.temAcesso,
@@ -361,6 +366,18 @@ export default function FuncionariosTela() {
           }
         />
       ) : null}
+      <Campo
+        rotulo="Salário por mês (R$, opcional)"
+        placeholder="Ex.: 2.000,00"
+        keyboardType="decimal-pad"
+        value={form.salario}
+        onChangeText={(salario) => setForm((f) => ({ ...f, salario }))}
+        dica={
+          form.salario.trim() && !salarioCentavos
+            ? 'Use só números, ex.: 2000 ou 2.000,00.'
+            : 'Só você vê. Entra sozinho todo mês em Despesas, como folha de pagamento. Se você já lança a folha lá, encerre aquela despesa para não contar duas vezes.'
+        }
+      />
       <CampoSenha
         rotulo={form.temAcesso ? 'Nova senha (deixe vazio para manter)' : 'Senha para entrar no painel'}
         placeholder="Pelo menos 6 letras ou números"
@@ -433,6 +450,7 @@ export default function FuncionariosTela() {
                   {f.cargo === 'entregador' && (f.marcaMoto || f.modeloMoto)
                     ? ` · ${[f.marcaMoto, f.modeloMoto].filter(Boolean).join(' ')}`
                     : ''}
+                  {f.salarioCentavos ? ` · salário ${formatarPreco(f.salarioCentavos)}` : ''}
                 </ThemedText>
                 {f.temAcesso && f.habilitado !== false ? (
                   <ThemedText type="small" style={{ color: tema.success }}>
@@ -498,6 +516,7 @@ export default function FuncionariosTela() {
                 <ThemedText type="small">
                   Depois de deletado, {f.nome} não aparecerá mais nos relatórios. Se for só por um tempo, use a chave
                   Habilitado.
+                  {f.salarioCentavos ? ' O salário deste mês ainda conta nas despesas; o do próximo, não.' : ''}
                 </ThemedText>
                 <View style={{ flexDirection: 'row', gap: Spacing.two }}>
                   <View style={{ flex: 1 }}>

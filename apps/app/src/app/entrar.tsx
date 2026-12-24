@@ -80,7 +80,7 @@ export default function Entrar() {
 
   /** Depois de entrar, cada perfil vai direto para a sua área. */
   async function concluir(r: { token: string; usuario: Usuario }, novaConta = false) {
-    if (perfil === 'admin' && r.usuario.papel !== 'admin') {
+    if (perfil === 'admin' && r.usuario.papel !== 'admin' && r.usuario.papel !== 'gestor') {
       throw new ErroApi(403, 'Esta conta não é de administrador do PedeAí. Escolha "Cliente" ou "Restaurante".');
     }
     await iniciar(r.token, r.usuario);

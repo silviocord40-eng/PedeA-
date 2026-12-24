@@ -29,8 +29,18 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
 
 const criadoEm = () => timestamp('criado_em', { withTimezone: true }).notNull().defaultNow();
 
-/** funcionario: profissional do restaurante com acesso ao painel, conforme a função. */
-export const papelUsuario = pgEnum('papel_usuario', ['cliente', 'restaurante', 'entregador', 'admin', 'funcionario']);
+/**
+ * funcionario: profissional do restaurante com acesso ao painel, conforme a função.
+ * gestor: pessoa da equipe do PedeAí que só consulta o painel da administração.
+ */
+export const papelUsuario = pgEnum('papel_usuario', [
+  'cliente',
+  'restaurante',
+  'entregador',
+  'admin',
+  'funcionario',
+  'gestor',
+]);
 export const situacaoCadastro = pgEnum('situacao_cadastro', ['pendente', 'aprovado', 'recusado']);
 export const modoPedido = pgEnum('modo_pedido', ['delivery', 'mesa', 'retirada']);
 export const statusPedido = pgEnum('status_pedido', [
@@ -46,7 +56,7 @@ export const statusPedido = pgEnum('status_pedido', [
   'servido',
   'cancelado',
 ]);
-export const statusCobranca = pgEnum('status_cobranca', ['pendente', 'paga', 'falhou', 'estornada']);
+export const statusCobranca = pgEnum('status_cobranca', ['pendente', 'paga', 'falhou', 'estornada', 'em_analise']);
 /** pix e cartao (crédito) são pagos pelo app; as outras, na entrega ou na retirada. */
 export const formaPagamento = pgEnum('forma_pagamento', [
   'pix',
@@ -81,6 +91,20 @@ export const usuarios = pgTable('usuarios', {
   cpf: text('cpf'),
   /** Cadastro do cliente no gateway de pagamento, criado no primeiro pagamento pelo app. */
   gatewayClienteId: text('gateway_cliente_id'),
+  /** O cliente apagou a conta: os dados pessoais saem e ninguém mais entra com ela; os pedidos ficam, sem nome. */
+  excluidoEm: timestamp('excluido_em', { withTimezone: true }),
+  criadoEm: criadoEm(),
+});
+
+/** Gestores da administração: pessoas que o administrador cadastra para consultar o painel, sem alterar nada. */
+export const gestores = pgTable('gestores', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  usuarioId: uuid('usuario_id')
+    .notNull()
+    .unique()
+    .references(() => usuarios.id, { onDelete: 'cascade' }),
+  /** Desabilitado: continua na lista, mas não entra no painel. */
+  habilitado: boolean('habilitado').notNull().default(true),
   criadoEm: criadoEm(),
 });
 
@@ -250,6 +274,8 @@ export const funcionarios = pgTable(
     endereco: text('endereco'),
     /** Só para garçom: comissão em pontos-base (1000 = 10%). */
     comissaoPontosBase: integer('comissao_pontos_base'),
+    /** Salário por mês (opcional). Só o dono vê; entra sozinho nas despesas fixas, como folha de pagamento. */
+    salarioCentavos: integer('salario_centavos'),
     fotoUrl: text('foto_url'),
     /** Conta para o profissional entrar no painel com o celular e a senha dele. */
     usuarioId: uuid('usuario_id')
@@ -325,6 +351,10 @@ export const itensCardapio = pgTable(
     tempoPreparoMin: integer('tempo_preparo_min'),
     /** Programa de fidelidade: a cada N unidades compradas, o cliente ganha 1 grátis. null = fora do programa. */
     fidelidadeMeta: integer('fidelidade_meta'),
+    /** Unidades em estoque: cada pedido baixa sozinho e, no zero, o item some do cardápio. null = sem controle. */
+    estoque: integer('estoque'),
+    /** Avisa para repor quando o estoque chega a esta quantidade. null = usa o padrão (@pedeai/shared). */
+    estoqueMinimo: integer('estoque_minimo'),
     disponivel: boolean('disponivel').notNull().default(true),
     ordem: integer('ordem').notNull().default(0),
   },
@@ -416,6 +446,8 @@ export const itensPedido = pgTable('itens_pedido', {
   observacao: text('observacao'),
   /** Brinde do programa de fidelidade: o item sai de graça (só os adicionais são cobrados). */
   brinde: boolean('brinde').notNull().default(false),
+  /** Estas unidades já saíram do estoque: se o pedido for cancelado ou excluído, elas voltam. */
+  estoqueBaixado: boolean('estoque_baixado').notNull().default(false),
 });
 
 /** Valores por forma de pagamento recebida no caixa. */
@@ -491,8 +523,34 @@ export const historicoStatusPedido = pgTable('historico_status_pedido', {
   para: statusPedido('para').notNull(),
   ator: text('ator').notNull(),
   usuarioId: uuid('usuario_id').references(() => usuarios.id),
+  /** Por que o restaurante recusou ou cancelou. Só o restaurante vê. */
+  motivo: text('motivo'),
   criadoEm: criadoEm(),
 });
+
+/** Resumo de cada pedido excluído do painel (o pedido em si é apagado), com o motivo e quem excluiu. */
+export const pedidosExcluidos = pgTable(
+  'pedidos_excluidos',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    /** Número do pedido, como aparecia no painel. */
+    numero: text('numero').notNull(),
+    comandaNumero: integer('comanda_numero'),
+    modo: modoPedido('modo').notNull(),
+    status: statusPedido('status').notNull(),
+    totalCentavos: integer('total_centavos').notNull(),
+    /** Ex.: "2x X-Burguer, 1x Suco". */
+    itensTexto: text('itens_texto').notNull(),
+    motivo: text('motivo').notNull(),
+    usuarioId: uuid('usuario_id').references(() => usuarios.id, { onDelete: 'set null' }),
+    pedidoCriadoEm: timestamp('pedido_criado_em', { withTimezone: true }).notNull(),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('pedido_excluido_restaurante').on(t.restauranteId, t.criadoEm)],
+);
 
 /** Códigos de login enviados por SMS. Guardamos só o hash do código. */
 export const codigosLogin = pgTable(
@@ -574,6 +632,8 @@ export const despesas = pgTable(
     /** Compra de fornecedor: quem vendeu e o número da nota fiscal. */
     fornecedorId: uuid('fornecedor_id').references(() => fornecedores.id),
     numeroNf: text('numero_nf'),
+    /** Salário lançado sozinho pelo cadastro do profissional: só muda em Profissionais. */
+    funcionarioId: uuid('funcionario_id').references(() => funcionarios.id, { onDelete: 'set null' }),
     data: text('data').notNull(),
     fimMes: text('fim_mes'),
     criadoEm: criadoEm(),

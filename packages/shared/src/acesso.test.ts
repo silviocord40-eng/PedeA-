@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Area, areasDoCargo, areasDoProfissional, permissoesCompletas } from './acesso.js';
+import { type Area, CARGOS, areasDoCargo, areasDoProfissional, permissoesCompletas } from './acesso.js';
 
 describe('acessos por função', () => {
   it('usa o padrão quando o dono não escolheu', () => {
@@ -7,6 +7,11 @@ describe('acessos por função', () => {
     expect(areasDoCargo('gerente')).toContain('relatorios');
     expect(areasDoCargo('caixa')).toContain('caixa');
     expect(areasDoCargo('entregador')).toEqual(['pedidos', 'entregadores', 'entregas']);
+  });
+
+  it('ninguém exclui pedidos sem o dono liberar', () => {
+    for (const cargo of CARGOS) expect(areasDoCargo(cargo)).not.toContain('excluir');
+    expect(areasDoCargo('gerente', { gerente: ['pedidos', 'excluir'] })).toEqual(['pedidos', 'excluir']);
   });
 
   it('a escolha do dono vale por cima do padrão, na ordem das áreas', () => {

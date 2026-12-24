@@ -256,7 +256,7 @@ describe('entrega ao vivo e notificações', () => {
     await http()
       .post(`/restaurantes/meu/pedidos/${delivery.body.id}/status`)
       .set('Authorization', loja.dono)
-      .send({ status: 'cancelado' })
+      .send({ status: 'cancelado', motivo: 'Faltou ingrediente' })
       .expect(200);
     await esperar();
     expect(push.para(tokenCliente).at(-1)?.corpo).toContain('O restaurante cancelou o pedido');

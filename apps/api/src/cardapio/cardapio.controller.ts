@@ -14,7 +14,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Response } from 'express';
-import { FIDELIDADE_MAXIMO, FIDELIDADE_MINIMO } from '@pedeai/shared';
+import { ESTOQUE_MAXIMO, FIDELIDADE_MAXIMO, FIDELIDADE_MINIMO } from '@pedeai/shared';
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import {
@@ -56,11 +56,17 @@ function lerItem(corpo: unknown): DadosItem {
     tempoPreparoMin: inteiroAnulavel(corpo, 'tempoPreparoMin', 'O tempo de preparo', 1),
     // Programa de fidelidade: a cada N compradas, 1 grátis. null tira o produto do programa.
     fidelidadeMeta: inteiroAnulavel(corpo, 'fidelidadeMeta', 'A quantidade de compras para o brinde', FIDELIDADE_MINIMO),
+    // Unidades em estoque: cada pedido baixa sozinho. null = sem controle.
+    estoque: inteiroAnulavel(corpo, 'estoque', 'O estoque'),
+    estoqueMinimo: inteiroAnulavel(corpo, 'estoqueMinimo', 'O estoque mínimo'),
     disponivel: booleanoOpcional(corpo, 'disponivel'),
     ordem: inteiroOpcional(corpo, 'ordem', 'A ordem'),
   };
   if (dados.fidelidadeMeta != null && dados.fidelidadeMeta > FIDELIDADE_MAXIMO) {
     throw new BadRequestException(`A quantidade de compras para o brinde deve ser até ${FIDELIDADE_MAXIMO}.`);
+  }
+  if ((dados.estoque ?? 0) > ESTOQUE_MAXIMO || (dados.estoqueMinimo ?? 0) > ESTOQUE_MAXIMO) {
+    throw new BadRequestException('Quantidade em estoque grande demais.');
   }
   return Object.fromEntries(Object.entries(dados).filter(([, v]) => v !== undefined)) as DadosItem;
 }
@@ -127,6 +133,17 @@ export class MeuCardapioController {
   async editarItem(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
     const dados = lerItem(corpo);
     return this.cardapio.editarItem(await restauranteParaItem(this.cardapio, u.id, dados), id, dados);
+  }
+
+  /** Chegou mercadoria: soma ao estoque de agora. Ex.: { "quantidade": 24 }. */
+  @Post('itens/:id/estoque')
+  @HttpCode(200)
+  async reporEstoque(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    return this.cardapio.reporEstoque(
+      await this.cardapio.restauranteDoDono(u.id, 'cardapio'),
+      id,
+      inteiroObrigatorio(corpo, 'quantidade', 'A quantidade', 1),
+    );
   }
 
   @Delete('itens/:id')

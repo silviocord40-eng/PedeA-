@@ -13,12 +13,13 @@ import {
   calcularTaxaEntrega,
   type Cargo,
   distanciaMetros,
+  ESTOQUE_MAXIMO,
   formatarDistancia,
   lojaPodeVender,
   type Ponto,
   type RegraTaxaEntrega,
 } from '@pedeai/shared';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
 import { DB, type Db } from '../db/db.js';
 import {
@@ -45,6 +46,9 @@ export interface DadosItem {
   tempoPreparoMin?: number | null;
   /** A cada N unidades compradas, 1 grátis; null = fora do programa de fidelidade. */
   fidelidadeMeta?: number | null;
+  /** Unidades em estoque; null = sem controle. */
+  estoque?: number | null;
+  estoqueMinimo?: number | null;
   disponivel?: boolean;
   ordem?: number;
 }
@@ -210,6 +214,8 @@ export class CardapioService {
         fotoUrl: dados.fotoUrl ?? null,
         tempoPreparoMin: dados.tempoPreparoMin ?? null,
         fidelidadeMeta: dados.fidelidadeMeta ?? null,
+        estoque: dados.estoque ?? null,
+        estoqueMinimo: dados.estoqueMinimo ?? null,
         disponivel: dados.disponivel ?? true,
         ordem: dados.ordem ?? 0,
       })
@@ -230,6 +236,24 @@ export class CardapioService {
     const [item] = await this.db
       .update(itensCardapio)
       .set(dados)
+      .where(eq(itensCardapio.id, id))
+      .returning();
+    return item;
+  }
+
+  /**
+   * Chegou mercadoria: soma as unidades ao estoque de agora. Somar no banco (em vez de gravar o total) não perde
+   * o que foi vendido enquanto a pessoa digitava.
+   */
+  async reporEstoque(restauranteId: string, id: string, quantidade: number): Promise<Item> {
+    const atual = await this.itemDoRestaurante(restauranteId, id);
+    if (atual.estoque === null)
+      throw new ConflictException('Este produto não tem controle de estoque. Informe o estoque no cadastro dele.');
+    if (atual.estoque + quantidade > ESTOQUE_MAXIMO)
+      throw new BadRequestException('Quantidade grande demais.');
+    const [item] = await this.db
+      .update(itensCardapio)
+      .set({ estoque: sql`${itensCardapio.estoque} + ${quantidade}` })
       .where(eq(itensCardapio.id, id))
       .returning();
     return item;
@@ -325,7 +349,7 @@ export class CardapioService {
 
   // ---------- Leitura ----------
 
-  /** Cardápio completo, organizado por categoria. `soDisponiveis` esconde itens pausados e categorias desativadas. */
+  /** Cardápio completo, organizado por categoria. `soDisponiveis` esconde itens pausados, sem estoque e de categorias desativadas. */
   async montar(restauranteId: string, soDisponiveis = false) {
     const cats = await this.db
       .select()
@@ -340,6 +364,7 @@ export class CardapioService {
           ? and(
               eq(itensCardapio.restauranteId, restauranteId),
               eq(itensCardapio.disponivel, true),
+              or(isNull(itensCardapio.estoque), gt(itensCardapio.estoque, 0)),
             )
           : eq(itensCardapio.restauranteId, restauranteId),
       )
@@ -546,9 +571,13 @@ export class CardapioService {
       restauranteId,
       true,
     );
-    // O custo do item é só do dono: nunca vai para o cliente.
-    const semCusto = <T extends { custoCentavos: number | null }>({
+    // O custo e o estoque do item são só da loja: nunca vão para o cliente.
+    const semCusto = <
+      T extends { custoCentavos: number | null; estoque: number | null; estoqueMinimo: number | null },
+    >({
       custoCentavos: _custo,
+      estoque: _estoque,
+      estoqueMinimo: _minimo,
       ...item
     }: T) => item;
     return {

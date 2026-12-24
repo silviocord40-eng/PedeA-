@@ -14,6 +14,7 @@ export const AREAS = [
   'clientes',
   'relatorios',
   'loja',
+  'excluir',
 ] as const;
 export type Area = (typeof AREAS)[number];
 
@@ -31,6 +32,8 @@ export const ROTULO_AREA: Record<Area, string> = {
   clientes: 'Clientes',
   relatorios: 'Relatórios financeiros',
   loja: 'Minha loja (dados, horários, abrir e fechar)',
+  /** Apagar de vez um pedido, com motivo. Nenhuma função tem por padrão: o dono libera para quem ele quiser. */
+  excluir: 'Excluir pedidos',
 };
 
 export const CARGOS = [
@@ -52,8 +55,8 @@ export const PERMISSOES_PADRAO: Record<Cargo, readonly Area[]> = {
   cozinheiro: ['pedidos', 'cozinha'],
   auxiliar_cozinha: ['pedidos', 'cozinha'],
   entregador: ['pedidos', 'entregadores', 'entregas'],
-  // O gerente vê tudo do painel, menos a tela de quem faz as entregas.
-  gerente: AREAS.filter((a) => a !== 'entregas'),
+  // O gerente vê tudo do painel, menos a tela de quem faz as entregas; excluir pedidos, só se o dono liberar.
+  gerente: AREAS.filter((a) => a !== 'entregas' && a !== 'excluir'),
   outro: ['pedidos'],
 };
 

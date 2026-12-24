@@ -127,7 +127,7 @@ describe('pagamento pelo app com repasse ao restaurante', () => {
     await http()
       .post('/pedidos')
       .set('Authorization', cliente)
-      .send({ ...pedidoPix(loja.lojaId, loja.itemId), formaPagamento: 'dinheiro' })
+      .send({ ...pedidoPix(loja.lojaId, loja.itemId), formaPagamento: 'debito' })
       .expect(201);
 
     const situacao = await http().get('/restaurantes/meu/recebimento').set('Authorization', loja.dono).expect(200);
@@ -216,9 +216,53 @@ describe('pagamento pelo app com repasse ao restaurante', () => {
     await http()
       .post(`/restaurantes/meu/pedidos/${criado.body.id}/status`)
       .set('Authorization', loja.dono)
-      .send({ status: 'cancelado' })
+      .send({ status: 'cancelado', motivo: 'Faltou ingrediente' })
       .expect(200);
     expect(gateway.estornos).toEqual(['pay_1']);
+  });
+
+  it('cartão recusado ou em análise aparece para o cliente, que ainda pode pagar', async () => {
+    const loja = await montarLoja();
+    await http()
+      .post('/restaurantes/meu/recebimento')
+      .set('Authorization', loja.dono)
+      .send({
+        email: 'financeiro@moqueca.com.br',
+        faturamentoMensalCentavos: 3_000_000,
+        cep: '29101-010',
+        endereco: 'Av. Antônio Gil Veloso',
+        numero: '100',
+        bairro: 'Praia da Costa',
+        tipoEmpresa: 'LIMITED',
+      })
+      .expect(201);
+    const cliente = await entrar('27911112222', 'Cliente');
+    const pedido = await http()
+      .post('/pedidos')
+      .set('Authorization', cliente)
+      .send(pedidoPix(loja.lojaId, loja.itemId, { formaPagamento: 'cartao', cpf: '529.982.247-25' }))
+      .expect(201);
+    const aviso = (event: string) =>
+      http()
+        .post('/pagamentos/asaas/webhook')
+        .set('asaas-access-token', TOKEN)
+        .send({ event, payment: { id: 'pay_1' } })
+        .expect(200);
+    const situacao = async () =>
+      (await http().get(`/pedidos/${pedido.body.id}/pagamento`).set('Authorization', cliente).expect(200)).body.status;
+
+    await aviso('PAYMENT_AWAITING_RISK_ANALYSIS');
+    expect(await situacao()).toBe('em_analise');
+    await aviso('PAYMENT_CREDIT_CARD_CAPTURE_REFUSED');
+    expect(await situacao()).toBe('falhou');
+    // Tentou de novo com outro cartão e passou: o pedido segue para a cozinha.
+    await aviso('PAYMENT_CONFIRMED');
+    expect(await situacao()).toBe('paga');
+    const pago = await http().get(`/pedidos/${pedido.body.id}`).set('Authorization', cliente).expect(200);
+    expect(pago.body.status).toBe('aceito');
+    // Aviso atrasado não desfaz o pagamento.
+    await aviso('PAYMENT_CREDIT_CARD_CAPTURE_REFUSED');
+    expect(await situacao()).toBe('paga');
   });
 
   it('se o gateway falha, o pedido é cancelado e o cliente vê o motivo', async () => {

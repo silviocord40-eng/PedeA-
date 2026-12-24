@@ -92,3 +92,12 @@ export function gerarSlug(texto: string): string {
     .replace(/^-+/g, '')
     .slice(0, 40);
 }
+
+/** "3.500,00" ou "3500" → 350000. Vazio, zero ou inválido → null. */
+export function lerValor(texto: string): number | null {
+  let t = texto.replace(/R\$|\s/g, '');
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  if (!/^\d{1,7}(\.\d{1,2})?$/.test(t)) return null;
+  const n = Math.round(Number(t) * 100);
+  return n > 0 ? n : null;
+}

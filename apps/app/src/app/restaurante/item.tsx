@@ -8,6 +8,7 @@ import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type Cardapio, ErroApi, type GrupoAdicionais, type ItemCardapio } from '@/lib/api';
+import { ESTOQUE_MINIMO_PADRAO } from '@/lib/estoque';
 import { formatarPreco, lerPreco, precoParaCampo } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
@@ -43,6 +44,10 @@ export default function ItemTela() {
   const [fotoUrl, setFotoUrl] = useState<string | null>(null);
   const [preparo, setPreparo] = useState('');
   const [disponivel, setDisponivel] = useState(true);
+  /** Vazio = sem controle de estoque. `estoqueSalvo` é o que veio do servidor, para só mandar se a pessoa mudou. */
+  const [estoque, setEstoque] = useState('');
+  const [estoqueSalvo, setEstoqueSalvo] = useState('');
+  const [estoqueMinimo, setEstoqueMinimo] = useState('');
   const [grupos, setGrupos] = useState<GrupoAdicionais[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -68,6 +73,10 @@ export default function ItemTela() {
         setFotoUrl(item.fotoUrl);
         setPreparo(item.tempoPreparoMin ? String(item.tempoPreparoMin) : '');
         setDisponivel(item.disponivel);
+        const atual = item.estoque == null ? '' : String(item.estoque);
+        setEstoque(atual);
+        setEstoqueSalvo(atual);
+        setEstoqueMinimo(item.estoqueMinimo == null ? '' : String(item.estoqueMinimo));
         setGrupos(item.grupos);
       }
     } catch (e) {
@@ -110,6 +119,9 @@ export default function ItemTela() {
         fotoUrl: fotoUrl || null,
         tempoPreparoMin: Number(preparo) || null,
         disponivel,
+        // Só vai se mudou: enquanto a tela estava aberta, um pedido pode ter baixado o estoque.
+        ...(estoque !== estoqueSalvo ? { estoque: estoque === '' ? null : Number(estoque) } : {}),
+        estoqueMinimo: estoque === '' || estoqueMinimo === '' ? null : Number(estoqueMinimo),
       };
       if (id) {
         await api(`/restaurantes/meu/itens/${id}`, { metodo: 'PATCH', token, corpo });
@@ -117,6 +129,7 @@ export default function ItemTela() {
       } else {
         const novo = await api<ItemCardapio>('/restaurantes/meu/itens', { metodo: 'POST', token, corpo });
         // Fica na tela para o restaurante poder adicionar os adicionais.
+        setEstoqueSalvo(estoque);
         setId(novo.id);
         router.setParams({ id: novo.id });
       }
@@ -202,6 +215,24 @@ export default function ItemTela() {
             : 'Só você vê. Serve para calcular o lucro e o produto mais rentável nas métricas.'
         }
       />
+
+      <Campo
+        rotulo="Estoque (unidades, opcional)"
+        placeholder="Ex.: 24"
+        keyboardType="number-pad"
+        value={estoque}
+        onChangeText={(v) => setEstoque(v.replace(/\D/g, '').slice(0, 6))}
+        dica="Bom para bebidas e sobremesas prontas. Cada pedido baixa sozinho e, quando acaba, o produto some do cardápio do cliente. Deixe vazio para não controlar."
+      />
+      {estoque !== '' ? (
+        <Campo
+          rotulo="Avisar para repor quando chegar a"
+          placeholder={String(ESTOQUE_MINIMO_PADRAO)}
+          keyboardType="number-pad"
+          value={estoqueMinimo}
+          onChangeText={(v) => setEstoqueMinimo(v.replace(/\D/g, '').slice(0, 6))}
+        />
+      ) : null}
 
       <View style={{ gap: Spacing.one }}>
         <ThemedText type="smallBold">Categoria</ThemedText>

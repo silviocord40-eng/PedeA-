@@ -45,6 +45,14 @@ export default function Configuracoes() {
             onPress={() => router.push('/configuracoes/senha')}
           />
         )}
+        {usuario.papel === 'cliente' && !usuario.mascarado ? (
+          <Item
+            icone="trash-outline"
+            titulo="Excluir minha conta"
+            detalhe="Apaga seus dados pessoais"
+            onPress={() => router.push('/configuracoes/excluir-conta')}
+          />
+        ) : null}
         <Item icone="log-out-outline" titulo="Sair do app" perigo onPress={sairDoApp} />
       </View>
     </Tela>

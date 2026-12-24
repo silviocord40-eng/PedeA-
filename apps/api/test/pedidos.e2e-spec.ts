@@ -469,7 +469,7 @@ describe('pedidos', () => {
     await http()
       .post(`/restaurantes/meu/pedidos/${criado.body.id}/status`)
       .set('Authorization', loja.dono)
-      .send({ status: 'cancelado' })
+      .send({ status: 'cancelado', motivo: 'Faltou ingrediente' })
       .expect(200);
     expect(gateway.estornos).toEqual([
       { gatewayId: expect.stringMatching(/^sim_/), valorCentavos: 400 + 600 },

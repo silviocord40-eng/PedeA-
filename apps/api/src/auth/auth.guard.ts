@@ -51,7 +51,7 @@ export class AutenticadoGuard implements CanActivate {
       .from(usuarios)
       .where(eq(usuarios.id, lido.id))
       .limit(1);
-    if (!usuario)
+    if (!usuario || usuario.excluidoEm)
       throw new UnauthorizedException('Sessão expirada. Faça login de novo.');
 
     const soTelefone = lido.nivel !== 'completo';

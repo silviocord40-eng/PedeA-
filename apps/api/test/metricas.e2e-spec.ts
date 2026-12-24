@@ -121,7 +121,7 @@ describe('métricas', () => {
     await http()
       .post(`/restaurantes/meu/pedidos/${recusado}/status`)
       .set('Authorization', loja.dono)
-      .send({ status: 'cancelado' })
+      .send({ status: 'cancelado', motivo: 'Faltou ingrediente' })
       .expect(200);
     // 4) Mesa: 2 moquecas com arroz = R$ 179,80.
     const mesa = await http().post('/restaurantes/meu/mesas').set('Authorization', loja.dono).send({ numero: '1' }).expect(201);

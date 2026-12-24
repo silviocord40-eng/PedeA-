@@ -15,6 +15,7 @@ const ROTULO_PAPEL: Record<Usuario['papel'], string> = {
   entregador: 'Entregador',
   funcionario: 'Profissional de restaurante',
   admin: 'Administrador do PedeAí',
+  gestor: 'Gestor do PedeAí (só consulta)',
 };
 
 /** Meu perfil: nome e, para o cliente, o endereço de entrega salvo. O celular é o do login. */

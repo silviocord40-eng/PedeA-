@@ -10,10 +10,11 @@ import {
   type PermissoesCargos,
 } from '@pedeai/shared';
 import { gerarHashSenha, senhaValida } from '../auth/auth.service.js';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, ne } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
+import { mesAnterior, mesAtual } from '../comum/meses.js';
 import { DB, type Db } from '../db/db.js';
-import { entregadores, funcionarios, restaurantes, usuarios } from '../db/schema.js';
+import { despesas, entregadores, funcionarios, restaurantes, usuarios } from '../db/schema.js';
 
 export { CARGOS, type Cargo };
 
@@ -34,6 +35,8 @@ export interface DadosFuncionario {
   endereco: string | null;
   /** Em %, ex.: 10 ou 2,5. Só vale para garçom. */
   comissaoPercentual: number | null;
+  /** Salário por mês; entra sozinho nas despesas fixas. null = sem salário. */
+  salarioCentavos?: number | null;
   fotoUrl: string | null;
   /** false = desabilitado: não entra no painel nem é escolhido como garçom. */
   habilitado?: boolean;
@@ -71,6 +74,7 @@ export class FuncionariosService {
       .insert(funcionarios)
       .values({ restauranteId, ...valores, usuarioId })
       .returning();
+    await this.lancarSalario(f!);
     return publicarFuncionario(f!, await this.sincronizarEntregador(f!, dados), loja);
   }
 
@@ -94,6 +98,7 @@ export class FuncionariosService {
       .set({ ...valores, usuarioId, ...(mudancas.habilitado === undefined ? {} : { habilitado: mudancas.habilitado }) })
       .where(eq(funcionarios.id, id))
       .returning();
+    if (f!.salarioCentavos !== registro.salarioCentavos || f!.nome !== registro.nome) await this.lancarSalario(f!);
     return publicarFuncionario(f!, await this.sincronizarEntregador(f!, mudancas), loja);
   }
 
@@ -108,6 +113,47 @@ export class FuncionariosService {
       .where(eq(funcionarios.id, id))
       .returning();
     await this.sincronizarEntregador(removido!, {});
+    await this.lancarSalario(removido!);
+  }
+
+  /**
+   * Mantém o salário nas despesas fixas (folha de pagamento), sem o dono precisar lançar todo mês. Mudou o valor:
+   * o novo vale deste mês em diante e os meses passados ficam como estavam. Tirou o salário ou removeu o
+   * profissional: este mês ainda conta, e do próximo em diante não. Salário informado neste mesmo mês e apagado
+   * é correção de erro, e sai da folha.
+   */
+  private async lancarSalario(f: Funcionario, mes = mesAtual()) {
+    const descricao = `Salário de ${f.nome}`.slice(0, 120);
+    const [ultimo] = await this.db
+      .select()
+      .from(despesas)
+      .where(eq(despesas.funcionarioId, f.id))
+      .orderBy(desc(despesas.data))
+      .limit(1);
+    const vale = !!ultimo && (!ultimo.fimMes || ultimo.fimMes >= mes);
+    const comecouAgora = !!ultimo && ultimo.data.slice(0, 7) === mes;
+    const salario = f.ativo ? f.salarioCentavos : null;
+    const mudarUltimo = (campos: Partial<typeof despesas.$inferInsert>) =>
+      this.db.update(despesas).set(campos).where(eq(despesas.id, ultimo!.id));
+    if (!salario) {
+      if (vale && comecouAgora && f.ativo) await this.db.delete(despesas).where(eq(despesas.id, ultimo.id));
+      else if (vale && !ultimo.fimMes) await mudarUltimo({ fimMes: mes });
+      return;
+    }
+    if (vale && (comecouAgora || ultimo.valorCentavos === salario)) {
+      await mudarUltimo({ valorCentavos: salario, descricao, fimMes: null });
+      return;
+    }
+    if (vale) await mudarUltimo({ fimMes: mesAnterior(mes) });
+    await this.db.insert(despesas).values({
+      restauranteId: f.restauranteId,
+      funcionarioId: f.id,
+      descricao,
+      categoria: 'folha',
+      tipo: 'fixa',
+      valorCentavos: salario,
+      data: `${mes}-01`,
+    });
   }
 
   /** Funções criadas e acessos das funções padrão da loja. */
@@ -277,6 +323,9 @@ function paraBanco(d: DadosFuncionario, funcoes: FuncaoCriada[]) {
       throw new BadRequestException(`A comissão deve ficar entre 0% e ${COMISSAO_MAXIMA}%.`);
     }
   }
+  if (d.salarioCentavos != null && (d.salarioCentavos < 1 || d.salarioCentavos > 100_000_000)) {
+    throw new BadRequestException('Salário inválido. Informe o valor por mês, ou deixe em branco.');
+  }
   return {
     nome: d.nome,
     telefone,
@@ -287,6 +336,7 @@ function paraBanco(d: DadosFuncionario, funcoes: FuncaoCriada[]) {
     areas: d.areas ? AREAS.filter((a) => d.areas!.includes(a)) : null,
     endereco: d.endereco?.trim() || null,
     comissaoPontosBase: garcom && d.comissaoPercentual ? Math.round(d.comissaoPercentual * 100) : null,
+    salarioCentavos: d.salarioCentavos ?? null,
     fotoUrl: d.fotoUrl,
   };
 }
@@ -308,6 +358,7 @@ export function publicarFuncionario(f: Funcionario, entregador?: Entregador | nu
       : {}),
     endereco: f.endereco,
     comissaoPercentual: f.comissaoPontosBase === null ? null : f.comissaoPontosBase / 100,
+    salarioCentavos: f.salarioCentavos,
     fotoUrl: f.fotoUrl,
     /** Tem celular e senha para entrar no painel. */
     temAcesso: !!f.usuarioId,

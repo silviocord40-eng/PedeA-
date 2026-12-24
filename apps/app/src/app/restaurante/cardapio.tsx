@@ -8,6 +8,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { abrirDaApi } from '@/lib/abrir-link';
 import { api, type Cardapio, type CardapioMesa, ErroApi, type ItemCardapio, type MeuRestaurante } from '@/lib/api';
+import { esgotado, precisaRepor, textoEstoque } from '@/lib/estoque';
 import { formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
@@ -109,6 +110,9 @@ export default function CardapioTela() {
     return <Tela>{erro ? <Erro mensagem={erro} /> : <ActivityIndicator />}</Tela>;
   }
 
+  const paraRepor = [...cardapio.categorias.flatMap((c) => c.itens), ...cardapio.semCategoria]
+    .filter(precisaRepor)
+    .sort((a, b) => a.estoque! - b.estoque!);
   const vazio = cardapio.categorias.length === 0 && cardapio.semCategoria.length === 0;
 
   return (
@@ -119,6 +123,18 @@ export default function CardapioTela() {
         cliente.
       </ThemedText>
       <Botao titulo="Novo item" onPress={() => router.push('/restaurante/item')} />
+
+      {paraRepor.length ? (
+        <Cartao destaque>
+          <ThemedText type="smallBold">Repor estoque ({paraRepor.length})</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Estão acabando. Digite quanto chegou para somar ao estoque.
+          </ThemedText>
+          {paraRepor.map((item) => (
+            <Repor key={item.id} item={item} token={token} aoRepor={carregar} />
+          ))}
+        </Cartao>
+      ) : null}
 
       {loja ? (
         <Cartao>
@@ -207,6 +223,59 @@ export default function CardapioTela() {
   );
 }
 
+/** Produto acabando: soma o que chegou, sem abrir o cadastro. */
+function Repor({ item, token, aoRepor }: { item: ItemCardapio; token: string | null; aoRepor: () => void }) {
+  const tema = useTheme();
+  const [quantidade, setQuantidade] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const [erro, setErro] = useState<string | null>(null);
+
+  async function repor() {
+    setErro(null);
+    setOcupado(true);
+    try {
+      await api(`/restaurantes/meu/itens/${item.id}/estoque`, {
+        metodo: 'POST',
+        token,
+        corpo: { quantidade: Number(quantidade) },
+      });
+      setQuantidade('');
+      aoRepor();
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  return (
+    <View style={[estilos.repor, { borderTopColor: tema.border }]}>
+      <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+        <ThemedText style={{ flex: 1 }}>{item.nome}</ThemedText>
+        <ThemedText type="smallBold" style={{ color: esgotado(item) ? tema.danger : tema.primary }}>
+          {textoEstoque(item.estoque!)}
+        </ThemedText>
+      </View>
+      <View style={{ flexDirection: 'row', gap: Spacing.two, alignItems: 'flex-end' }}>
+        <View style={{ flex: 1 }}>
+          <Campo
+            rotulo="Quanto chegou"
+            accessibilityLabel={`Quanto chegou de ${item.nome}`}
+            placeholder="Ex.: 24"
+            keyboardType="number-pad"
+            value={quantidade}
+            onChangeText={(v) => setQuantidade(v.replace(/\D/g, '').slice(0, 6))}
+          />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Botao titulo="Somar" carregando={ocupado} desativado={!Number(quantidade)} onPress={repor} />
+        </View>
+      </View>
+      <Erro mensagem={erro} />
+    </View>
+  );
+}
+
 const OPCOES_CARDAPIO_MESA: { valor: CardapioMesa; rotulo: string }[] = [
   { valor: 'digital', rotulo: 'Cardápio digital (QR Code)' },
   { valor: 'manual', rotulo: 'Cardápio manual (garçom)' },
@@ -264,6 +333,8 @@ function Secao({
             <ThemedText type="small" themeColor="textSecondary">
               {formatarPreco(item.precoCentavos)}
               {item.disponivel ? '' : ' · desativado'}
+              {item.estoque != null ? ` · ${textoEstoque(item.estoque)}` : ''}
+              {item.disponivel && esgotado(item) ? ' (não aparece para o cliente)' : ''}
               {item.grupos.length ? ` · ${item.grupos.length} grupo(s) de adicionais` : ''}
             </ThemedText>
           </Pressable>
@@ -281,6 +352,7 @@ function Secao({
 }
 
 const estilos = StyleSheet.create({
+  repor: { gap: Spacing.two, paddingTop: Spacing.two, borderTopWidth: StyleSheet.hairlineWidth },
   linha: {
     flexDirection: 'row',
     alignItems: 'center',
