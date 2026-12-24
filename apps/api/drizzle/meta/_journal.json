@@ -250,8 +250,15 @@
     {
       "idx": 35,
       "version": "7",
-      "when": 1798123179286,
-      "tag": "0035_mercado_pago",
+      "when": 1798123258259,
+      "tag": "0035_atende_mesas",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798128378576,
+      "tag": "0036_mercado_pago",
       "breakpoints": true
     }
   ]
