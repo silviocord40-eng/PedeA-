@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, View } from 'react-native';
 
+import { Seletor } from '@/components/seletor';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Marcadores, Pilulas } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -22,6 +23,9 @@ export function MesasDaLoja({
   const { token } = useSessao();
   const dono = restaurante.acesso.dono;
   const [garcons, setGarcons] = useState<Funcionario[]>([]);
+  /** Garçom escolhido na distribuição: só as mesas dele ficam à mostra, para a tela não crescer com a equipe. */
+  const [garcomId, setGarcomId] = useState<string | null>(null);
+  const garcom = garcons.find((g) => g.id === garcomId);
   const [lista, setLista] = useState<Mesa[] | null>(null);
   const [numero, setNumero] = useState('');
   const [verQr, setVerQr] = useState<string | null>(null);
@@ -113,7 +117,7 @@ export function MesasDaLoja({
           />
           <ThemedText type="small" themeColor="textSecondary">
             {restaurante.distribuirMesas
-              ? 'Cada garçom cuida das mesas marcadas para ele e só ele é avisado dos pedidos delas. Toque nas mesas para marcar ou desmarcar.'
+              ? 'Cada garçom cuida das mesas marcadas para ele e só ele é avisado dos pedidos delas. Escolha o garçom e toque nas mesas dele.'
               : 'Todos os garçons atendem todas as mesas e são avisados de todos os pedidos.'}
           </ThemedText>
           {restaurante.distribuirMesas && lista?.length && garcons.length === 0 ? (
@@ -121,27 +125,43 @@ export function MesasDaLoja({
               Cadastre os garçons em Profissionais para distribuir as mesas.
             </ThemedText>
           ) : null}
-          {restaurante.distribuirMesas && lista?.length
-            ? garcons.map((g) => (
-                <View key={g.id} style={{ gap: Spacing.one }}>
-                  <ThemedText type="small">{g.nome}</ThemedText>
-                  <Marcadores
-                    opcoes={lista.map((m) => ({ valor: m.id, rotulo: `Mesa ${m.numero}` }))}
-                    marcados={lista.filter((m) => m.garcomId === g.id).map((m) => m.id)}
-                    desativado={ocupado}
-                    aoTocar={(id) =>
-                      tocarMesa(
-                        g.id,
-                        lista.find((m) => m.id === id)!,
-                      )
-                    }
-                  />
-                </View>
-              ))
-            : null}
+          {restaurante.distribuirMesas && lista?.length && garcons.length > 0 ? (
+            <>
+              <Seletor
+                rotulo="Garçom"
+                vazio="Escolher garçom"
+                opcoes={garcons.map((g) => ({
+                  valor: g.id,
+                  rotulo: g.nome,
+                  detalhe: resumoMesas(lista.filter((m) => m.garcomId === g.id)),
+                }))}
+                valor={garcom?.id ?? null}
+                aoEscolher={setGarcomId}
+              />
+              {garcom ? (
+                <Marcadores
+                  opcoes={lista.map((m) => {
+                    const outro = m.garcomId !== garcom.id ? garcons.find((g) => g.id === m.garcomId) : undefined;
+                    return {
+                      valor: m.id,
+                      rotulo: `Mesa ${m.numero}${outro ? ` (${outro.nome.split(' ')[0]})` : ''}`,
+                    };
+                  })}
+                  marcados={lista.filter((m) => m.garcomId === garcom.id).map((m) => m.id)}
+                  desativado={ocupado}
+                  aoTocar={(id) =>
+                    tocarMesa(
+                      garcom.id,
+                      lista.find((m) => m.id === id)!,
+                    )
+                  }
+                />
+              ) : null}
+            </>
+          ) : null}
           {restaurante.distribuirMesas && garcons.length > 0 && semGarcom.length > 0 ? (
             <ThemedText type="small" themeColor="textSecondary">
-              Sem garçom: {semGarcom.map((m) => `mesa ${m.numero}`).join(', ')}. Os pedidos delas avisam toda a equipe.
+              Sem garçom: {resumoMesas(semGarcom)}. O pedido de mesa sem garçom avisa toda a equipe.
             </ThemedText>
           ) : null}
         </View>
@@ -197,4 +217,13 @@ export function MesasDaLoja({
       ))}
     </Cartao>
   );
+}
+
+/** "mesas 1, 2 e 3"; com muitas, só a quantidade ("12 mesas"). */
+function resumoMesas(mesas: Mesa[]) {
+  if (mesas.length === 0) return 'sem mesas';
+  if (mesas.length === 1) return `mesa ${mesas[0]!.numero}`;
+  if (mesas.length > 5) return `${mesas.length} mesas`;
+  const numeros = mesas.map((m) => m.numero);
+  return `mesas ${numeros.slice(0, -1).join(', ')} e ${numeros.at(-1)}`;
 }
