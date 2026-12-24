@@ -13,7 +13,7 @@ import {
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
-import { booleanoOpcional, fotoAnulavel, textoAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
+import { booleanoOpcional, inteiroAnulavel, fotoAnulavel, textoAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
 import { type Area, AREAS } from '@pedeai/shared';
 import { type Cargo, CARGOS, type DadosFuncionario, FuncionariosService } from './funcionarios.service.js';
 
@@ -29,11 +29,14 @@ export class FuncionariosController {
   @Get()
   async listar(@UsuarioAtual() u: Usuario) {
     // Pedidos e mesas usam a lista para escolher o garçom.
-    return this.funcionarios.listar(await this.cardapio.restauranteDoDono(u.id, 'pedidos', 'mesas'));
+    const lista = await this.funcionarios.listar(await this.cardapio.restauranteDoDono(u.id, 'pedidos', 'mesas'));
+    // O salário de cada um é só do dono.
+    if ((await this.cardapio.acesso(u.id))?.dono) return lista;
+    return lista.map(({ salarioCentavos: _salario, ...f }) => f);
   }
 
   /**
-   * Ex.: { "nome": "Ana", "cargo": "garcom", "comissaoPercentual": 10, "telefone": "27999990000" }.
+   * Ex.: { "nome": "Ana", "cargo": "garcom", "comissaoPercentual": 10, "salarioCentavos": 200000, "telefone": "27999990000" }.
    * Com uma função criada pelo dono: { "nome": "Rui", "cargo": "outro", "funcaoId": "…" }.
    */
   @Post()
@@ -49,6 +52,7 @@ export class FuncionariosController {
       areas: lerAreas(corpo) ?? null,
       endereco: textoAnulavel(corpo, 'endereco') ?? null,
       comissaoPercentual: lerComissao(corpo) ?? null,
+      salarioCentavos: inteiroAnulavel(corpo, 'salarioCentavos', 'O salário', 1) ?? null,
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl') ?? null,
       marcaMoto: textoAnulavel(corpo, 'marcaMoto') ?? null,
       modeloMoto: textoAnulavel(corpo, 'modeloMoto') ?? null,
@@ -72,6 +76,7 @@ export class FuncionariosController {
       areas: lerAreas(corpo),
       endereco: textoAnulavel(corpo, 'endereco'),
       comissaoPercentual: lerComissao(corpo),
+      salarioCentavos: inteiroAnulavel(corpo, 'salarioCentavos', 'O salário', 1),
       fotoUrl: fotoAnulavel(corpo, 'fotoUrl'),
       habilitado: booleanoOpcional(corpo, 'habilitado'),
       marcaMoto: textoAnulavel(corpo, 'marcaMoto'),

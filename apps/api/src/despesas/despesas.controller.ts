@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Use
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
+import { mesAtual } from '../comum/meses.js';
 import { inteiroOpcional, textoAnulavel, textoOpcional } from '../comum/validar.js';
 import { type CategoriaDespesa, type DadosDespesa, DespesasService } from './despesas.service.js';
 
@@ -24,8 +25,9 @@ export class DespesasController {
   /** Despesas de um mês (AAAA-MM; padrão: mês atual). */
   @Get()
   async listar(@UsuarioAtual() u: Usuario, @Query('mes') mes?: string) {
-    const atual = new Date(Date.now() - 3 * 3_600_000).toISOString().slice(0, 7);
-    return this.despesas.doMes(await this.loja(u), mes || atual);
+    const loja = await this.loja(u);
+    const dono = !!(await this.cardapio.acesso(u.id))?.dono;
+    return this.despesas.doMes(loja, mes || mesAtual(), dono);
   }
 
   @Post()

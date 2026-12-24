@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
   AREAS,
@@ -138,6 +138,8 @@ export class RestaurantesService {
     const uf = dados.uf?.toUpperCase();
     if (uf && !UFS.includes(uf)) throw new BadRequestException('Estado (UF) inválido.');
 
+    if (dono.papel === 'gestor')
+      throw new ForbiddenException('Sua conta é de gestor do PedeAí. Para cadastrar um restaurante, use outro celular.');
     const [existente] = await this.db.select().from(restaurantes).where(eq(restaurantes.donoId, dono.id)).limit(1);
     if (existente) throw new ConflictException('Você já cadastrou um restaurante.');
     const [mesmoCnpj] = await this.db.select().from(restaurantes).where(eq(restaurantes.cnpj, cnpj)).limit(1);

@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { esgotado } from '@pedeai/shared';
 
 /** O que o cliente pediu de um item. */
 export interface ItemSolicitado {
@@ -15,6 +16,8 @@ export interface ItemDoCardapio {
   precoCentavos: number;
   custoCentavos?: number | null;
   disponivel: boolean;
+  /** Unidades em estoque; null ou ausente = sem controle. */
+  estoque?: number | null;
   grupos: {
     id: string;
     nome: string;
@@ -34,6 +37,14 @@ export interface LinhaPrecificada {
   observacao: string | null;
 }
 
+/** Mensagem de quando o pedido leva mais unidades do que há em estoque. */
+export function faltaEstoque(nome: string, restam: number): string {
+  if (restam <= 0) return `"${nome}" acabou. Remova do pedido para continuar.`;
+  return restam === 1
+    ? `Só resta 1 unidade de "${nome}". Diminua a quantidade para continuar.`
+    : `Só restam ${restam} unidades de "${nome}". Diminua a quantidade para continuar.`;
+}
+
 export const MAX_QUANTIDADE = 50;
 export const MAX_LINHAS = 50;
 
@@ -49,13 +60,18 @@ export function precificar(
   if (solicitados.length > MAX_LINHAS) throw new BadRequestException('Pedido com itens demais.');
 
   const porId = new Map(cardapio.map((i) => [i.id, i]));
+  // O mesmo produto pode vir em mais de uma linha (com adicionais diferentes): o estoque vale para a soma.
+  const pedidas = new Map<string, number>();
+  for (const s of solicitados) pedidas.set(s.itemId, (pedidas.get(s.itemId) ?? 0) + s.quantidade);
   const linhas = solicitados.map((s): LinhaPrecificada => {
     const item = porId.get(s.itemId);
     if (!item) throw new BadRequestException('Um dos itens não existe mais no cardápio. Atualize o cardápio.');
-    if (!item.disponivel) throw new BadRequestException(`"${item.nome}" acabou. Remova do pedido para continuar.`);
+    if (!item.disponivel || esgotado(item)) throw new BadRequestException(`"${item.nome}" acabou. Remova do pedido para continuar.`);
     if (!Number.isInteger(s.quantidade) || s.quantidade < 1 || s.quantidade > MAX_QUANTIDADE) {
       throw new BadRequestException(`Quantidade inválida para "${item.nome}".`);
     }
+    if (item.estoque != null && pedidas.get(item.id)! > item.estoque)
+      throw new BadRequestException(faltaEstoque(item.nome, item.estoque));
 
     const escolhidos = new Set(s.adicionais);
     if (escolhidos.size !== s.adicionais.length) {

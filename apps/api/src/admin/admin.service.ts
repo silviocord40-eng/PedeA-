@@ -5,7 +5,7 @@ import {
   type StatusAssinatura,
   statusAssinatura,
 } from '@pedeai/shared';
-import { and, eq, gte, inArray, lt } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lt } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.js';
 import { assinaturas, entregadores, pedidos, restaurantes, usuarios } from '../db/schema.js';
 
@@ -135,7 +135,7 @@ export class AdminService {
       .slice(0, 10);
 
     const [clientesCadastrados, entregadoresAtivos] = await Promise.all([
-      this.db.select({ id: usuarios.id }).from(usuarios).where(eq(usuarios.papel, 'cliente')).then((l) => l.length),
+      this.db.select({ id: usuarios.id }).from(usuarios).where(and(eq(usuarios.papel, 'cliente'), isNull(usuarios.excluidoEm))).then((l) => l.length),
       ids.length
         ? this.db
             .select({ id: entregadores.id })

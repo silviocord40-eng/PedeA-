@@ -143,7 +143,7 @@ describe('programa de fidelidade', () => {
     await http()
       .post(`/restaurantes/meu/pedidos/${cancelado.body.id}/status`)
       .set('Authorization', dono)
-      .send({ status: 'cancelado' })
+      .send({ status: 'cancelado', motivo: 'Faltou ingrediente' })
       .expect(200);
 
     const p2 = await pedir([{ itemId: acai.body.id, quantidade: 1 }]);
@@ -178,7 +178,7 @@ describe('programa de fidelidade', () => {
     await http()
       .post(`/restaurantes/meu/pedidos/${guardado.body.id}/status`)
       .set('Authorization', dono)
-      .send({ status: 'cancelado' })
+      .send({ status: 'cancelado', motivo: 'Faltou ingrediente' })
       .expect(200);
 
     // Escolhe usar o brinde (usarBrindes com o produto): 1 açaí grátis (paga só a granola) + 1 pago.

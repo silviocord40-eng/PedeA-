@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, inArray } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
 import { DB, type Db } from '../db/db.js';
@@ -58,8 +58,11 @@ export class DespesasService {
     private readonly fornecedoresService: FornecedoresService,
   ) {}
 
-  /** Despesas que valem no mês (AAAA-MM): as fixas ativas e as avulsas daquele mês. */
-  async doMes(restauranteId: string, mes: string) {
+  /**
+   * Despesas que valem no mês (AAAA-MM): as fixas ativas e as avulsas daquele mês. Os salários vêm do cadastro dos
+   * profissionais; para quem não é o dono, aparecem somados numa linha só, sem o salário de cada um.
+   */
+  async doMes(restauranteId: string, mes: string, verSalarios = true) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new BadRequestException('Mês inválido. Use AAAA-MM.');
     const todas = await this.todas(restauranteId);
     const lista = todas
@@ -73,7 +76,7 @@ export class DespesasService {
     return {
       mes,
       totalCentavos: lista.reduce((t, d) => t + d.valorCentavos, 0),
-      despesas: lista.map((d) => {
+      despesas: (verSalarios ? lista : somarSalarios(lista)).map((d) => {
         const f = deles.find((x) => x.id === d.fornecedorId);
         return { ...publicar(d), fornecedor: f ? publicarFornecedor(f) : null };
       }),
@@ -91,6 +94,7 @@ export class DespesasService {
 
   async editar(restauranteId: string, id: string, mudancas: Partial<DadosDespesa>) {
     const atual = await this.doRestaurante(restauranteId, id);
+    naoEhSalario(atual);
     if (mudancas.fornecedorId && mudancas.fornecedorId !== atual.fornecedorId) {
       await this.fornecedoresService.doRestaurante(restauranteId, mudancas.fornecedorId);
     }
@@ -100,7 +104,7 @@ export class DespesasService {
   }
 
   async remover(restauranteId: string, id: string) {
-    await this.doRestaurante(restauranteId, id);
+    naoEhSalario(await this.doRestaurante(restauranteId, id));
     await this.db.delete(despesas).where(eq(despesas.id, id));
   }
 
@@ -114,7 +118,7 @@ export class DespesasService {
     const somar = (categoria: string, valor: number) =>
       porCategoria.set(categoria, (porCategoria.get(categoria) ?? 0) + valor);
     // Linhas do relatório: cada despesa fixa sai sozinha, pela descrição (aluguel, folha...);
-    // as avulsas são somadas por categoria.
+    // os salários dos profissionais saem somados, sem mostrar o de cada um; as avulsas são somadas por categoria.
     type Linha = { rotulo: string | null; categoria: string; tipo: 'fixa' | 'avulsa'; valor: number };
     const linhas = new Map<string, Linha>();
     const somarLinha = (chave: string, linha: Omit<Linha, 'valor'>, valor: number) => {
@@ -136,7 +140,7 @@ export class DespesasService {
       const valor = meses.filter((mes) => mes >= inicio && (!d.fimMes || mes <= d.fimMes)).length * d.valorCentavos;
       if (valor > 0) {
         somar(d.categoria, valor);
-        const rotulo = d.descricao.trim();
+        const rotulo = d.funcionarioId ? SALARIOS : d.descricao.trim();
         somarLinha(`fixa:${rotulo.toLocaleLowerCase('pt-BR')}`, { rotulo, categoria: d.categoria, tipo: 'fixa' }, valor);
       }
     }
@@ -170,6 +174,28 @@ export class DespesasService {
     if (!d) throw new NotFoundException('Despesa não encontrada.');
     return d;
   }
+}
+
+/** Nome da linha que junta os salários dos profissionais. */
+const SALARIOS = 'Salários da equipe';
+
+function somarSalarios(lista: Despesa[]): Despesa[] {
+  const salarios = lista.filter((d) => d.funcionarioId);
+  if (salarios.length === 0) return lista;
+  const junto = {
+    ...salarios[0]!,
+    id: 'salarios',
+    descricao: SALARIOS,
+    valorCentavos: salarios.reduce((t, d) => t + d.valorCentavos, 0),
+    data: salarios.map((d) => d.data).sort()[0]!,
+    fimMes: null,
+  };
+  return [junto, ...lista.filter((d) => !d.funcionarioId)];
+}
+
+function naoEhSalario(d: Despesa) {
+  if (d.funcionarioId)
+    throw new ConflictException('Este salário vem do cadastro do profissional. Para mudar, vá em Profissionais.');
 }
 
 function paraBanco(d: DadosDespesa) {
@@ -228,5 +254,7 @@ function publicar(d: Despesa) {
     fimMes: d.fimMes,
     fornecedorId: d.fornecedorId,
     numeroNf: d.numeroNf,
+    /** Lançada sozinha pelo cadastro do profissional: só muda em Profissionais. */
+    salario: !!d.funcionarioId,
   };
 }

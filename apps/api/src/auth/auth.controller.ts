@@ -2,11 +2,13 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Patch,
   Post,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import {
   pontoOpcional,
@@ -15,6 +17,7 @@ import {
   textoOpcional,
 } from '../comum/validar.js';
 import { AutenticadoGuard, UsuarioAtual } from './auth.guard.js';
+import { LimiteDeTentativas } from './limite-tentativas.js';
 import {
   type Acesso,
   AcessoAtual,
@@ -29,6 +32,7 @@ import {
 } from './auth.service.js';
 
 @Controller('auth')
+@UseInterceptors(LimiteDeTentativas)
 export class AuthController {
   constructor(private readonly auth: AuthService) {}
 
@@ -121,6 +125,15 @@ export class AuthController {
       typeof atual === 'string' && atual ? atual : undefined,
       senhaDoCorpo(corpo, 'novaSenha'),
     );
+  }
+
+  /** O cliente apaga a própria conta, com os dados pessoais dele: { senha }, se a conta tiver senha. */
+  @Delete('eu')
+  @HttpCode(204)
+  @UseGuards(AutenticadoGuard)
+  async excluirConta(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
+    const senha = (corpo as Record<string, unknown> | null | undefined)?.senha;
+    await this.auth.excluirConta(usuario, typeof senha === 'string' && senha ? senha : undefined);
   }
 
   /** Cadastro do cliente: { nome, endereco, complemento, latitude, longitude }. O celular é o do login. */

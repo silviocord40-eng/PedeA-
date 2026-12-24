@@ -40,11 +40,14 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   max,
+  ne,
   notInArray,
   or,
+  sql,
 } from 'drizzle-orm';
 import QRCode from 'qrcode';
 import type { Usuario } from '../auth/auth.service.js';
@@ -64,10 +67,12 @@ import {
   entregadores,
   funcionarios,
   historicoStatusPedido,
+  itensCardapio,
   itensPedido,
   mesas,
   pagamentos,
   pedidos,
+  pedidosExcluidos,
   restaurantes,
   usuarios,
 } from '../db/schema.js';
@@ -78,11 +83,13 @@ import {
 } from '../pagamentos/gateway.js';
 import {
   aplicarBrindes,
+  faltaEstoque,
   type ItemSolicitado,
   precificar,
 } from './precificar.js';
 
 type Pedido = typeof pedidos.$inferSelect;
+type Transacao = Parameters<Parameters<Db['transaction']>[0]>[0];
 const FINAIS: StatusPedido[] = ['recusado', 'entregue', 'servido', 'cancelado'];
 /** Brasília (UTC−3, sem horário de verão). */
 const FUSO_BRASILIA_MS = 3 * 60 * 60 * 1000;
@@ -91,6 +98,27 @@ export function diaDeBrasilia(instante: Date): string {
   return new Date(instante.getTime() - FUSO_BRASILIA_MS)
     .toISOString()
     .slice(0, 10);
+}
+
+/** Avisos do Asaas sobre o cartão do cliente que não terminam o pagamento. */
+const SITUACAO_DO_CARTAO: Record<string, 'falhou' | 'em_analise' | undefined> = {
+  PAYMENT_CREDIT_CARD_CAPTURE_REFUSED: 'falhou',
+  PAYMENT_REPROVED_BY_RISK_ANALYSIS: 'falhou',
+  PAYMENT_AWAITING_RISK_ANALYSIS: 'em_analise',
+};
+
+/** Número curto do pedido, como aparece para o cliente e no painel. */
+const numeroDoPedido = (id: string) => id.slice(0, 4).toUpperCase();
+
+/** "2x X-Burguer, 1x Suco". */
+const textoDosItens = (itens: { nome: string; quantidade: number }[]) =>
+  itens.map((i) => `${i.quantidade}x ${i.nome}`).join(', ');
+
+/** Unidades por produto, sempre na mesma ordem: dois pedidos ao mesmo tempo não travam um ao outro no banco. */
+function somarPorItem(linhas: { itemId: string | null; quantidade: number }[]): [string, number][] {
+  const soma = new Map<string, number>();
+  for (const l of linhas) if (l.itemId) soma.set(l.itemId, (soma.get(l.itemId) ?? 0) + l.quantidade);
+  return [...soma].sort(([a], [b]) => a.localeCompare(b));
 }
 
 @Injectable()
@@ -331,7 +359,10 @@ export class PedidosService {
       });
       // Pago na entrega: o pedido já chega ao restaurante, com a comanda para o caixa.
       // Pago pelo app: a comanda abre quando o pagamento for confirmado.
-      if (p.status !== 'aguardando_pagamento') await this.comandas.abrir(tx, p);
+      if (p.status !== 'aguardando_pagamento') {
+        await this.comandas.abrir(tx, p);
+        await this.baixarEstoque(tx, p.id);
+      }
       // O cadastro do cliente guarda o nome e o último endereço: no próximo pedido, já vem preenchido.
       // Só com o celular, o pedido não troca o que já estava salvo (só completa o que faltava).
       // Fora de casa, o endereço é só deste pedido: o da casa continua salvo.
@@ -439,7 +470,7 @@ export class PedidosService {
     const [u] = await this.db
       .select({ id: usuarios.id })
       .from(usuarios)
-      .where(eq(usuarios.id, lido.id))
+      .where(and(eq(usuarios.id, lido.id), isNull(usuarios.excluidoEm)))
       .limit(1);
     return u?.id ?? null;
   }
@@ -545,6 +576,7 @@ export class PedidosService {
         usuarioId: origem.usuarioId ?? null,
       });
       await this.comandas.abrir(tx, p);
+      await this.baixarEstoque(tx, p.id);
       return p;
     });
     // Quem lançou o pedido pelo painel não precisa ser avisado do que acabou de lançar.
@@ -552,6 +584,61 @@ export class PedidosService {
     // Vai direto para a cozinha: o restaurante não precisa aceitar.
     await this.mudarStatus(pedido, 'aceito', 'sistema');
     return this.detalhe(pedido.id);
+  }
+
+  // ---------- Estoque ----------
+
+  /**
+   * Tira do estoque as unidades do pedido (só dos produtos com controle de estoque). Dois clientes pedindo a última
+   * unidade ao mesmo tempo: só o primeiro leva, e o outro pedido nem é criado. `jaPago` é o pedido que o cliente
+   * acabou de pagar pelo app: entra mesmo que o estoque tenha acabado nesse meio-tempo, e o estoque fica negativo
+   * para o restaurante ver.
+   */
+  private async baixarEstoque(tx: Transacao, pedidoId: string, jaPago = false) {
+    const linhas = await tx
+      .select({ id: itensPedido.id, itemId: itensPedido.itemId, quantidade: itensPedido.quantidade })
+      .from(itensPedido)
+      .where(and(eq(itensPedido.pedidoId, pedidoId), eq(itensPedido.estoqueBaixado, false)));
+    for (const [itemId, quantidade] of somarPorItem(linhas)) {
+      const [baixado] = await tx
+        .update(itensCardapio)
+        .set({ estoque: sql`${itensCardapio.estoque} - ${quantidade}` })
+        .where(
+          and(
+            eq(itensCardapio.id, itemId),
+            isNotNull(itensCardapio.estoque),
+            ...(jaPago ? [] : [gte(itensCardapio.estoque, quantidade)]),
+          ),
+        )
+        .returning({ id: itensCardapio.id });
+      if (!baixado) {
+        const [item] = await tx
+          .select({ nome: itensCardapio.nome, estoque: itensCardapio.estoque })
+          .from(itensCardapio)
+          .where(eq(itensCardapio.id, itemId));
+        if (item && item.estoque !== null) throw new ConflictException(faltaEstoque(item.nome, item.estoque));
+        continue; // produto sem controle de estoque
+      }
+      await tx
+        .update(itensPedido)
+        .set({ estoqueBaixado: true })
+        .where(and(eq(itensPedido.pedidoId, pedidoId), eq(itensPedido.itemId, itemId)));
+    }
+  }
+
+  /** Pedido recusado, cancelado ou excluído: as unidades que ele tirou voltam para o estoque, uma vez só. */
+  private async devolverEstoque(tx: Transacao, pedidoId: string) {
+    const linhas = await tx
+      .update(itensPedido)
+      .set({ estoqueBaixado: false })
+      .where(and(eq(itensPedido.pedidoId, pedidoId), eq(itensPedido.estoqueBaixado, true)))
+      .returning({ itemId: itensPedido.itemId, quantidade: itensPedido.quantidade });
+    for (const [itemId, quantidade] of somarPorItem(linhas)) {
+      await tx
+        .update(itensCardapio)
+        .set({ estoque: sql`${itensCardapio.estoque} + ${quantidade}` })
+        .where(and(eq(itensCardapio.id, itemId), isNotNull(itensCardapio.estoque)));
+    }
   }
 
   // ---------- Pagamento ----------
@@ -615,7 +702,12 @@ export class PedidosService {
     pedidoId: string,
     para: StatusPedido,
     usuarioId: string,
-    extras: { entregadorId?: string; codigoEntrega?: string } = {},
+    extras: {
+      entregadorId?: string;
+      codigoEntrega?: string;
+      /** Obrigatório para recusar ou cancelar. */
+      motivo?: string;
+    } = {},
   ) {
     const pedido = await this.buscar(pedidoId);
     if (pedido.restauranteId !== restauranteId)
@@ -627,15 +719,16 @@ export class PedidosService {
       );
     if (para === 'entregue' && pedido.status === 'em_rota')
       conferirCodigo(pedido, extras.codigoEntrega);
-    await this.mudarStatus(pedido, para, 'restaurante', usuarioId);
+    await this.mudarStatus(pedido, para, 'restaurante', usuarioId, {}, extras.motivo);
     return this.detalhe(pedido.id);
   }
 
   /**
-   * O dono apaga de vez um pedido, com a comanda, os itens, o histórico e a cobrança dele.
+   * Apaga de vez um pedido, com a comanda, os itens, o histórico e a cobrança dele. Fica só um resumo na lista de
+   * cancelados e excluídos, com o motivo e quem excluiu. É do dono ou de quem ele liberou (área "excluir").
    * Pedido pago pelo app e ainda não estornado não pode ser apagado: cancele antes, para o cliente receber o estorno.
    */
-  async excluirComoDono(restauranteId: string, pedidoId: string) {
+  async excluirComoRestaurante(restauranteId: string, pedidoId: string, motivo: string, usuarioId: string) {
     const pedido = await this.buscar(pedidoId);
     if (pedido.restauranteId !== restauranteId)
       throw new NotFoundException('Pedido não encontrado.');
@@ -657,8 +750,94 @@ export class PedidosService {
       );
     }
     // Comanda, itens, histórico e cobrança saem junto (on delete cascade).
-    await this.db.delete(pedidos).where(eq(pedidos.id, pedido.id));
+    const itens = await this.db
+      .select({ nome: itensPedido.nome, quantidade: itensPedido.quantidade })
+      .from(itensPedido)
+      .where(eq(itensPedido.pedidoId, pedido.id));
+    const comanda = (await this.comandas.dosPedidos([pedido.id])).get(pedido.id);
+    await this.db.transaction(async (tx) => {
+      await this.devolverEstoque(tx, pedido.id);
+      const [apagado] = await tx.delete(pedidos).where(eq(pedidos.id, pedido.id)).returning({ id: pedidos.id });
+      if (!apagado) throw new NotFoundException('Pedido não encontrado.');
+      await tx.insert(pedidosExcluidos).values({
+        restauranteId,
+        numero: numeroDoPedido(pedido.id),
+        comandaNumero: comanda?.numero ?? null,
+        modo: pedido.modo,
+        status: pedido.status,
+        totalCentavos: pedido.totalCentavos,
+        itensTexto: textoDosItens(itens),
+        motivo,
+        usuarioId,
+        pedidoCriadoEm: pedido.criadoEm,
+      });
+    });
     this.notificacoes.aoMudarPedido(pedido);
+  }
+
+  /**
+   * Pedidos recusados, cancelados e excluídos nos últimos `dias`, do mais recente para o mais antigo: o que foi, o
+   * motivo, quem fez e quando. Pagamento pelo app que não foi concluído não entra (o pedido não chegou à loja).
+   */
+  async canceladosEExcluidos(restauranteId: string, dias: number) {
+    const desde = new Date(Date.now() - dias * 24 * 60 * 60 * 1000);
+    const [cancelados, excluidos] = await Promise.all([
+      this.db
+        .select({ h: historicoStatusPedido, pedido: pedidos, quem: usuarios.nome })
+        .from(historicoStatusPedido)
+        .innerJoin(pedidos, eq(pedidos.id, historicoStatusPedido.pedidoId))
+        .leftJoin(usuarios, eq(usuarios.id, historicoStatusPedido.usuarioId))
+        .where(
+          and(
+            eq(pedidos.restauranteId, restauranteId),
+            inArray(historicoStatusPedido.para, ['recusado', 'cancelado']),
+            ne(historicoStatusPedido.de, 'aguardando_pagamento'),
+            gte(historicoStatusPedido.criadoEm, desde),
+          ),
+        )
+        .orderBy(desc(historicoStatusPedido.criadoEm))
+        .limit(200),
+      this.db
+        .select({ e: pedidosExcluidos, quem: usuarios.nome })
+        .from(pedidosExcluidos)
+        .leftJoin(usuarios, eq(usuarios.id, pedidosExcluidos.usuarioId))
+        .where(and(eq(pedidosExcluidos.restauranteId, restauranteId), gte(pedidosExcluidos.criadoEm, desde)))
+        .orderBy(desc(pedidosExcluidos.criadoEm))
+        .limit(200),
+    ]);
+    const ids = cancelados.map((c) => c.pedido.id);
+    const [itens, comandas] = await Promise.all([
+      ids.length ? this.db.select().from(itensPedido).where(inArray(itensPedido.pedidoId, ids)) : [],
+      this.comandas.dosPedidos(ids),
+    ]);
+    return [
+      ...cancelados.map(({ h, pedido, quem }) => ({
+        id: h.id,
+        tipo: h.para as 'recusado' | 'cancelado',
+        numero: numeroDoPedido(pedido.id),
+        comandaNumero: comandas.get(pedido.id)?.numero ?? null,
+        modo: pedido.modo,
+        totalCentavos: pedido.totalCentavos,
+        itens: textoDosItens(itens.filter((i) => i.pedidoId === pedido.id)),
+        motivo: h.motivo,
+        quem: h.ator === 'cliente' ? 'Cliente' : h.ator === 'sistema' ? 'PedeAí' : (quem ?? null),
+        em: h.criadoEm,
+        pedidoCriadoEm: pedido.criadoEm,
+      })),
+      ...excluidos.map(({ e, quem }) => ({
+        id: e.id,
+        tipo: 'excluido' as const,
+        numero: e.numero,
+        comandaNumero: e.comandaNumero,
+        modo: e.modo,
+        totalCentavos: e.totalCentavos,
+        itens: e.itensTexto,
+        motivo: e.motivo as string | null,
+        quem,
+        em: e.criadoEm,
+        pedidoCriadoEm: e.pedidoCriadoEm,
+      })),
+    ].sort((a, b) => b.em.getTime() - a.em.getTime());
   }
 
   /** Cliente só pode cancelar enquanto não pagou. */
@@ -718,6 +897,7 @@ export class PedidosService {
     ator: Ator,
     usuarioId?: string,
     campos: Partial<Pedido> = {},
+    motivo?: string,
   ) {
     if (!podeTransicionar(pedido.modo, pedido.status, para, ator)) {
       const erro = new TransicaoInvalidaError(
@@ -750,10 +930,16 @@ export class PedidosService {
       para,
       ator,
       usuarioId: usuarioId ?? null,
+      motivo: motivo ?? null,
     });
-    if (para === 'pago') await this.comandas.abrir(this.db, atualizado);
-    if (para === 'recusado' || para === 'cancelado')
+    if (para === 'pago') {
+      await this.comandas.abrir(this.db, atualizado);
+      await this.db.transaction((tx) => this.baixarEstoque(tx, pedido.id, true));
+    }
+    if (para === 'recusado' || para === 'cancelado') {
       await this.comandas.cancelarDoPedido(pedido.id);
+      await this.db.transaction((tx) => this.devolverEstoque(tx, pedido.id));
+    }
     this.notificacoes.aoMudarStatus(atualizado, para, ator);
 
     if (
@@ -919,7 +1105,7 @@ export class PedidosService {
       totalCentavos: lista.reduce((s, p) => s + p.taxaEntregaCentavos, 0),
       entregas: lista.map((p) => ({
         ...p,
-        numero: p.id.slice(0, 4).toUpperCase(),
+        numero: numeroDoPedido(p.id),
       })),
     };
   }
@@ -992,7 +1178,7 @@ export class PedidosService {
       ),
       entregas: lista.map((p) => ({
         ...p,
-        numero: p.id.slice(0, 4).toUpperCase(),
+        numero: numeroDoPedido(p.id),
       })),
     };
   }
@@ -1204,17 +1390,30 @@ export class PedidosService {
       .where(and(...condicoes))
       .orderBy(ativos ? asc(pedidos.criadoEm) : desc(pedidos.criadoEm))
       .limit(100);
-    const [comItens, doPedido, cozinha] = await Promise.all([
+    const [comItens, doPedido, cozinha, motivos] = await Promise.all([
       this.comItens(lista),
       this.comandas.dosPedidos(lista.map((p) => p.id)),
       this.dadosDaCozinha(lista),
+      this.motivosDosCancelados(lista),
     ]);
     return comItens.map((p) => ({
       ...p,
       comanda: doPedido.get(p.id) ?? null,
       mesaNumero: cozinha.mesas.get(p.id) ?? null,
       statusDesde: cozinha.desde.get(p.id) ?? p.criadoEm,
+      motivoCancelamento: motivos.get(p.id) ?? null,
     }));
+  }
+
+  /** Por que cada pedido recusado ou cancelado pelo restaurante saiu. Só vai para o painel, nunca para o cliente. */
+  private async motivosDosCancelados(lista: Pedido[]) {
+    const ids = lista.filter((p) => p.status === 'recusado' || p.status === 'cancelado').map((p) => p.id);
+    if (ids.length === 0) return new Map<string, string>();
+    const linhas = await this.db
+      .select({ pedidoId: historicoStatusPedido.pedidoId, motivo: historicoStatusPedido.motivo })
+      .from(historicoStatusPedido)
+      .where(and(inArray(historicoStatusPedido.pedidoId, ids), isNotNull(historicoStatusPedido.motivo)));
+    return new Map(linhas.map((l) => [l.pedidoId, l.motivo!]));
   }
 
   /**
@@ -1354,7 +1553,7 @@ export class PedidosService {
     } = p;
     return {
       ...resto,
-      numero: p.id.slice(0, 4).toUpperCase(),
+      numero: numeroDoPedido(p.id),
       ...(comCodigoEntrega ? { codigoEntrega } : {}),
     };
   }
@@ -1758,7 +1957,8 @@ export class PedidosService {
 
   /**
    * Webhook do Asaas (configurado no painel do Asaas, em Integrações > Webhooks). Confere o token do cabeçalho
-   * "asaas-access-token" e libera o pedido quando o Pix cai ou o cartão é aprovado. Responde 200 para tudo
+   * "asaas-access-token" e libera o pedido quando o Pix cai ou o cartão é aprovado; cartão recusado ou em análise
+   * aparece para o cliente na tela do pedido, que pode tentar de novo. Responde 200 para tudo
    * que não é com o PedeAí: se responder erro, o Asaas para de mandar os próximos avisos.
    */
   async webhookAsaas(
@@ -1786,6 +1986,22 @@ export class PedidosService {
           `Webhook ${evento} de uma cobrança que não é de pedido: ${gatewayId}.`,
         );
       }
+    }
+    const situacao = SITUACAO_DO_CARTAO[evento];
+    if (gatewayId && situacao) {
+      const [mudou] = await this.db
+        .update(pagamentos)
+        .set({ status: situacao })
+        .where(
+          and(
+            eq(pagamentos.gateway, 'asaas'),
+            eq(pagamentos.gatewayId, gatewayId),
+            // Os avisos podem chegar fora de ordem: o que já foi pago ou estornado não volta atrás.
+            inArray(pagamentos.status, ['pendente', 'falhou', 'em_analise']),
+          ),
+        )
+        .returning({ pedidoId: pagamentos.pedidoId });
+      if (mudou) this.notificacoes.aoMudarPedido(await this.buscar(mudou.pedidoId));
     }
     return { recebido: true };
   }

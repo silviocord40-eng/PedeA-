@@ -92,6 +92,14 @@ function lerUsarBrindes(corpo: unknown): string[] | undefined {
   return lista as string[];
 }
 
+/** Motivo de recusar, cancelar ou excluir um pedido: obrigatório, em poucas palavras. */
+function lerMotivo(corpo: unknown): string {
+  const motivo = textoOpcional(corpo, 'motivo');
+  if (!motivo || motivo.length < 3)
+    throw new BadRequestException('Informe o motivo. Se o app não perguntou, atualize a página e tente de novo.');
+  return motivo.slice(0, 300);
+}
+
 const STATUS_DO_RESTAURANTE: StatusPedido[] = [
   'aceito',
   'recusado',
@@ -331,7 +339,7 @@ export class RestaurantePedidosController {
   }
 
   /**
-   * Ex.: { "status": "aceito" }.
+   * Ex.: { "status": "aceito" }. Para recusar ou cancelar: { "status": "cancelado", "motivo": "Acabou o gás" }.
    * "Saiu para entrega" (em_rota) não passa por aqui: só o entregador marca, em POST /entregador/entregas/:id/saiu.
    * Para confirmar a entrega: { "status": "entregue", "codigoEntrega": "1234" } (o código que o cliente informa).
    */
@@ -363,6 +371,8 @@ export class RestaurantePedidosController {
           ? (['pedidos', 'mesas'] as const)
           : (['pedidos'] as const)),
     );
+    // Recusar e cancelar pedem o motivo, que fica na lista de cancelados do dono.
+    const motivo = status === 'recusado' || status === 'cancelado' ? lerMotivo(corpo) : undefined;
     return this.pedidos.mudarStatusComoRestaurante(
       restauranteId,
       id,
@@ -371,18 +381,28 @@ export class RestaurantePedidosController {
       {
         entregadorId: textoOpcional(corpo, 'entregadorId'),
         codigoEntrega: textoOpcional(corpo, 'codigoEntrega'),
+        motivo,
       },
     );
   }
 
-  /** Só o dono: apaga de vez o pedido e a comanda dele (o app pede confirmação antes). */
+  /** Recusados, cancelados e excluídos nos últimos dias (padrão 30), com motivo e quem fez. Só o dono vê. */
+  @Get('pedidos/cancelados')
+  async cancelados(@UsuarioAtual() u: Usuario, @Query('dias') dias?: string) {
+    const n = dias ? Number(dias) : 30;
+    if (!Number.isInteger(n) || n < 1 || n > 366) throw new BadRequestException('Período inválido.');
+    return this.pedidos.canceladosEExcluidos(await this.cardapio.restauranteDoDono(u.id), n);
+  }
+
+  /**
+   * Apaga de vez o pedido e a comanda dele: { "motivo": "Pedido repetido" } (o app pede confirmação antes).
+   * É do dono, ou do profissional que ele liberou em "Excluir pedidos".
+   */
   @Delete('pedidos/:id')
   @HttpCode(204)
-  async excluir(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
-    await this.pedidos.excluirComoDono(
-      await this.cardapio.restauranteDoDono(u.id),
-      id,
-    );
+  async excluir(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    const restauranteId = await this.cardapio.restauranteDoDono(u.id, 'excluir');
+    await this.pedidos.excluirComoRestaurante(restauranteId, id, lerMotivo(corpo), u.id);
   }
 
   /** Troca o garçom de um pedido de mesa. Ex.: { "garcomId": "..." } ou { "garcomId": null }. */

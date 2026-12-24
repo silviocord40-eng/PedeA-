@@ -167,7 +167,7 @@ describe('taxa de entrega por distância', () => {
     // Sem ponto no mapa (e sem Google para achar o endereço), não dá para medir.
     await pedir({ endereco: 'Rua D, 40' }).expect(400);
     // Retirada continua sem taxa.
-    const r = await pedir({ tipo: 'retirada' }).expect(201);
+    const r = await pedir({ tipo: 'retirada', formaPagamento: 'debito' }).expect(201);
     expect(r.body.taxaEntregaCentavos).toBe(0);
   });
 

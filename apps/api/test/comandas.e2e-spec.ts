@@ -80,7 +80,7 @@ describe('comanda de cada pedido para o caixa', () => {
     const daComanda = async (pedidoId: string) => (await comandas()).comandas.find((c) => c.pedido.id === pedidoId)!;
     const status = async (pedidoId: string, ...lista: string[]) => {
       for (const s of lista) {
-        await http().post(`/restaurantes/meu/pedidos/${pedidoId}/status`).set('Authorization', dono).send({ status: s }).expect(200);
+        await http().post(`/restaurantes/meu/pedidos/${pedidoId}/status`).set('Authorization', dono).send({ status: s, motivo: 'Cliente desistiu' }).expect(200);
       }
     };
     return { dono, itemId: item.body.id as string, pedir, comandas, daComanda, status };
@@ -192,7 +192,7 @@ describe('comanda de cada pedido para o caixa', () => {
     });
   });
 
-  it('só o dono exclui um pedido, e a comanda sai junto; pedido pago pelo app precisa ser cancelado antes', async () => {
+  it('sem o dono liberar, só ele exclui um pedido, e a comanda sai junto; pedido pago pelo app precisa ser cancelado antes', async () => {
     const { dono, pedir, comandas, status } = await preparar();
     const dinheiro = await pedir({ formaPagamento: 'dinheiro' });
     const pix = await pedir({ formaPagamento: 'pix' });
@@ -214,24 +214,24 @@ describe('comanda de cada pedido para o caixa', () => {
       .set('Authorization', outro)
       .send({ nome: 'Outra Loja', cnpj: '11.444.777/0001-61', telefone: '27955550072', endereco: 'Rua B, 2' })
       .expect(201);
-    await http().delete(`/restaurantes/meu/pedidos/${dinheiro.body.id}`).set('Authorization', outro).expect(404);
+    await http().delete(`/restaurantes/meu/pedidos/${dinheiro.body.id}`).set('Authorization', outro).send({ motivo: 'Pedido repetido' }).expect(404);
 
-    await http().delete(`/restaurantes/meu/pedidos/${dinheiro.body.id}`).set('Authorization', dono).expect(204);
+    await http().delete(`/restaurantes/meu/pedidos/${dinheiro.body.id}`).set('Authorization', dono).send({ motivo: 'Pedido repetido' }).expect(204);
     expect((await comandas()).comandas.map((c) => c.pedido.id)).toEqual([pix.body.id]);
     const painel = await http().get('/restaurantes/meu/pedidos?todos=sim').set('Authorization', dono).expect(200);
     expect(painel.body.map((p: { id: string }) => p.id)).not.toContain(dinheiro.body.id);
-    await http().delete(`/restaurantes/meu/pedidos/${dinheiro.body.id}`).set('Authorization', dono).expect(404);
+    await http().delete(`/restaurantes/meu/pedidos/${dinheiro.body.id}`).set('Authorization', dono).send({ motivo: 'Pedido repetido' }).expect(404);
 
     // Pago pelo app: cancelar estorna, e só então dá para excluir.
-    await http().delete(`/restaurantes/meu/pedidos/${pix.body.id}`).set('Authorization', dono).expect(409);
+    await http().delete(`/restaurantes/meu/pedidos/${pix.body.id}`).set('Authorization', dono).send({ motivo: 'Pedido repetido' }).expect(409);
     await status(pix.body.id, 'cancelado');
-    await http().delete(`/restaurantes/meu/pedidos/${pix.body.id}`).set('Authorization', dono).expect(204);
+    await http().delete(`/restaurantes/meu/pedidos/${pix.body.id}`).set('Authorization', dono).send({ motivo: 'Pedido repetido' }).expect(204);
     expect((await comandas()).comandas).toHaveLength(0);
 
     // Pedido pago e já entregue não pode ser excluído.
     const retirado = await pedir({ formaPagamento: 'debito', tipo: 'retirada' });
     await status(retirado.body.id, 'em_preparo', 'pronto', 'entregue');
-    const negado = await http().delete(`/restaurantes/meu/pedidos/${retirado.body.id}`).set('Authorization', dono).expect(409);
+    const negado = await http().delete(`/restaurantes/meu/pedidos/${retirado.body.id}`).set('Authorization', dono).send({ motivo: 'Pedido repetido' }).expect(409);
     expect(negado.body.message).toBe('Pedido pago e já entregue não pode ser excluído.');
   });
 

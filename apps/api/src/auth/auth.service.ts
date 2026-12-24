@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Inject,
@@ -17,13 +18,18 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { normalizarTelefone } from '@pedeai/shared';
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNull, notInArray } from 'drizzle-orm';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
 import {
   codigosLogin,
+  dispositivos,
+  enderecos,
   entregadores,
   funcionarios,
+  gestores,
+  itensPedido,
+  pedidos,
   usuarios,
 } from '../db/schema.js';
 import { mascararEndereco, primeiroNome } from './acesso.js';
@@ -74,6 +80,7 @@ export function publicarUsuario(u: Usuario) {
     senhaTravadaAte: _trava,
     cpf: _cpf,
     gatewayClienteId: _gateway,
+    excluidoEm: _excluido,
     ...resto
   } = u;
   return { ...resto, temSenha: !!u.senhaHash, temCpf: !!u.cpf };
@@ -501,5 +508,76 @@ export class AuthService {
       .where(eq(usuarios.id, usuario.id))
       .returning();
     return publicarUsuario(atualizado!);
+  }
+
+  /**
+   * O cliente apaga a própria conta: saem o nome, o celular, o CPF, os endereços e a senha, do cadastro e dos
+   * pedidos. Os pedidos continuam nos números do restaurante, sem dizer de quem foram. Não dá para desfazer; o
+   * mesmo celular pode se cadastrar de novo, do zero.
+   */
+  async excluirConta(usuario: Usuario, senha: string | undefined) {
+    if (usuario.papel !== 'cliente')
+      throw new ForbiddenException(
+        'Esta conta é usada no trabalho (restaurante, equipe ou entregas). Para apagá-la, fale com o PedeAí.',
+      );
+    if (usuario.senhaHash) {
+      if (!senha) throw new BadRequestException('Informe sua senha para excluir a conta.');
+      await this.conferirSenha(
+        usuario as Usuario & { senhaHash: string },
+        senha,
+        new UnauthorizedException('A senha está errada.'),
+      );
+    }
+    await this.db.transaction(async (tx) => {
+      const [emAndamento] = await tx
+        .select({ id: pedidos.id })
+        .from(pedidos)
+        .where(
+          and(
+            eq(pedidos.clienteId, usuario.id),
+            notInArray(pedidos.status, ['recusado', 'entregue', 'servido', 'cancelado']),
+          ),
+        )
+        .limit(1);
+      if (emAndamento)
+        throw new ConflictException('Você tem um pedido em andamento. Espere ele terminar para excluir a conta.');
+      const dele = tx.select({ id: pedidos.id }).from(pedidos).where(eq(pedidos.clienteId, usuario.id));
+      await tx.update(itensPedido).set({ observacao: null }).where(inArray(itensPedido.pedidoId, dele));
+      await tx
+        .update(pedidos)
+        .set({
+          clienteId: null,
+          nomeCliente: null,
+          telefoneCliente: null,
+          enderecoId: null,
+          enderecoEntrega: null,
+          complementoEntrega: null,
+          latitudeEntrega: null,
+          longitudeEntrega: null,
+          observacao: null,
+          avaliacaoObservacao: null,
+        })
+        .where(eq(pedidos.clienteId, usuario.id));
+      await tx.delete(enderecos).where(eq(enderecos.usuarioId, usuario.id));
+      await tx.delete(gestores).where(eq(gestores.usuarioId, usuario.id));
+      await tx.delete(dispositivos).where(eq(dispositivos.usuarioId, usuario.id));
+      await tx.delete(codigosLogin).where(eq(codigosLogin.telefone, usuario.telefone));
+      await tx
+        .update(usuarios)
+        .set({
+          nome: 'Conta excluída',
+          telefone: `excluido:${usuario.id}`,
+          email: null,
+          senhaHash: null,
+          endereco: null,
+          complemento: null,
+          latitude: null,
+          longitude: null,
+          cpf: null,
+          gatewayClienteId: null,
+          excluidoEm: new Date(),
+        })
+        .where(eq(usuarios.id, usuario.id));
+    });
   }
 }
