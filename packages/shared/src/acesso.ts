@@ -22,7 +22,8 @@ export const ROTULO_AREA: Record<Area, string> = {
   pedidos: 'Acompanhar pedidos',
   /** Painel da cozinha: pedidos a produzir e em produção, com o tempo de cada um. Só começa o preparo e marca como pronto. */
   cozinha: 'Painel da cozinha',
-  mesas: 'Mesas e QR Code',
+  /** Com a loja no modo Balcão e delivery, é também quem lança as vendas do balcão. */
+  mesas: 'Mesas e vendas no balcão',
   /** Comandas de cada pedido: o caixa recebe e fecha. */
   caixa: 'Caixa (fechar comandas)',
   cardapio: 'Cardápio',

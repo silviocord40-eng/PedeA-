@@ -128,6 +128,12 @@ describe('pagamento na entrega (dinheiro e débito)', () => {
     expect(proximosStatus('retirada', 'recebido', 'restaurante')).toEqual(['aceito', 'recusado', 'cancelado']);
   });
 
+  it('balcão: vai para a cozinha, termina entregue e nunca pede estorno', () => {
+    expect(statusInicial('balcao')).toBe('recebido');
+    expect(proximosStatus('balcao', 'pronto', 'restaurante')).toEqual(['entregue']);
+    expect(exigeEstorno('balcao', 'aceito', 'cancelado')).toBe(false);
+  });
+
   it('pagaNaEntrega', () => {
     expect(pagaNaEntrega('dinheiro')).toBe(true);
     expect(pagaNaEntrega('debito')).toBe(true);

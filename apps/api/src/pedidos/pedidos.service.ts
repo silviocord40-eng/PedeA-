@@ -522,6 +522,51 @@ export class PedidosService {
     });
   }
 
+  /**
+   * Venda no balcão: a equipe lança o pedido de quem está na loja, sem mesa. Abre a comanda para o caixa receber e
+   * vai para a cozinha, ou já nasce entregue quando o cliente levou o produto na hora.
+   */
+  async lancarNoBalcao(
+    restauranteId: string,
+    dados: { itens: ItemSolicitado[]; nome?: string; observacao?: string; entregue: boolean },
+    usuarioId: string,
+  ) {
+    const loja = await this.cardapio.lojaVisivel(restauranteId);
+    if (!loja.atendeBalcao)
+      throw new ConflictException('Ligue "Balcão e delivery" em Minha loja para lançar vendas no balcão.');
+    const { linhas, subtotalCentavos } = precificar(dados.itens, await this.itensDoCardapio(loja.id));
+    const pedido = await this.db.transaction(async (tx) => {
+      const [p] = await tx
+        .insert(pedidos)
+        .values({
+          restauranteId: loja.id,
+          modo: 'balcao',
+          status: dados.entregue ? 'entregue' : statusInicial('balcao'),
+          nomeCliente: dados.nome ?? null,
+          subtotalCentavos,
+          totalCentavos: subtotalCentavos,
+          observacao: dados.observacao ?? null,
+        })
+        .returning();
+      await tx.insert(itensPedido).values(linhas.map((l) => ({ ...l, pedidoId: p.id })));
+      await tx
+        .insert(historicoStatusPedido)
+        .values({ pedidoId: p.id, para: p.status, ator: 'restaurante', usuarioId });
+      await this.comandas.abrir(tx, p);
+      await this.baixarEstoque(tx, p.id);
+      return p;
+    });
+    if (dados.entregue) this.notificacoes.aoMudarPedido(pedido);
+    else {
+      this.notificacoes.aoMudarStatus(pedido, 'recebido', 'restaurante', usuarioId);
+      await this.mudarStatus(pedido, 'aceito', 'sistema');
+    }
+    return {
+      ...(await this.detalhe(pedido.id)),
+      comanda: (await this.comandas.dosPedidos([pedido.id])).get(pedido.id) ?? null,
+    };
+  }
+
   private exigirAtendimentoNasMesas(loja: typeof restaurantes.$inferSelect) {
     if (!loja.atendeMesas)
       throw new ConflictException('O restaurante não está atendendo nas mesas no momento.');
@@ -815,7 +860,10 @@ export class PedidosService {
     if (pedido.restauranteId !== restauranteId)
       throw new NotFoundException('Pedido não encontrado.');
     // Pedido que já chegou ao cliente (entregue, retirado ou servido na mesa) fica no caixa e nos relatórios.
-    if (pedido.status === 'entregue' || pedido.status === 'servido')
+    // A venda do balcão que nasce entregue ainda pode sair enquanto o caixa não recebeu (ex.: item lançado errado).
+    const comanda = (await this.comandas.dosPedidos([pedido.id])).get(pedido.id);
+    const balcaoSemReceber = pedido.modo === 'balcao' && comanda?.situacao === 'aberta';
+    if ((pedido.status === 'entregue' || pedido.status === 'servido') && !balcaoSemReceber)
       throw new ConflictException(
         'Pedido pago e já entregue não pode ser excluído.',
       );
@@ -839,7 +887,6 @@ export class PedidosService {
       .select({ nome: itensPedido.nome, quantidade: itensPedido.quantidade })
       .from(itensPedido)
       .where(eq(itensPedido.pedidoId, pedido.id));
-    const comanda = (await this.comandas.dosPedidos([pedido.id])).get(pedido.id);
     await this.db.transaction(async (tx) => {
       await this.devolverEstoque(tx, pedido.id);
       const [apagado] = await tx.delete(pedidos).where(eq(pedidos.id, pedido.id)).returning({ id: pedidos.id });

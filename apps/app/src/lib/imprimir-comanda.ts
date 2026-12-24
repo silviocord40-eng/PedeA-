@@ -26,6 +26,7 @@ const celular = (tel: string) => {
 function tituloModo(p: Pedido) {
   if (p.modo === 'mesa') return `MESA${p.mesaNumero ? ` ${p.mesaNumero}` : ''}`;
   if (p.modo === 'retirada') return 'RETIRAR NA LOJA';
+  if (p.modo === 'balcao') return 'BALCÃO';
   return 'DELIVERY';
 }
 
@@ -48,7 +49,7 @@ export function comandaEmHtml(p: Pedido, loja: string | null | undefined, impres
   if (p.modo === 'delivery' && p.entregador) cliente.push(`Entregador: ${escapar(p.entregador.nome)}`);
 
   const pagamento =
-    resumoPagamento(p) ?? (p.modo === 'mesa' ? 'A pagar na mesa (no caixa ou com o garçom)' : null);
+    resumoPagamento(p) ?? (p.modo === 'mesa' ? 'A pagar na mesa (no caixa ou com o garçom)' : p.modo === 'balcao' ? 'A pagar no caixa' : null);
 
   return pagina(
     `Comanda #${escapar(p.numero)}${loja ? ` · ${escapar(loja)}` : ''}`,

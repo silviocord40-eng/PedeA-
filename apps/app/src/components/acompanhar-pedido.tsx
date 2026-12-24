@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import type { StatusPedido } from '@/lib/api';
+import type { Pedido, StatusPedido } from '@/lib/api';
 
 const ETAPAS_DELIVERY: { status: StatusPedido; rotulo: string }[] = [
   { status: 'pago', rotulo: 'Pagamento confirmado' },
@@ -36,7 +36,7 @@ export function AcompanharPedido({
   status,
   pagaNaEntrega = false,
 }: {
-  modo: 'delivery' | 'retirada' | 'mesa';
+  modo: Pedido['modo'];
   status: StatusPedido;
   /** Dinheiro ou débito: o pedido começa como recebido, sem a etapa do pagamento. */
   pagaNaEntrega?: boolean;

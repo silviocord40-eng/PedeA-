@@ -153,6 +153,7 @@ export class RestaurantesController {
       comissaoGarcons: booleanoOpcional(corpo, 'comissaoGarcons'),
       distribuirMesas: booleanoOpcional(corpo, 'distribuirMesas'),
       atendeMesas: booleanoOpcional(corpo, 'atendeMesas'),
+      atendeBalcao: booleanoOpcional(corpo, 'atendeBalcao'),
       cardapioMesa: lerCardapioMesa(corpo),
       aceitaRetirada: booleanoOpcional(corpo, 'aceitaRetirada'),
       slug: textoOpcional(corpo, 'slug'),
@@ -175,6 +176,7 @@ export class RestaurantesController {
       'funcoes',
       'comissaoGarcons',
       'atendeMesas',
+      'atendeBalcao',
       'cardapioMesa',
       'distribuirMesas',
     ].some((campo) => campo in mudancas);

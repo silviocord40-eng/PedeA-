@@ -74,6 +74,8 @@ Pedidos cobrados pelo Asaas, usado antes: enquanto `ASAAS_API_KEY`, `ASAAS_WEBHO
 | `POST /restaurantes/meu/itens/:id/estoque` | Cardápio | Chegou mercadoria: soma `quantidade` ao estoque |
 | `PUT/DELETE /restaurantes/meu/grupos/:id` | Dono | Substitui ou apaga um grupo de adicionais |
 | `PATCH /restaurantes/meu` | Dono | Abrir/fechar a loja, WhatsApp da loja (`whatsapp`, para o botão fixo do cardápio), aceitar delivery, taxa de entrega (fixa ou por distância: `local`, `taxaPorKmCentavos`, `distanciaInclusaMetros`, `raioEntregaMetros`; entrega grátis a partir de um valor com `entregaGratisAcimaCentavos`) |
+| `PATCH /restaurantes/meu` com `{"atendeBalcao": true}` | Dono | Balcão e delivery: desliga as mesas e libera a venda no balcão |
+| `POST /restaurantes/meu/balcao/pedidos` | Mesas ou Caixa | Venda no balcão, sem mesa: abre a comanda para o caixa e vai para a cozinha; com `"entregue": true`, o cliente já levou |
 | `PATCH /restaurantes/meu` com `{"atendeMesas": false}` | Dono | Somente delivery: as mesas saem do painel e o QR Code delas não recebe pedidos (`true` volta a atender nas mesas). Recusa com conta de mesa aberta |
 | `GET /lojas` | Público | Lojas aprovadas e em dia, abertas primeiro |
 | `GET /lojas/:id/cardapio` | Público | Cardápio que o cliente vê: só loja aprovada e em dia, só itens disponíveis |
@@ -90,7 +92,7 @@ Pedidos cobrados pelo Asaas, usado antes: enquanto `ASAAS_API_KEY`, `ASAAS_WEBHO
 | `GET/POST/PATCH/DELETE /restaurantes/meu/entregadores` | Dono | Entregadores da loja: nome, telefone, marca e modelo da moto |
 | `GET/POST/PATCH/DELETE /restaurantes/meu/documentos[/:id]` | Dono | Documentação: lista, envia (multipart, campo `arquivo` até 10 MB e `nome`), renomeia e exclui arquivos |
 | `POST /restaurantes/meu/documentos/:id/link`, `GET /documentos/:chave` | Dono | Link de download que vale 5 minutos, sem login (para abrir no navegador do celular) |
-| `GET /restaurantes/meu/metricas?de=AAAA-MM-DD&ate=AAAA-MM-DD&modo=todos\|delivery\|mesa` | Dono | Faturamento, pedidos, ticket médio, cancelados, vendas por dia e por horário, ranking de produtos (quantidade, faturamento, lucro e margem), por tipo de pedido e forma de pagamento |
+| `GET /restaurantes/meu/metricas?de=AAAA-MM-DD&ate=AAAA-MM-DD&modo=todos\|delivery\|retirada\|mesa\|balcao` | Dono | Faturamento, pedidos, ticket médio, cancelados, vendas por dia e por horário, ranking de produtos (quantidade, faturamento, lucro e margem), por tipo de pedido e forma de pagamento |
 | `PATCH /restaurantes/meu/itens/:id` com `{"fidelidadeMeta": 10}` | Dono | Programa de fidelidade: a cada 10 unidades compradas do produto, 1 grátis (`null` tira do programa) |
 | `GET /restaurantes/meu/fidelidade` | Dono | Produtos no programa, clientes participando e brindes a usar e entregues |
 | `GET /lojas/:id/fidelidade` | Cliente | Quanto falta para o próximo brinde em cada produto da loja |

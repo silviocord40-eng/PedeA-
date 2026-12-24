@@ -250,7 +250,7 @@ function CartaoComanda({
   const troco = recebidoCentavos !== null ? recebidoCentavos - c.valorCentavos : null;
   const p = c.pedido;
   const onde =
-    p.modo === 'mesa' ? `Mesa ${p.mesa ?? ''}`.trim() : p.modo === 'retirada' ? 'Retirar na loja' : 'Delivery';
+    p.modo === 'mesa' ? `Mesa ${p.mesa ?? ''}`.trim() : NOME_ONDE[p.modo];
 
   async function enviar(caminho: 'fechar' | 'reabrir', corpo?: object) {
     setErro(null);
@@ -403,6 +403,8 @@ function CartaoComanda({
     </Cartao>
   );
 }
+
+const NOME_ONDE = { delivery: 'Delivery', retirada: 'Retirar na loja', mesa: 'Mesa', balcao: 'Balcão' } as const;
 
 const estilos = StyleSheet.create({
   linha: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },

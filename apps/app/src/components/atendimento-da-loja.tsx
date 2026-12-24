@@ -5,14 +5,15 @@ import { Cartao, Erro, Pilulas } from '@/components/ui';
 import { api, ErroApi, type MeuRestaurante } from '@/lib/api';
 import { useSessao } from '@/lib/sessao';
 
-type Atendimento = 'mesas' | 'delivery';
+type Atendimento = 'mesas' | 'balcao' | 'delivery';
 
 const OPCOES: { valor: Atendimento; rotulo: string }[] = [
-  { valor: 'mesas', rotulo: 'Atendimento nas mesas' },
+  { valor: 'mesas', rotulo: 'Atendimento nas mesas e delivery' },
+  { valor: 'balcao', rotulo: 'Balcão e delivery' },
   { valor: 'delivery', rotulo: 'Somente delivery' },
 ];
 
-/** Na tela Minha loja: o dono escolhe se atende nas mesas ou se trabalha somente com delivery. */
+/** Na tela Minha loja: o dono escolhe se atende nas mesas e com delivery, no balcão e com delivery, ou somente com delivery. */
 export function AtendimentoDaLoja({
   restaurante,
   aoMudar,
@@ -23,16 +24,22 @@ export function AtendimentoDaLoja({
   const { token } = useSessao();
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
-  const { atendeMesas, aceitaDelivery, aceitaRetirada, acesso } = restaurante;
+  const { atendeMesas, atendeBalcao, acesso } = restaurante;
+
+  const atual: Atendimento = atendeMesas ? 'mesas' : atendeBalcao ? 'balcao' : 'delivery';
 
   async function escolher(valor: Atendimento) {
-    const mesas = valor === 'mesas';
-    if (mesas === atendeMesas) return;
+    if (valor === atual) return;
     setErro(null);
     setOcupado(true);
     try {
-      // Somente delivery liga as entregas, se estavam desligadas.
-      const corpo = mesas ? { atendeMesas: true } : { atendeMesas: false, aceitaDelivery: true };
+      // Todas as opções incluem delivery: escolher liga as entregas, se estavam desligadas. O balcão liga a retirada.
+      const corpo = {
+        atendeMesas: valor === 'mesas',
+        atendeBalcao: valor === 'balcao',
+        aceitaDelivery: true,
+        ...(valor === 'balcao' ? { aceitaRetirada: true } : {}),
+      };
       aoMudar(await api<MeuRestaurante>('/restaurantes/meu', { metodo: 'PATCH', token, corpo }));
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
@@ -46,16 +53,12 @@ export function AtendimentoDaLoja({
       <ThemedText type="smallBold">Como a loja atende</ThemedText>
       <Pilulas
         opcoes={OPCOES}
-        valor={atendeMesas ? 'mesas' : 'delivery'}
+        valor={atual}
         desativado={!acesso.dono || ocupado}
         aoEscolher={(v) => void escolher(v)}
       />
       <ThemedText type="small" themeColor="textSecondary">
-        {atendeMesas
-          ? `O cliente é atendido nas mesas${aceitaDelivery ? ' e também pode pedir delivery pelo link' : ''}.`
-          : `As mesas saem do painel e o QR Code delas não recebe pedidos. As mesas cadastradas ficam guardadas, caso você volte a atender nelas.${
-              aceitaRetirada ? ' A retirada na loja continua ligada; para parar, use Entrega e retirada, logo abaixo.' : ''
-            }`}
+        {explicar(restaurante)}
       </ThemedText>
       {!acesso.dono ? (
         <ThemedText type="small" themeColor="textSecondary">
@@ -65,4 +68,19 @@ export function AtendimentoDaLoja({
       <Erro mensagem={erro} />
     </Cartao>
   );
+}
+
+function explicar({ atendeMesas, atendeBalcao, aceitaDelivery, aceitaRetirada }: MeuRestaurante): string {
+  const semEntregas = ' As entregas estão desligadas agora; para ligar, use Entrega e retirada, logo abaixo.';
+  if (atendeMesas)
+    return aceitaDelivery
+      ? 'O cliente é atendido nas mesas e também pode pedir delivery pelo link.'
+      : `O cliente é atendido nas mesas.${semEntregas}`;
+  if (atendeBalcao)
+    return `A equipe lança a venda de quem pede na loja em Venda no balcão, no painel, e o caixa recebe.${
+      aceitaRetirada ? ' Pelo link, o cliente também pode pedir e retirar na loja.' : ''
+    } As mesas saem do painel, mas o cadastro delas fica guardado.${aceitaDelivery ? '' : semEntregas}`;
+  return `As mesas saem do painel e o QR Code delas não recebe pedidos. As mesas cadastradas ficam guardadas, caso você volte a atender nelas.${
+    aceitaRetirada ? ' A retirada na loja continua ligada; para parar, use Entrega e retirada, logo abaixo.' : ''
+  }${aceitaDelivery ? '' : semEntregas}`;
 }

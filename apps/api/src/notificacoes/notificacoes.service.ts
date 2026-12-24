@@ -168,7 +168,12 @@ export class NotificacoesService {
     // Pedido novo chegou para o restaurante: pago pelo app depois de pago; pagamento na entrega, na hora.
     // Vai para o dono e para todos da equipe que cuidam dos pedidos.
     if (para === 'pago' || para === 'recebido') {
-      await this.enviarPara(await this.equipe(pedido.restauranteId, 'pedidos'), await this.pedidoNovo(pedido, numero));
+      const equipe = await this.equipe(pedido.restauranteId, 'pedidos');
+      // Venda no balcão: quem lançou não precisa ser avisado.
+      await this.enviarPara(
+        equipe.filter((id) => id !== autorId),
+        await this.pedidoNovo(pedido, numero),
+      );
       if (pedido.clienteId && pedido.modo !== 'mesa')
         await this.enviarPara([pedido.clienteId], {
           titulo: 'PedeAí',
@@ -324,6 +329,12 @@ export class NotificacoesService {
         dados,
       };
     }
+    if (pedido.modo === 'balcao')
+      return {
+        titulo: `Pedido novo no balcão #${numero}`,
+        corpo: `${pedido.nomeCliente ? `${pedido.nomeCliente}. ` : ''}Lançado pela equipe. ${total}`,
+        dados,
+      };
     const pagamento =
       {
         dinheiro: ' Pagamento em dinheiro.',

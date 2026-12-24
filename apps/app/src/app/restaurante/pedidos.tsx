@@ -19,6 +19,7 @@ import {
   STATUS_FINAIS,
   type StatusPedido,
   pagaNaEntrega,
+  pagaNoLocal,
   resumoPagamento,
 } from '@/lib/api';
 import { duracao, minutosDesde } from '@/lib/cozinha';
@@ -49,6 +50,7 @@ function proximo(p: Pedido): { status: StatusPedido; titulo: string } | null {
     // Na cozinha, começar o preparo e marcar como pronto é só no painel da cozinha.
     case 'pronto':
       if (p.modo === 'mesa') return { status: 'servido', titulo: 'Marcar como servido' };
+      if (p.modo === 'balcao') return { status: 'entregue', titulo: 'Entregue ao cliente' };
       if (p.modo === 'retirada') return { status: 'entregue', titulo: 'Cliente retirou' };
       return null;
     default:
@@ -63,6 +65,7 @@ const MODOS: { valor: FiltroModo; rotulo: string }[] = [
   { valor: 'delivery', rotulo: 'Delivery' },
   { valor: 'retirada', rotulo: 'Retirada' },
   { valor: 'mesa', rotulo: 'Mesa' },
+  { valor: 'balcao', rotulo: 'Balcão' },
 ];
 
 export default function PainelPedidos() {
@@ -77,7 +80,7 @@ export default function PainelPedidos() {
   const [busca, setBusca] = useState('');
   const [podeExcluir, setPodeExcluir] = useState(false);
   const [loja, setLoja] = useState<string | null>(null);
-  const [atendeMesas, setAtendeMesas] = useState(true);
+  const [atende, setAtende] = useState({ mesa: true, balcao: false });
   const [agora, setAgora] = useState(() => Date.now());
 
   const carregar = useCallback(async () => {
@@ -109,7 +112,7 @@ export default function PainelPedidos() {
         .then((r) => {
           setPodeExcluir(r.acesso.dono || r.acesso.areas.includes('excluir'));
           setLoja(r.nome);
-          setAtendeMesas(r.atendeMesas);
+          setAtende({ mesa: r.atendeMesas, balcao: r.atendeBalcao });
         })
         .catch(() => {});
     if (token)
@@ -129,8 +132,10 @@ export default function PainelPedidos() {
   const visiveis = useMemo(() => ordenarPedidos(base.filter((p) => confereEtapa(p, etapa))), [base, etapa]);
   const filtrando = etapa !== 'andamento' || modo !== 'todos' || busca.trim() !== '';
 
-  // Somente delivery: o filtro Mesa só aparece se ainda houver pedido de mesa de hoje na lista.
-  const modos = atendeMesas || lista?.some((p) => p.modo === 'mesa') ? MODOS : MODOS.filter((m) => m.valor !== 'mesa');
+  // Os filtros Mesa e Balcão só aparecem se a loja atende assim ou se ainda há pedido desses de hoje na lista.
+  const modos = MODOS.filter(
+    ({ valor }) => (valor !== 'mesa' && valor !== 'balcao') || atende[valor] || lista?.some((p) => p.modo === valor),
+  );
 
   const opcoesEtapa: { valor: FiltroEtapa; rotulo: string }[] = [
     { valor: 'andamento', rotulo: `Em andamento e entregues hoje (${contagem.andamento})` },
@@ -256,10 +261,13 @@ function CartaoPedido({
   const passo = proximo(pedido);
   const podeRecusar = pedido.status === 'pago' || pedido.status === 'recebido';
   /** Pedido pago e já entregue (ou servido na mesa) não pode ser excluído. */
-  const jaEntregue = pedido.status === 'entregue' || pedido.status === 'servido';
+  // A venda do balcão ainda pode, enquanto o caixa não recebeu (ex.: item lançado errado).
+  const jaEntregue =
+    (pedido.status === 'entregue' || pedido.status === 'servido') &&
+    !(pedido.modo === 'balcao' && pedido.comanda?.situacao === 'aberta');
   // Depois de ir para a cozinha, o pedido ainda pode ser cancelado até ficar pronto (o pago pelo app é estornado).
   const podeCancelar = pedido.status === 'aceito' || pedido.status === 'em_preparo';
-  const pagoPeloApp = pedido.modo !== 'mesa' && !pagaNaEntrega(pedido.formaPagamento);
+  const pagoPeloApp = !pagaNoLocal(pedido.modo) && !pagaNaEntrega(pedido.formaPagamento);
 
   async function mudar(status: StatusPedido, extras: Record<string, string> = {}) {
     setErro(null);
@@ -341,7 +349,9 @@ function CartaoPedido({
             ? `Mesa${pedido.mesaNumero ? ` ${pedido.mesaNumero}` : ''}${pedido.nomeCliente ? ` (${pedido.nomeCliente})` : ''}`
             : pedido.modo === 'retirada'
               ? 'Retirar na loja'
-              : 'Delivery'}
+              : pedido.modo === 'balcao'
+                ? 'Balcão'
+                : 'Delivery'}
         </ThemedText>
         <ThemedText type="small" style={{ color: tema.primary }}>
           {ROTULO_STATUS[pedido.status]}
@@ -375,6 +385,11 @@ function CartaoPedido({
       {pedido.modo === 'mesa' && !statusFinal(pedido.status) ? (
         <ThemedText type="small" style={{ fontWeight: 700 }}>
           A pagar na mesa (no caixa ou com o garçom)
+        </ThemedText>
+      ) : null}
+      {pedido.modo === 'balcao' && pedido.comanda?.situacao === 'aberta' ? (
+        <ThemedText type="small" style={{ fontWeight: 700 }}>
+          A pagar no caixa
         </ThemedText>
       ) : null}
       {pedido.modo !== 'mesa' && pedido.nomeCliente ? (
@@ -504,7 +519,7 @@ function CartaoPedido({
           pergunta={`${confirmando === 'recusado' ? 'Recusar' : 'Cancelar'} o pedido #${pedido.numero}? ${
             pagoPeloApp
               ? 'O cliente recebe o estorno do valor pago pelo app e é avisado.'
-              : pedido.modo === 'mesa'
+              : pagaNoLocal(pedido.modo)
                 ? 'O pedido sai da cozinha.'
                 : 'O cliente é avisado.'
           }`}

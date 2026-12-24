@@ -1,4 +1,5 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { type ModoPedido, pagaNoLocal } from '@pedeai/shared';
 import { and, desc, eq, gte, inArray, isNotNull, lt } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.js';
 import { DespesasService } from '../despesas/despesas.service.js';
@@ -21,7 +22,7 @@ const FUSO_MS = 3 * 60 * 60 * 1000;
 const DIA_MS = 24 * 60 * 60 * 1000;
 const MAX_DIAS = 366;
 
-export type ModoFiltro = 'todos' | 'delivery' | 'retirada' | 'mesa';
+export type ModoFiltro = 'todos' | ModoPedido;
 
 export interface FiltroMetricas {
   de?: string;
@@ -57,7 +58,7 @@ function lerPeriodo(filtro: FiltroMetricas, agora: Date) {
   const dias = Math.round((fim.getTime() - inicio.getTime()) / DIA_MS);
   if (dias > MAX_DIAS) throw new BadRequestException('Escolha um período de até 1 ano.');
   const modo = filtro.modo ?? 'todos';
-  if (!['todos', 'delivery', 'retirada', 'mesa'].includes(modo)) throw new BadRequestException('Tipo de pedido inválido.');
+  if (!['todos', 'delivery', 'retirada', 'mesa', 'balcao'].includes(modo)) throw new BadRequestException('Tipo de pedido inválido.');
   return { de, ate, inicio, fim, dias, modo };
 }
 
@@ -322,8 +323,8 @@ export class MetricasService {
       porModo: grupo((p) => p.modo),
       /** Faturamento de cada mesa (só pedidos de mesa), do maior para o menor. */
       porMesa,
-      // Na mesa, o pagamento é no caixa ou na maquininha: fica como "no local".
-      porPagamento: grupo((p) => (p.modo === 'mesa' ? 'no_local' : (p.formaPagamento ?? null))),
+      // Na mesa e no balcão, o pagamento é no caixa ou na maquininha: fica como "no local".
+      porPagamento: grupo((p) => (pagaNoLocal(p.modo) ? 'no_local' : (p.formaPagamento ?? null))),
       // Só para quem trabalha com comissão dos garçons.
       comissoes: loja?.comissaoGarcons
         ? {
@@ -440,8 +441,8 @@ export class MetricasService {
     for (let i = 0; i < dias; i++) porDiaMapa.set(diaLocal(new Date(inicio.getTime() + i * DIA_MS)), []);
     for (const a of lista) porDiaMapa.get(diaLocal(a.avaliadoEm!))?.push(a.nota!);
 
-    const porModo: Partial<Record<'delivery' | 'retirada' | 'mesa', { avaliacoes: number; media: number | null }>> = {};
-    for (const m of ['delivery', 'retirada', 'mesa'] as const) {
+    const porModo: Partial<Record<ModoPedido, { avaliacoes: number; media: number | null }>> = {};
+    for (const m of ['delivery', 'retirada', 'mesa', 'balcao'] as const) {
       const dele = lista.filter((a) => a.modo === m).map((a) => a.nota!);
       if (dele.length) porModo[m] = { avaliacoes: dele.length, media: media(dele) };
     }
@@ -484,7 +485,7 @@ export class MetricasService {
 
   /** Cancelados e recusados, sem contar o delivery que o cliente desistiu antes de pagar. */
   private async contarCancelados(lista: (typeof pedidos.$inferSelect)[]) {
-    const delivery = lista.filter((p) => p.modo !== 'mesa').map((p) => p.id);
+    const delivery = lista.filter((p) => !pagaNoLocal(p.modo)).map((p) => p.id);
     const pagos = delivery.length
       ? new Set(
           (
@@ -495,7 +496,7 @@ export class MetricasService {
           ).map((h) => h.id),
         )
       : new Set<string>();
-    return lista.filter((p) => p.modo === 'mesa' || pagos.has(p.id)).length;
+    return lista.filter((p) => pagaNoLocal(p.modo) || pagos.has(p.id)).length;
   }
 }
 

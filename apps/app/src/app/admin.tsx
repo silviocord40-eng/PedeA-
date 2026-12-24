@@ -37,6 +37,7 @@ interface Painel {
     faturamentoCentavos: number;
     pedidosDelivery: number;
     pedidosMesa: number;
+    pedidosBalcao: number;
     clientesQueCompraram: number;
     clientesCadastrados: number;
     entregadoresAtivos: number;
@@ -305,7 +306,7 @@ function PainelGerencial() {
               <Numero
                 rotulo="Pedidos"
                 valor={String(r.plataforma.pedidos)}
-                nota={`${r.plataforma.pedidosDelivery} delivery · ${r.plataforma.pedidosMesa} mesa`}
+                nota={`${r.plataforma.pedidosDelivery} delivery · ${r.plataforma.pedidosMesa} mesa · ${r.plataforma.pedidosBalcao} balcão`}
                 pequeno
               />
               <Numero

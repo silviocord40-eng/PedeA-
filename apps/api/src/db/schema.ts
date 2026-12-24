@@ -42,7 +42,7 @@ export const papelUsuario = pgEnum('papel_usuario', [
   'gestor',
 ]);
 export const situacaoCadastro = pgEnum('situacao_cadastro', ['pendente', 'aprovado', 'recusado']);
-export const modoPedido = pgEnum('modo_pedido', ['delivery', 'mesa', 'retirada']);
+export const modoPedido = pgEnum('modo_pedido', ['delivery', 'mesa', 'retirada', 'balcao']);
 export const statusPedido = pgEnum('status_pedido', [
   'aguardando_pagamento',
   'pago',
@@ -150,8 +150,13 @@ export const restaurantes = pgTable('restaurantes', {
   permissoesCargos: jsonb('permissoes_cargos').$type<PermissoesCargos>(),
   /** Funções que o dono criou, cada uma com o nome e os acessos dela. */
   funcoes: jsonb('funcoes').$type<FuncaoCriada[]>().notNull().default([]),
-  /** O dono escolhe em Minha loja: atende nas mesas ou trabalha somente com delivery (e retirada, se aceitar). */
+  /**
+   * O dono escolhe em Minha loja: mesas e delivery (`atendeMesas`), balcão e delivery (`atendeBalcao`) ou somente
+   * delivery (nenhum dos dois). Mesas e balcão não ficam ligados juntos.
+   */
   atendeMesas: boolean('atende_mesas').notNull().default(true),
+  /** Balcão: a equipe lança no painel a venda de quem pede na loja, sem mesa. */
+  atendeBalcao: boolean('atende_balcao').notNull().default(false),
   /**
    * Atendimento das mesas: "digital" = o cliente pede pelo QR Code; "manual" = o cardápio é impresso,
    * o garçom anota e lança o pedido no painel (o QR Code só mostra o cardápio e a comanda).

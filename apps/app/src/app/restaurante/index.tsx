@@ -89,12 +89,20 @@ export default function MeuRestauranteTela() {
     ...(!acesso.dono && acesso.areas.includes('entregas') ? [MINHAS_ENTREGAS] : []),
     // Com o cardápio manual nas mesas, o garçom faz o pedido pelo celular e escolhe a mesa.
     ...(restaurante.atendeMesas && restaurante.cardapioMesa === 'manual' && acesso.areas.includes('mesas') ? [FAZER_PEDIDO] : []),
+    // Balcão e delivery: quem atende ou cuida do caixa lança a venda de quem pede na loja.
+    ...(restaurante.atendeBalcao && (acesso.areas.includes('mesas') || acesso.areas.includes('caixa'))
+      ? [VENDA_NO_BALCAO]
+      : []),
     // O garçom vê as comissões dele quando o restaurante trabalha com comissão.
     ...(!acesso.dono && acesso.cargo === 'garcom' && restaurante.comissaoGarcons ? [MINHAS_COMISSOES] : []),
     ...ATALHOS.filter((a) => (a.area ? acesso.areas.includes(a.area) : acesso.dono))
-      // Somente delivery: as mesas saem do painel.
+      // Sem atendimento nas mesas, elas saem do painel.
       .filter((a) => restaurante.atendeMesas || a.area !== 'mesas')
-      .map((a) => (!restaurante.atendeMesas && a.dicaSemMesas ? { ...a, dica: a.dicaSemMesas } : a)),
+      .map((a) =>
+        !restaurante.atendeMesas && a.dicaSemMesas
+          ? { ...a, dica: restaurante.atendeBalcao ? (a.dicaBalcao ?? a.dicaSemMesas) : a.dicaSemMesas }
+          : a,
+      ),
   ];
   return (
     <Tela>
@@ -115,7 +123,11 @@ export default function MeuRestauranteTela() {
       {acesso.dono || acesso.areas.includes('pedidos') || acesso.areas.includes('cozinha') ? (
         <AtivarAvisos
           texto={`Ative os avisos para ouvir um alerta e ver uma notificação a cada pedido novo de ${
-            restaurante.atendeMesas ? 'delivery, retirada ou mesa' : 'delivery ou retirada'
+            restaurante.atendeMesas
+              ? 'delivery, retirada ou mesa'
+              : restaurante.atendeBalcao
+                ? 'delivery, retirada ou balcão'
+                : 'delivery ou retirada'
           }.`}
         />
       ) : null}
@@ -150,8 +162,10 @@ type Atalho = {
   cor: string;
   titulo: string;
   dica: string;
-  /** Texto usado quando a loja trabalha somente com delivery. */
+  /** Texto usado quando a loja não atende nas mesas. */
   dicaSemMesas?: string;
+  /** Texto usado no modo Balcão e delivery, se for diferente. */
+  dicaBalcao?: string;
   rota: Href;
   area: Area | null;
 };
@@ -163,6 +177,7 @@ const ATALHOS: Atalho[] = [
     titulo: 'Acompanhar pedidos',
     dica: 'Delivery, retirada e mesa',
     dicaSemMesas: 'Delivery e retirada',
+    dicaBalcao: 'Delivery, retirada e balcão',
     rota: '/restaurante/pedidos',
     area: 'pedidos',
   },
@@ -306,6 +321,15 @@ const FAZER_PEDIDO: Atalho = {
   dica: 'Escolha a mesa e lance o pedido',
   rota: '/restaurante/fazer-pedido',
   area: 'mesas',
+};
+
+const VENDA_NO_BALCAO: Atalho = {
+  icone: 'basket-outline',
+  cor: '#F76707',
+  titulo: 'Venda no balcão',
+  dica: 'Lance o pedido de quem está na loja',
+  rota: '/restaurante/venda-balcao',
+  area: null,
 };
 
 const MINHAS_COMISSOES: Atalho = {
