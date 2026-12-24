@@ -13,7 +13,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ErroApi, type MeuRestaurante } from '@/lib/api';
+import { api, ErroApi, type MeuRestaurante, resumoHorarios } from '@/lib/api';
 import { gerarSlug, mascaraCelular, mascaraCnpj } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
@@ -146,25 +146,58 @@ function DadosLoja({ restaurante, aoMudar }: Props) {
   );
 }
 
+/** Mostra só o resumo da semana; os campos aparecem ao tocar em Alterar horários e somem ao salvar. */
 function HorariosLoja({ restaurante, aoMudar }: Props) {
+  const [editando, setEditando] = useState(false);
   const [semana, setSemana] = useState<Semana>(semanaDe(restaurante.horarios));
-  const { salvar, erro, ocupado, salvo } = useSalvarLoja(aoMudar);
+  const { salvar, erro, ocupado, salvo } = useSalvarLoja((r) => {
+    aoMudar(r);
+    setEditando(false);
+  });
   const mudou = JSON.stringify(horariosDe(semana)) !== JSON.stringify(restaurante.horarios);
   const valida = semanaValida(semana);
+  if (!editando) {
+    const resumo = resumoHorarios(restaurante.horarios);
+    return (
+      <Cartao>
+        <ThemedText type="smallBold">Dias e horário de atendimento</ThemedText>
+        {resumo.length ? (
+          resumo.map((linha) => (
+            <ThemedText key={linha} type="small">
+              {linha}
+            </ThemedText>
+          ))
+        ) : (
+          <ThemedText type="small" themeColor="textSecondary">
+            Nenhum horário informado.
+          </ThemedText>
+        )}
+        <Botao
+          titulo={salvo ? 'Salvo!' : resumo.length ? 'Alterar horários' : 'Informar horários'}
+          variante="secundario"
+          onPress={() => {
+            setSemana(semanaDe(restaurante.horarios));
+            setEditando(true);
+          }}
+        />
+      </Cartao>
+    );
+  }
   return (
     <Cartao>
       <ThemedText type="smallBold">Dias e horário de atendimento</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        O cliente vê esses horários no cardápio. Para receber pedidos, abra a loja na tela inicial.
+        Toque no dia para mudar o horário. O cliente vê no cardápio; para receber pedidos, abra a loja na tela inicial.
       </ThemedText>
       <EditorHorarios semana={semana} aoMudar={setSemana} />
       {!valida ? <Erro mensagem="Confira os horários: use o formato 11:00." /> : <Erro mensagem={erro} />}
       <Botao
-        titulo={salvo ? 'Salvo!' : 'Salvar horários'}
+        titulo="Salvar horários"
         carregando={ocupado}
         desativado={!mudou || !valida}
         onPress={() => salvar({ horarios: horariosDe(semana) })}
       />
+      <Botao titulo="Cancelar" variante="secundario" desativado={ocupado} onPress={() => setEditando(false)} />
     </Cartao>
   );
 }

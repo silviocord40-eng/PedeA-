@@ -4,6 +4,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AtivarAvisos } from '@/components/ativar-avisos';
 import { PedirMotivo } from '@/components/pedir-motivo';
+import { Seletor } from '@/components/seletor';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -408,17 +409,15 @@ function CartaoPedido({
       ) : null}
 
       {pedido.modo === 'mesa' && garcons.length > 0 ? (
-        <View style={{ gap: Spacing.one }}>
-          <ThemedText type="small" themeColor="textSecondary">
-            Garçom
-          </ThemedText>
-          <Pilulas
-            opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...garcons.map((g) => ({ valor: g.id, rotulo: g.nome }))]}
-            valor={pedido.garcom?.id ?? ''}
-            desativado={ocupado}
-            aoEscolher={trocarGarcom}
-          />
-        </View>
+        <Seletor
+          rotulo="Garçom"
+          // Quem atendeu pode ter saído da equipe: sem ele na lista, o campo mostra o nome mesmo assim.
+          vazio={pedido.garcom?.nome}
+          opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...garcons.map((g) => ({ valor: g.id, rotulo: g.nome }))]}
+          valor={pedido.garcom?.id ?? ''}
+          desativado={ocupado}
+          aoEscolher={trocarGarcom}
+        />
       ) : null}
 
       {passo ? <Botao titulo={passo.titulo} carregando={ocupado} onPress={() => mudar(passo.status)} /> : null}
