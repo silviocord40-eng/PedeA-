@@ -62,8 +62,6 @@ export interface Usuario {
   papel: Papel;
   /** false em contas antigas, criadas só com o código por SMS. */
   temSenha?: boolean;
-  /** Já informou o CPF num pagamento pelo app (fica salvo para os próximos). */
-  temCpf?: boolean;
   /** Cadastro do cliente: último endereço de entrega e o ponto no mapa. */
   endereco?: string | null;
   complemento?: string | null;
@@ -345,8 +343,8 @@ export interface Loja {
   pagamentoOnline?: boolean;
   /** A loja aceita pagar na entrega ou na retirada. */
   pagamentoNaEntrega?: boolean;
-  /** O pagamento pelo app pede o CPF de quem paga. */
-  cpfNoPagamentoOnline?: boolean;
+  /** Pelo app, o cliente escolhe Pix ou cartão na página de pagamento, e não no carrinho. */
+  formaNaPagina?: boolean;
 }
 
 /** "40–60 min" */
@@ -438,15 +436,16 @@ export interface Entregador {
   localizacao?: { latitude: number; longitude: number; em: string } | null;
 }
 
-/** Conta de recebimento do restaurante: para onde vai o dinheiro dos pedidos pagos pelo app. */
+/** Pagamentos, em Minha loja: as formas ligadas e a conta do Mercado Pago que recebe o dinheiro dos pedidos do app. */
 export interface Recebimento {
   ativo: boolean;
-  gateway: string;
   /** false = pagamentos simulados (teste): Pix e cartão funcionam sem conta. */
   exigeConta: boolean;
-  contaId: string | null;
-  email: string | null;
-  conectadaEm: string | null;
+  /** O PedeAí já pode conectar contas do Mercado Pago. */
+  disponivel: boolean;
+  conta: { nome: string | null; teste: boolean; precisaReconectar: boolean; conectadaEm: string } | null;
+  /** Devoluções a clientes que o Mercado Pago ainda não concluiu. */
+  estornosPendentes: { numero: string; valorCentavos: number; motivo: string | null }[];
   /** Como o cliente pode pagar hoje: pelo app, na entrega (ou retirada) ou os dois. */
   formas: { online: boolean; naEntrega: boolean };
 }
@@ -454,7 +453,7 @@ export interface Recebimento {
 export interface Pagamento {
   id: string;
   forma: 'pix' | 'cartao';
-  status: 'pendente' | 'paga' | 'falhou' | 'estornada' | 'em_analise';
+  status: 'pendente' | 'paga' | 'falhou' | 'estornada' | 'em_analise' | 'estorno_pendente';
   valorCentavos: number;
   pixCopiaECola: string | null;
   urlPagamento: string | null;

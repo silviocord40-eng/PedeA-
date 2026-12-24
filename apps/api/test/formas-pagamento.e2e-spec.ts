@@ -1,5 +1,4 @@
 import { type Api, subirApi } from './apoio.js';
-import { GatewayPagamento } from '../src/pagamentos/gateway.js';
 
 describe('Pagamentos em Minha loja: pelo app, na entrega ou os dois', () => {
   let api: Api;
@@ -10,8 +9,6 @@ describe('Pagamentos em Minha loja: pelo app, na entrega ou os dois', () => {
   });
   afterEach(() => api.app.close());
 
-  /** Faz o gateway de teste exigir a conta da loja, como o Asaas. */
-  const exigirConta = () => Object.assign(api.app.get(GatewayPagamento), { exigeContaRecebedor: true });
   const mudar = (quem: string, corpo: object) =>
     api.http().patch('/restaurantes/meu/recebimento').set('Authorization', quem).send(corpo);
 
@@ -44,31 +41,5 @@ describe('Pagamentos em Minha loja: pelo app, na entrega ou os dois', () => {
     const loja = await api.montarLoja();
     const gerente = await loja.contratar('Gil Gerente', 'gerente', '27911110071');
     await mudar(gerente.token, { online: false }).expect(403);
-  });
-
-  it('com o Asaas, ligar pelo app pede a conta, e desconectar volta a receber na entrega', async () => {
-    const loja = await api.montarLoja();
-    exigirConta();
-    const conta = () => api.http().get('/restaurantes/meu/recebimento').set('Authorization', loja.dono).expect(200);
-
-    expect((await conta()).body.formas).toEqual({ online: false, naEntrega: true });
-    await mudar(loja.dono, { online: true }).expect(409);
-    await mudar(loja.dono, { naEntrega: false }).expect(400);
-
-    const conectada = await api
-      .http()
-      .post('/restaurantes/meu/recebimento')
-      .set('Authorization', loja.dono)
-      .send({ contaId: 'carteira-da-loja-1' })
-      .expect(201);
-    expect(conectada.body.formas).toEqual({ online: true, naEntrega: true });
-    await mudar(loja.dono, { naEntrega: false }).expect(200);
-
-    const desligada = await api
-      .http()
-      .delete('/restaurantes/meu/recebimento')
-      .set('Authorization', loja.dono)
-      .expect(200);
-    expect(desligada.body).toMatchObject({ ativo: false, formas: { online: false, naEntrega: true } });
   });
 });

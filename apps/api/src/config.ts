@@ -1,6 +1,7 @@
 import { Logger } from '@nestjs/common';
 import { normalizarTelefone } from '@pedeai/shared';
 import type { ConfigAsaas } from './pagamentos/gateway-asaas.js';
+import type { ConfigMercadoPago } from './pagamentos/mercado-pago.js';
 
 const logger = new Logger('Config');
 
@@ -12,9 +13,11 @@ export interface Config {
   adminTelefones: string[];
   /** Endereço do app web, usado nos links dos QR Codes das mesas. */
   appUrl: string;
-  /** Gateway de pagamento: "asaas" cobra de verdade; "simulado" (padrão) não cobra nada. */
-  gatewayPagamento: 'simulado' | 'asaas';
-  /** Chaves do Asaas, quando gatewayPagamento = "asaas". */
+  /** Gateway de pagamento: "mercado_pago" cobra de verdade; "simulado" (padrão) não cobra nada. */
+  gatewayPagamento: 'simulado' | 'mercado_pago';
+  /** Aplicação do PedeAí no Mercado Pago, que conecta a conta de cada loja. */
+  mercadoPago?: ConfigMercadoPago;
+  /** Chaves do Asaas, o gateway antigo: só para terminar o que foi cobrado por ele. */
   asaas?: ConfigAsaas;
   /** "expo" envia notificações de verdade; "console" só mostra no terminal. */
   push: 'expo' | 'console';
@@ -58,22 +61,38 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
   };
 }
 
-/** GATEWAY_PAGAMENTO=asaas exige ASAAS_API_KEY e ASAAS_WEBHOOK_TOKEN; sem ele, os pagamentos são simulados. */
-function lerGateway(env: NodeJS.ProcessEnv): Pick<Config, 'gatewayPagamento' | 'asaas'> {
+/**
+ * Com MERCADO_PAGO_CLIENT_ID e MERCADO_PAGO_CLIENT_SECRET, cobra de verdade pelo Mercado Pago. Sem eles, os pagamentos
+ * são simulados. GATEWAY_PAGAMENTO é opcional: "simulado" força a simulação mesmo com as chaves.
+ */
+function lerGateway(env: NodeJS.ProcessEnv): Pick<Config, 'gatewayPagamento' | 'mercadoPago' | 'asaas'> {
   const gateway = (env.GATEWAY_PAGAMENTO ?? '').trim().toLowerCase();
-  if (!gateway || gateway === 'simulado') {
-    if (env.NODE_ENV === 'production') logger.warn('Pagamentos simulados: nenhum pedido pago pelo app é cobrado.');
-    return { gatewayPagamento: 'simulado' };
+  if (!['', 'simulado', 'mercado_pago', 'asaas'].includes(gateway))
+    throw new Error(`GATEWAY_PAGAMENTO="${gateway}" não existe. Use "mercado_pago" ou "simulado".`);
+  const asaas = lerAsaas(env);
+  const clientId = env.MERCADO_PAGO_CLIENT_ID?.trim();
+  const clientSecret = env.MERCADO_PAGO_CLIENT_SECRET?.trim();
+  if (gateway !== 'simulado' && clientId && clientSecret) {
+    const teste = env.MERCADO_PAGO_TEST_MODE === 'true';
+    if (teste) logger.warn('Mercado Pago em modo de teste: nada é cobrado de verdade.');
+    return { gatewayPagamento: 'mercado_pago', mercadoPago: { clientId, clientSecret, teste }, asaas };
   }
-  if (gateway !== 'asaas') throw new Error(`GATEWAY_PAGAMENTO="${gateway}" não existe. Use "asaas" ou "simulado".`);
+  if (gateway === 'mercado_pago')
+    throw new Error('GATEWAY_PAGAMENTO=mercado_pago exige MERCADO_PAGO_CLIENT_ID e MERCADO_PAGO_CLIENT_SECRET.');
+  if (gateway === 'asaas') {
+    // Já cobrava de verdade: sem as chaves novas, o pagamento pelo app fica desligado, e não simulado.
+    logger.warn('O Asaas foi trocado pelo Mercado Pago. Falta configurar as chaves: por enquanto só se paga na entrega.');
+    return { gatewayPagamento: 'mercado_pago', asaas };
+  }
+  if (env.NODE_ENV === 'production') logger.warn('Pagamentos simulados: nenhum pedido pago pelo app é cobrado.');
+  return { gatewayPagamento: 'simulado', asaas };
+}
+
+function lerAsaas(env: NodeJS.ProcessEnv): ConfigAsaas | undefined {
   const apiKey = env.ASAAS_API_KEY?.trim();
   const webhookToken = env.ASAAS_WEBHOOK_TOKEN?.trim();
-  if (!apiKey) throw new Error('GATEWAY_PAGAMENTO=asaas exige ASAAS_API_KEY.');
-  if (!webhookToken || webhookToken.length < 16)
-    throw new Error('GATEWAY_PAGAMENTO=asaas exige ASAAS_WEBHOOK_TOKEN com pelo menos 16 caracteres.');
-  const ambiente = env.ASAAS_AMBIENTE === 'producao' ? 'producao' : 'sandbox';
-  if (ambiente === 'sandbox') logger.warn('Asaas em sandbox: as cobranças são de teste.');
-  return { gatewayPagamento: 'asaas', asaas: { apiKey, ambiente, webhookToken } };
+  if (!apiKey || !webhookToken || webhookToken.length < 16) return undefined;
+  return { apiKey, webhookToken, ambiente: env.ASAAS_AMBIENTE === 'producao' ? 'producao' : 'sandbox' };
 }
 
 export const CONFIG = Symbol('CONFIG');

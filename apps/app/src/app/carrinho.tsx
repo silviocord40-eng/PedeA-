@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
@@ -17,13 +17,15 @@ import {
   faixaDeTempo,
   type FormaPagamento,
   type Loja,
+  type Pagamento,
   pagaNaEntrega,
   type Pedido,
   textoTaxaEntrega,
 } from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
 import { descontoDosBrindes, useFidelidade } from '@/lib/fidelidade';
-import { formatarDistancia, formatarPreco, lerPreco, mascaraCelular, mascaraCpf } from '@/lib/formatar';
+import { formatarDistancia, formatarPreco, lerPreco, mascaraCelular } from '@/lib/formatar';
+import { irPara } from '@/lib/ir-para';
 import { useSessao } from '@/lib/sessao';
 
 export default function CarrinhoTela() {
@@ -46,7 +48,6 @@ export default function CarrinhoTela() {
   const [complementoFora, setComplementoFora] = useState('');
   const [forma, setForma] = useState<FormaPagamento>('pix_entrega');
   const [troco, setTroco] = useState('');
-  const [cpf, setCpf] = useState('');
   const [observacao, setObservacao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -57,7 +58,6 @@ export default function CarrinhoTela() {
     setEndereco({ endereco: '', latitude: null, longitude: null });
     setComplemento('');
     setEmCasa(null);
-    setCpf('');
     setNovoCliente(true);
     await sair();
   }
@@ -225,10 +225,6 @@ export default function CarrinhoTela() {
   // Pix e cartão pelo app só aparecem se a loja recebe pelo app (o dinheiro vai direto para a conta dela).
   const aceitaOnline = loja?.pagamentoOnline !== false;
   const aceitaNaEntrega = loja?.pagamentoNaEntrega !== false;
-  const pagaPeloApp = !pagaNaEntrega(forma);
-  // O gateway pede o CPF de quem paga; depois do primeiro pagamento, fica salvo.
-  const pedeCpf = pagaPeloApp && !!loja?.cpfNoPagamentoOnline && !usuario?.temCpf;
-  const cpfOk = !pedeCpf || cpf.replace(/\D/g, '').length === 11;
   const faltaEmCasa = !retirada && !!token && !!usuario && emCasa === null;
   const enderecoOk = retirada || (emCasa !== null && (usarSalvo || enderecoPedido.endereco.trim().length >= 5));
 
@@ -244,7 +240,7 @@ export default function CarrinhoTela() {
     setErro(null);
     setEnviando(true);
     try {
-      const pedido = await api<Pedido>('/pedidos', {
+      const pedido = await api<Pedido & { pagamento: Pagamento | null }>('/pedidos', {
         metodo: 'POST',
         token,
         corpo: {
@@ -264,7 +260,6 @@ export default function CarrinhoTela() {
                     : {}),
                 }),
           formaPagamento: forma,
-          ...(pedeCpf ? { cpf: cpf.replace(/\D/g, '') } : {}),
           trocoParaCentavos: forma === 'dinheiro' ? trocoCentavos : undefined,
           observacao: observacao || undefined,
           itens: carrinho.linhas.map((l) => ({ itemId: l.itemId, quantidade: l.quantidade, adicionais: l.adicionais })),
@@ -272,7 +267,10 @@ export default function CarrinhoTela() {
         },
       });
       carrinho.limpar();
-      router.replace({ pathname: '/pedido/[id]', params: { id: pedido.id } });
+      const pagina = pedido.pagamento?.simulado ? null : pedido.pagamento?.urlPagamento;
+      if (!pagina || Platform.OS !== 'web') router.replace({ pathname: '/pedido/[id]', params: { id: pedido.id } });
+      // Vai direto para a página de pagamento; ao voltar, cai na tela do pedido.
+      if (pagina) irPara(pagina, `/pedido/${pedido.id}`);
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     } finally {
@@ -402,10 +400,15 @@ export default function CarrinhoTela() {
               Pagar agora pelo app
             </ThemedText>
             <Pilulas
-              opcoes={[
-                { valor: 'pix', rotulo: 'Pix' },
-                { valor: 'cartao', rotulo: 'Cartão de crédito' },
-              ]}
+              opcoes={
+                // No Mercado Pago, o cliente escolhe entre Pix e cartão na página de pagamento.
+                loja?.formaNaPagina
+                  ? [{ valor: 'pix' as const, rotulo: 'Pix ou cartão' }]
+                  : [
+                      { valor: 'pix' as const, rotulo: 'Pix' },
+                      { valor: 'cartao' as const, rotulo: 'Cartão de crédito' },
+                    ]
+              }
               valor={pagaNaEntrega(forma) ? null : forma}
               aoEscolher={setForma}
             />
@@ -433,16 +436,6 @@ export default function CarrinhoTela() {
           </>
         ) : null}
       </View>
-      {pedeCpf ? (
-        <Campo
-          rotulo="CPF de quem paga"
-          placeholder="000.000.000-00"
-          keyboardType="number-pad"
-          value={cpf}
-          onChangeText={(t) => setCpf(mascaraCpf(t))}
-          dica="Exigido para pagar pelo app. Fica salvo para os próximos pedidos."
-        />
-      ) : null}
       {forma === 'dinheiro' ? (
         <Campo
           rotulo="Troco para quanto? (opcional)"
@@ -601,7 +594,7 @@ export default function CarrinhoTela() {
         titulo={token ? `Fechar pedido · ${formatarPreco(total)}` : 'Informe seu celular para fechar o pedido'}
         onPress={finalizar}
         carregando={enviando}
-        desativado={!token || !nomeOk || !enderecoOk || !cpfOk || trocoInvalido || !!foraDaArea || brindesSemResposta.length > 0}
+        desativado={!token || !nomeOk || !enderecoOk || trocoInvalido || !!foraDaArea || brindesSemResposta.length > 0}
       />
       <Botao titulo="Continuar escolhendo" variante="secundario" onPress={continuar} />
     </Tela>

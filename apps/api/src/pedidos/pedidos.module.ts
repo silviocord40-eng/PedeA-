@@ -15,6 +15,7 @@ import {
   PagamentosController,
   RestaurantePedidosController,
 } from './pedidos.controller.js';
+import { ConferenciaPagamentos } from './conferencia-pagamentos.js';
 import { PedidosService } from './pedidos.service.js';
 
 @Module({
@@ -30,6 +31,6 @@ import { PedidosService } from './pedidos.service.js';
     PagamentosModule,
   ],
   controllers: [ClientePedidosController, EntregadorController, RestaurantePedidosController, MesaPublicaController, PagamentosController],
-  providers: [PedidosService],
+  providers: [PedidosService, ConferenciaPagamentos],
 })
 export class PedidosModule {}

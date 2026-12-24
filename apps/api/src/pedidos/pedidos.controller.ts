@@ -152,7 +152,6 @@ export class ClientePedidosController {
         ponto: pontoOpcional(corpo),
         nome: textoOpcional(corpo, 'nome'),
         formaPagamento: forma as FormaPagamento,
-        cpf: textoOpcional(corpo, 'cpf'),
         trocoParaCentavos: inteiroAnulavel(
           corpo,
           'trocoParaCentavos',
@@ -577,7 +576,14 @@ export class PagamentosController {
     return this.pedidos.confirmarPagamento('simulado', pagamento.gatewayId);
   }
 
-  /** Avisos do Asaas: Pix pago, cartão aprovado. Cadastre esta URL no painel do Asaas. */
+  /** Avisos do Mercado Pago. Cadastre esta URL na aplicação do PedeAí no Mercado Pago (evento "Pagamentos"). */
+  @Post('mercado-pago/webhook')
+  @HttpCode(200)
+  webhookMercadoPago(@Body() corpo: unknown) {
+    return this.pedidos.webhookMercadoPago(corpo);
+  }
+
+  /** Avisos do Asaas, o gateway antigo, sobre os pedidos que foram cobrados por ele. */
   @Post('asaas/webhook')
   @HttpCode(200)
   webhookAsaas(

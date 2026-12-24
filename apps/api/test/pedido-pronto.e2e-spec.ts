@@ -5,7 +5,7 @@ import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { EnviadorSms } from '../src/auth/enviador-sms.js';
 import { type MensagemPush, EnviadorPush } from '../src/notificacoes/enviador-push.js';
-import { GatewayPagamento, GatewaySimulado } from '../src/pagamentos/gateway.js';
+import { type Estorno, GatewayPagamento, GatewaySimulado } from '../src/pagamentos/gateway.js';
 
 class PushEspiao extends EnviadorPush {
   enviados: { tokens: string[]; mensagem: MensagemPush }[] = [];
@@ -26,7 +26,7 @@ class SmsDeTeste extends EnviadorSms {
 
 class GatewayEspiao extends GatewaySimulado {
   estornos: { gatewayId: string; valorCentavos: number }[] = [];
-  async estornar(gatewayId: string, valorCentavos: number) {
+  async estornar({ gatewayId, valorCentavos }: Estorno) {
     this.estornos.push({ gatewayId, valorCentavos });
   }
 }

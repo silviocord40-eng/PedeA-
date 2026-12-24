@@ -27,23 +27,26 @@ pnpm app         # app no celular (Expo Go ou build de desenvolvimento)
 
 A API funciona sem instalar nada além do Node: por padrão ela usa um PostgreSQL embutido (PGlite), salvo em `apps/api/.pglite`, e aplica as migrações sozinha. Para usar um PostgreSQL de verdade, copie `apps/api/.env.example` para `apps/api/.env` e ajuste `DATABASE_URL`.
 
-Enquanto não houver provedor de SMS, o código de login aparece no terminal da API. Sem `GATEWAY_PAGAMENTO=asaas`, os pagamentos são simulados: nada é cobrado, e `POST /pagamentos/simulado/:id/confirmar` faz o papel do cliente pagando.
+Enquanto não houver provedor de SMS, o código de login aparece no terminal da API. Sem as chaves do Mercado Pago, os pagamentos são simulados: nada é cobrado, e `POST /pagamentos/simulado/:id/confirmar` faz o papel do cliente pagando.
 
 ## Pagamento pelo app
 
-O cliente paga o delivery ou a retirada com Pix ou cartão pelo app, e o dinheiro vai direto para a conta do restaurante, pelo [Asaas](https://docs.asaas.com) com split de pagamento:
+O cliente paga o delivery ou a retirada com Pix ou cartão pelo app, e o dinheiro cai direto na conta do [Mercado Pago](https://www.mercadopago.com.br/developers) do restaurante. O PedeAí não fica com nada do pedido; só a taxa do Mercado Pago é descontada. É a mesma estrutura do Agendar:
 
-1. O dono abre **Minha loja > Pagamentos** (ou **Receber pelo app** no painel) e preenche os dados. O PedeAí cria uma subconta do restaurante no Asaas (`POST /restaurantes/meu/recebimento`), e o Asaas manda um e-mail para ele ativar a conta, enviar os documentos e cadastrar a conta bancária da loja. Quem já tem conta no Asaas pode informar o walletId dela.
-2. Cada cobrança é criada na conta do PedeAí com split de 100% do valor líquido para a carteira do restaurante. O PedeAí não fica com nada do pedido; só a tarifa do Asaas é descontada.
-3. O Asaas avisa pelo webhook quando o Pix cai ou o cartão é aprovado, e o pedido vai para o restaurante. Cancelamento depois de pago estorna a cobrança, e o estorno desfaz o repasse.
-4. Loja sem conta de recebimento só aceita pagamento na entrega ou na retirada. O cliente informa o CPF no primeiro pagamento pelo app (o Asaas exige) e ele fica salvo.
-5. Em **Minha loja > Pagamentos** o dono escolhe se o cliente paga pelo app, na entrega ou retirada, ou dos dois jeitos.
+1. O dono abre **Minha loja > Pagamentos**, toca em **Conectar Mercado Pago** e autoriza a conta da loja (OAuth). Os tokens ficam cifrados com uma chave tirada do `JWT_SECRET` e são renovados sozinhos: se o `JWT_SECRET` mudar, as lojas precisam conectar de novo.
+2. No pedido, o cliente vai para a página de pagamento do Mercado Pago (Checkout Pro) e escolhe Pix ou cartão. A página vale 1 hora; o pedido que ninguém pagou é cancelado.
+3. O Mercado Pago avisa pelo webhook, e o pedido vai para o restaurante. O aviso nunca é tratado como prova: a API sempre relê o pagamento com o token da loja. Se o aviso não chegar, a tela do cliente e uma conferência a cada minuto acham o pagamento.
+4. Cancelar depois de pago devolve o dinheiro, saindo do saldo da loja no Mercado Pago. Sem saldo, a devolução fica pendente, aparece em Minha loja > Pagamentos e é tentada de novo a cada 6 horas. Pagamento em dobro, com valor errado ou depois do cancelamento volta sozinho.
+5. Loja sem conta conectada só aceita pagamento na entrega ou na retirada. O dono também pode escolher entre pelo app, na entrega ou os dois.
 
 Para ligar:
 
-1. Abra a conta do PedeAí no Asaas (precisa de CNPJ) e ligue o split em Integrações. Comece pelo sandbox (`api-sandbox.asaas.com`).
-2. Configure `GATEWAY_PAGAMENTO=asaas`, `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN` e `ASAAS_AMBIENTE` (`sandbox` ou `producao`).
-3. No Asaas, em Integrações > Webhooks, cadastre `https://<seu-endereço>/api/pagamentos/asaas/webhook` (sem o `/api` rodando localmente), com o mesmo token de `ASAAS_WEBHOOK_TOKEN` e os eventos `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED`. Para o cliente ver quando o cartão é recusado ou fica em análise, marque também `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED`, `PAYMENT_REPROVED_BY_RISK_ANALYSIS` e `PAYMENT_AWAITING_RISK_ANALYSIS`.
+1. Em [Suas integrações](https://www.mercadopago.com.br/developers/panel/app), crie uma aplicação do PedeAí (separada da do Agendar, porque cada aplicação tem um endereço de aviso só) com o produto Checkout Pro.
+2. Na aplicação, cadastre a URL de redirecionamento `https://<seu-endereço>/restaurante/mercado-pago`, exatamente assim.
+3. Em Webhooks, cadastre `https://<seu-endereço>/api/pagamentos/mercado-pago/webhook` (sem o `/api` rodando localmente) e marque o evento **Pagamentos**.
+4. Configure `MERCADO_PAGO_CLIENT_ID` e `MERCADO_PAGO_CLIENT_SECRET`. O `APP_URL` precisa ser o endereço público do app. Para testar sem cobrar, use `MERCADO_PAGO_TEST_MODE=true` e contas de teste.
+
+Pedidos cobrados pelo Asaas, usado antes: enquanto `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN` e `ASAAS_AMBIENTE` estiverem configurados, a API ainda recebe os avisos e faz os estornos deles. Lojas que tinham conta no Asaas precisam conectar o Mercado Pago; até lá, recebem na entrega.
 
 ## API
 
@@ -113,9 +116,11 @@ Para ligar:
 | `POST /mesas/:codigo/pedidos` | Público | Pedido feito na mesa, sem login |
 | `POST /mesas/:codigo/fechar-comanda` | Público | O cliente pede para fechar a comanda (opcional `forma`: dinheiro, debito, credito, pix); o garçom da mesa (e quem atendeu os pedidos dela) e o caixa recebem notificação na hora. `GET /mesas/:codigo` traz `conta.itens` com tudo o que a mesa consumiu |
 | `POST /pagamentos/simulado/:id/confirmar` | Dev | Simula o pagamento enquanto o gateway real não está ligado |
-| `POST /pagamentos/asaas/webhook` | Asaas | Pix pago ou cartão aprovado: libera o pedido (confere o cabeçalho `asaas-access-token`) |
+| `POST /pagamentos/mercado-pago/webhook` | Mercado Pago | Algo mudou num pagamento: a API relê a situação com o token da loja e libera o pedido |
+| `POST /pagamentos/asaas/webhook` | Asaas | Só para pedidos antigos, cobrados pelo Asaas (confere o cabeçalho `asaas-access-token`) |
 | `PATCH /restaurantes/meu/recebimento` | Dono | Como a loja recebe: `online` (pelo app) e `naEntrega` (na entrega ou retirada). Pelo menos uma fica ligada |
-| `GET/POST/DELETE /restaurantes/meu/recebimento` | Dono | Conta de recebimento do restaurante no Asaas: abre a subconta, usa uma conta existente (`contaId`) ou desliga |
+| `GET/DELETE /restaurantes/meu/recebimento` | Dono | Conta do Mercado Pago da loja, formas ligadas e devoluções pendentes; `DELETE` desconecta |
+| `POST /restaurantes/meu/recebimento/conectar` e `/concluir` | Dono | Endereço para autorizar a conta (`url`), e a volta do Mercado Pago (`codigo` e `state`) |
 | `POST /pedidos` com `cpf` | Cliente | CPF de quem paga pelo app (pedido só no primeiro pagamento; fica salvo) |
 
 O token vai no cabeçalho `Authorization: Bearer <token>`. Admins são os celulares listados em `ADMIN_TELEFONES`.

@@ -18,7 +18,6 @@ import {
   booleanoOpcional,
   fotoAnulavel,
   inteiroAnulavel,
-  inteiroObrigatorio,
   inteiroOpcional,
   pontoOpcional,
   textoAnulavel,
@@ -94,54 +93,47 @@ export class RestaurantesController {
     return this.restaurantes.linkDePedidos(await this.donoPara(usuario, 'loja', false));
   }
 
-  /** Receber pelo app: se a loja já tem conta de recebimento no gateway (Pix e cartão vão direto para ela). */
+  /** Pagamentos, em Minha loja: formas ligadas, conta do Mercado Pago e devoluções pendentes. Só o dono. */
   @Get('meu/recebimento')
   async verRecebimento(@UsuarioAtual() usuario: Usuario) {
-    return this.recebimento.situacao(await this.meuId(usuario, false));
+    return this.recebimento.situacao(await this.meuId(usuario));
   }
 
-  /**
-   * Abre a conta de recebimento: { email, faturamentoMensalCentavos, cep, endereco, numero, bairro, complemento?,
-   * cpfCnpj? (padrão: CNPJ da loja), celular?, tipoEmpresa (CNPJ: MEI, LIMITED, INDIVIDUAL, ASSOCIATION),
-   * nascimento (CPF: AAAA-MM-DD) }. Ou, para quem já tem conta no gateway: { contaId }. Só o dono.
-   */
-  @Post('meu/recebimento')
-  async abrirRecebimento(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
-    const id = await this.meuId(usuario, true);
-    const contaId = textoOpcional(corpo, 'contaId');
-    if (contaId) return this.recebimento.usarContaExistente(id, contaId);
-    return this.recebimento.abrirConta(id, {
-      email: textoObrigatorio(corpo, 'email', 'o e-mail para a conta de recebimento'),
-      cpfCnpj: textoOpcional(corpo, 'cpfCnpj'),
-      celular: textoOpcional(corpo, 'celular'),
-      faturamentoMensalCentavos: inteiroObrigatorio(corpo, 'faturamentoMensalCentavos', 'O faturamento mensal', 1),
-      cep: textoObrigatorio(corpo, 'cep', 'o CEP'),
-      endereco: textoObrigatorio(corpo, 'endereco', 'a rua'),
-      numero: textoObrigatorio(corpo, 'numero', 'o número'),
-      complemento: textoOpcional(corpo, 'complemento'),
-      bairro: textoObrigatorio(corpo, 'bairro', 'o bairro'),
-      nascimento: textoOpcional(corpo, 'nascimento'),
-      tipoEmpresa: textoOpcional(corpo, 'tipoEmpresa'),
-    });
+  /** Endereço para o dono autorizar a conta do Mercado Pago da loja: { url }. */
+  @Post('meu/recebimento/conectar')
+  @HttpCode(200)
+  async conectarRecebimento(@UsuarioAtual() usuario: Usuario) {
+    return this.recebimento.conectar(await this.meuId(usuario));
+  }
+
+  /** Volta do Mercado Pago: { codigo, state }. Conecta a conta e liga o pagamento pelo app. */
+  @Post('meu/recebimento/concluir')
+  @HttpCode(200)
+  async concluirRecebimento(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
+    return this.recebimento.concluir(
+      await this.meuId(usuario),
+      textoObrigatorio(corpo, 'codigo', 'o código do Mercado Pago'),
+      textoObrigatorio(corpo, 'state', 'o state do Mercado Pago'),
+    );
   }
 
   /** Formas de receber, em Minha loja: { online?, naEntrega? }. Pelo menos uma fica ligada. Só o dono. */
   @Patch('meu/recebimento')
   async escolherFormas(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
-    return this.recebimento.escolherFormas(await this.meuId(usuario, true), {
+    return this.recebimento.escolherFormas(await this.meuId(usuario), {
       online: booleanoOpcional(corpo, 'online'),
       naEntrega: booleanoOpcional(corpo, 'naEntrega'),
     });
   }
 
-  /** Para de receber pelo app (para trocar de conta). Só o dono. */
+  /** Desconecta o Mercado Pago (para parar ou trocar de conta). Só o dono. */
   @Delete('meu/recebimento')
   async desconectarRecebimento(@UsuarioAtual() usuario: Usuario) {
-    return this.recebimento.desconectar(await this.meuId(usuario, true));
+    return this.recebimento.desconectar(await this.meuId(usuario));
   }
 
-  private async meuId(usuario: Usuario, soDono: boolean): Promise<string> {
-    return (await this.restaurantes.doDono(await this.donoPara(usuario, 'loja', soDono))).id;
+  private async meuId(usuario: Usuario): Promise<string> {
+    return (await this.restaurantes.doDono(await this.donoPara(usuario, 'loja', true))).id;
   }
 
   /** Ex.: { "aberto": true } abre a loja para pedidos. */

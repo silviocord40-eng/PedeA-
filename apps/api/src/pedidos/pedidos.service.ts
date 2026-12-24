@@ -25,7 +25,6 @@ import {
   formatarPreco,
   pagaNaEntrega,
   gerarCodigoEntrega,
-  normalizarCpf,
   podeTransicionar,
   type StatusPedido,
   situacaoDaMesa,
@@ -38,6 +37,7 @@ import {
   asc,
   desc,
   eq,
+  gt,
   gte,
   inArray,
   isNotNull,
@@ -76,9 +76,21 @@ import {
   restaurantes,
   usuarios,
 } from '../db/schema.js';
+import { ContasMercadoPago } from '../pagamentos/contas-mercado-pago.js';
 import { formasDaLoja } from '../pagamentos/formas-da-loja.js';
+import { AsaasAntigo } from '../pagamentos/gateway-asaas.js';
+import {
+  COBRANCA_ENCERRA_MS,
+  foiDevolvido,
+} from '../pagamentos/gateway-mercado-pago.js';
+import {
+  ErroMercadoPago,
+  MercadoPago,
+  type PagamentoMercadoPago,
+} from '../pagamentos/mercado-pago.js';
 import {
   ErroGateway,
+  type FormaOnline,
   type FormaPagamento,
   GatewayPagamento,
 } from '../pagamentos/gateway.js';
@@ -90,6 +102,26 @@ import {
 } from './precificar.js';
 
 type Pedido = typeof pedidos.$inferSelect;
+type Cobranca = typeof pagamentos.$inferSelect;
+/** Situações em que a cobrança ainda pode ser paga. */
+const ESPERANDO_PAGAMENTO: Cobranca['status'][] = ['pendente', 'falhou', 'em_analise'];
+/** Situação que o cliente vê enquanto o Mercado Pago não aprova. */
+const SITUACAO_MERCADO_PAGO: Record<string, 'pendente' | 'falhou' | 'em_analise' | undefined> = {
+  pending: 'pendente',
+  in_process: 'em_analise',
+  authorized: 'em_analise',
+  rejected: 'falhou',
+  cancelled: 'falhou',
+};
+/** Pix e saldo da conta entram na hora, e contam como Pix. */
+const formaDoMercadoPago = (tipo: string): FormaOnline =>
+  ['credit_card', 'debit_card', 'prepaid_card'].includes(tipo) ? 'cartao' : 'pix';
+const MINUTO_MS = 60_000;
+/** Ids do Mercado Pago vêm como número ou texto. */
+const lerNumero = (v: unknown) =>
+  (typeof v === 'string' || typeof v === 'number') && /^\d{1,30}$/.test(String(v)) ? String(v) : null;
+/** A tela do cliente confere no Mercado Pago no máximo a cada 4 segundos. */
+const CONFERIR_A_CADA_MS = 4000;
 type Transacao = Parameters<Parameters<Db['transaction']>[0]>[0];
 const FINAIS: StatusPedido[] = ['recusado', 'entregue', 'servido', 'cancelado'];
 /** Brasília (UTC−3, sem horário de verão). */
@@ -129,6 +161,9 @@ export class PedidosService {
     @Inject(CONFIG) private readonly config: Config,
     private readonly cardapio: CardapioService,
     private readonly gateway: GatewayPagamento,
+    private readonly mp: MercadoPago,
+    private readonly contas: ContasMercadoPago,
+    @Inject(AsaasAntigo) private readonly asaas: AsaasAntigo | null,
     private readonly entregadoresService: EntregadoresService,
     private readonly notificacoes: NotificacoesService,
     private readonly funcionariosService: FuncionariosService,
@@ -203,8 +238,6 @@ export class PedidosService {
       /** Nome completo do cliente; fica salvo no cadastro dele. */
       nome?: string;
       formaPagamento: FormaPagamento;
-      /** CPF de quem paga pelo app (o gateway exige); fica salvo para os próximos pedidos. */
-      cpf?: string;
       /** Só para dinheiro: o valor da nota com que o cliente vai pagar. */
       trocoParaCentavos?: number | null;
       observacao?: string;
@@ -286,26 +319,15 @@ export class PedidosService {
     const naEntrega =
       pagaNaEntrega(dados.formaPagamento) || totalCentavos === 0;
     // Pago pelo app: o dinheiro vai para a conta do restaurante, então a loja precisa ter uma.
-    let cpf: string | null = null;
     const formas = formasDaLoja(loja, this.gateway);
     if (naEntrega && !formas.naEntrega && totalCentavos > 0)
       throw new ConflictException(
         'Este restaurante só recebe pelo app. Escolha Pix ou cartão pelo app.',
       );
-    if (!naEntrega) {
-      if (!formas.online) {
-        throw new ConflictException(
-          'Este restaurante não está recebendo pagamento pelo app. Escolha pagar na entrega.',
-        );
-      }
-      if (dados.cpf !== undefined) {
-        cpf = normalizarCpf(dados.cpf);
-        if (!cpf)
-          throw new BadRequestException('CPF inválido. Confira os números.');
-      } else cpf = cliente.cpf;
-      if (this.gateway.exigeCpf && !cpf)
-        throw new BadRequestException('Informe seu CPF para pagar pelo app.');
-    }
+    if (!naEntrega && !formas.online)
+      throw new ConflictException(
+        'Este restaurante não está recebendo pagamento pelo app. Escolha pagar na entrega.',
+      );
     const troco =
       dados.formaPagamento === 'dinheiro'
         ? (dados.trocoParaCentavos ?? null)
@@ -403,23 +425,14 @@ export class PedidosService {
     }
 
     const forma = dados.formaPagamento as 'pix' | 'cartao';
-    // CPF novo (ou trocado) muda o cadastro do pagador no gateway.
-    const cpfMudou = cpf !== cliente.cpf;
     let cobranca;
     try {
       cobranca = await this.gateway.criarCobranca({
         pedidoId: pedido.id,
         valorCentavos: totalCentavos,
         forma,
-        descricao: `Pedido PedeAí em ${loja.nome}`,
-        contaRecebedorId: loja.contaGatewayId,
-        pagador: {
-          usuarioId: cliente.id,
-          nome: dados.nome && !escondido ? dados.nome : cliente.nome,
-          telefone: cliente.telefone,
-          cpf,
-          gatewayClienteId: cpfMudou ? null : cliente.gatewayClienteId,
-        },
+        restaurante: { id: loja.id, nome: loja.nome },
+        nomePagador: dados.nome && !escondido ? dados.nome : cliente.nome,
       });
     } catch (e) {
       // Sem cobrança, o pedido não tem como ser pago: cancela para não ficar preso esperando.
@@ -427,16 +440,6 @@ export class PedidosService {
       if (e instanceof ErroGateway)
         throw new ServiceUnavailableException(e.message);
       throw e;
-    }
-    if (
-      cpfMudou ||
-      (cobranca.gatewayClienteId &&
-        cobranca.gatewayClienteId !== cliente.gatewayClienteId)
-    ) {
-      await this.db
-        .update(usuarios)
-        .set({ cpf, gatewayClienteId: cobranca.gatewayClienteId ?? null })
-        .where(eq(usuarios.id, cliente.id));
     }
     const [pagamento] = await this.db
       .insert(pagamentos)
@@ -650,7 +653,12 @@ export class PedidosService {
   // ---------- Pagamento ----------
 
   /** Chamado pelo webhook do gateway (ou pelo simulador) quando a cobrança é paga. */
-  async confirmarPagamento(gateway: string, gatewayId: string) {
+  async confirmarPagamento(
+    gateway: string,
+    gatewayId: string,
+    /** O que só se sabe depois de pago: o pagamento dentro da cobrança e se foi Pix ou cartão. */
+    pagamentoAprovado: { gatewayPagamentoId?: string; forma?: FormaOnline } = {},
+  ) {
     const [pagamento] = await this.db
       .select()
       .from(pagamentos)
@@ -662,31 +670,92 @@ export class PedidosService {
       )
       .limit(1);
     if (!pagamento) throw new NotFoundException('Pagamento não encontrado.');
-    if (pagamento.status === 'paga') return this.detalhe(pagamento.pedidoId); // webhook repetido
-
-    const [pedido] = await this.db
-      .select()
-      .from(pedidos)
-      .where(eq(pedidos.id, pagamento.pedidoId))
-      .limit(1);
-    await this.db
+    // Só o primeiro aviso segue: os repetidos (webhook, tela do cliente e conferência ao mesmo tempo) param aqui.
+    const [pago] = await this.db
       .update(pagamentos)
-      .set({ status: 'paga', pagoEm: new Date() })
-      .where(eq(pagamentos.id, pagamento.id));
+      .set({ status: 'paga', pagoEm: new Date(), ...pagamentoAprovado })
+      .where(
+        and(
+          eq(pagamentos.id, pagamento.id),
+          inArray(pagamentos.status, ESPERANDO_PAGAMENTO),
+        ),
+      )
+      .returning();
+    if (pago) await this.seguirPago(pago);
+    return this.detalhe(pagamento.pedidoId);
+  }
 
+  /** Pedido pago pelo app vai direto para a cozinha; se já foi cancelado, o dinheiro volta. */
+  private async seguirPago(pagamento: Cobranca) {
+    let pedido = await this.buscar(pagamento.pedidoId);
+    if (pagamento.forma !== pedido.formaPagamento)
+      await this.db
+        .update(pedidos)
+        .set({ formaPagamento: pagamento.forma })
+        .where(eq(pedidos.id, pedido.id));
     if (pedido.status === 'aguardando_pagamento') {
-      const pago = await this.mudarStatus(pedido, 'pago', 'sistema');
-      // Pago pelo app vai direto para a cozinha: o restaurante não precisa aceitar (se não puder fazer, cancela com estorno).
-      await this.mudarStatus(pago, 'aceito', 'sistema');
-    } else {
-      // Pagou depois de o pedido ser cancelado: devolve o dinheiro.
-      await this.gateway.estornar(gatewayId, pagamento.valorCentavos);
+      try {
+        const pago = await this.mudarStatus(pedido, 'pago', 'sistema');
+        // O restaurante não precisa aceitar (se não puder fazer, cancela com estorno).
+        await this.mudarStatus(pago, 'aceito', 'sistema');
+        return;
+      } catch (e) {
+        if (!(e instanceof ConflictException)) throw e;
+        // O cliente cancelou no mesmo instante: devolve abaixo.
+        pedido = await this.buscar(pagamento.pedidoId);
+      }
+    }
+    if (pedido.status === 'cancelado' || pedido.status === 'recusado')
+      await this.devolverPagamento(pagamento);
+  }
+
+  /**
+   * Devolve um pagamento feito pelo app. Se o gateway não concluir (ex.: loja sem saldo), fica pendente com o motivo,
+   * aparece para o dono em Minha loja > Pagamentos, e a conferência tenta de novo sozinha.
+   */
+  private async devolverPagamento(p: Cobranca) {
+    const [devendo] = await this.db
+      .update(pagamentos)
+      .set({ status: 'estorno_pendente', estornoTentadoEm: new Date() })
+      .where(
+        and(
+          eq(pagamentos.id, p.id),
+          inArray(pagamentos.status, ['paga', 'estorno_pendente']),
+        ),
+      )
+      .returning();
+    if (!devendo) return;
+    try {
+      if (p.gateway === this.gateway.nome) {
+        const { restauranteId } = await this.buscar(p.pedidoId);
+        await this.gateway.estornar({
+          id: p.id,
+          restauranteId,
+          gatewayId: p.gatewayId,
+          gatewayPagamentoId: p.gatewayPagamentoId,
+          valorCentavos: p.valorCentavos,
+          tentativas: devendo.estornoTentativas,
+        });
+      } else if (p.gateway === 'asaas') {
+        if (!this.asaas)
+          throw new ErroGateway('Faltam as chaves do Asaas para devolver.');
+        await this.asaas.estornar(p.gatewayId, p.valorCentavos);
+      }
       await this.db
         .update(pagamentos)
-        .set({ status: 'estornada' })
-        .where(eq(pagamentos.id, pagamento.id));
+        .set({ status: 'estornada', estornoErro: null })
+        .where(eq(pagamentos.id, p.id));
+    } catch (e) {
+      if (!(e instanceof ErroGateway)) throw e;
+      this.logger.warn(`Estorno pendente do pedido ${p.pedidoId}: ${e.message}`);
+      await this.db
+        .update(pagamentos)
+        .set({
+          estornoErro: e.message,
+          estornoTentativas: devendo.estornoTentativas + (e.recusado ? 1 : 0),
+        })
+        .where(eq(pagamentos.id, p.id));
     }
-    return this.detalhe(pedido.id);
   }
 
   async pagamentoPorId(id: string) {
@@ -747,7 +816,10 @@ export class PedidosService {
       .select({ id: pagamentos.id })
       .from(pagamentos)
       .where(
-        and(eq(pagamentos.pedidoId, pedido.id), eq(pagamentos.status, 'paga')),
+        and(
+          eq(pagamentos.pedidoId, pedido.id),
+          inArray(pagamentos.status, ['paga', 'estorno_pendente']),
+        ),
       )
       .limit(1);
     if (pago) {
@@ -957,16 +1029,7 @@ export class PedidosService {
         .from(pagamentos)
         .where(eq(pagamentos.gatewayId, pedido.pagamentoGatewayId))
         .limit(1);
-      if (pagamento?.status === 'paga') {
-        await this.gateway.estornar(
-          pagamento.gatewayId,
-          pagamento.valorCentavos,
-        );
-        await this.db
-          .update(pagamentos)
-          .set({ status: 'estornada' })
-          .where(eq(pagamentos.id, pagamento.id));
-      }
+      if (pagamento) await this.devolverPagamento(pagamento);
     }
     return atualizado;
   }
@@ -1586,6 +1649,7 @@ export class PedidosService {
       throw new NotFoundException('Pedido não encontrado.');
     if (this.antigoParaSessao(pedido, cliente, acesso))
       throw new NotFoundException('Pedido não encontrado.');
+    await this.conferirDoCliente(pedido.id);
     const [p] = await this.db
       .select()
       .from(pagamentos)
@@ -1961,8 +2025,210 @@ export class PedidosService {
     return m;
   }
 
+  // ---------- Mercado Pago ----------
+
   /**
-   * Webhook do Asaas (configurado no painel do Asaas, em Integrações > Webhooks). Confere o token do cabeçalho
+   * Aviso do Mercado Pago. Ele nunca é tratado como prova: só diz qual pagamento reler, com o token da loja. Por isso
+   * não há segredo de webhook, e um aviso falso não muda nada.
+   */
+  async webhookMercadoPago(corpo: unknown): Promise<{ recebido: true }> {
+    const c = corpo as { type?: unknown; user_id?: unknown; data?: { id?: unknown } } | null;
+    const id = lerNumero(c?.data?.id);
+    const mpUserId = lerNumero(c?.user_id);
+    if (c?.type !== 'payment' || !id || !mpUserId) return { recebido: true };
+    const lojas = await this.contas.lojasDaConta(mpUserId);
+    if (!lojas.length) return { recebido: true };
+    try {
+      const pagamento = await this.contas.usar(lojas[0], (token) => this.mp.pagamento(token, id));
+      const pedidoId = pagamento.external_reference;
+      if (!idValido(pedidoId)) return { recebido: true };
+      const [achado] = await this.db
+        .select({ cobranca: pagamentos })
+        .from(pagamentos)
+        .innerJoin(pedidos, eq(pagamentos.pedidoId, pedidos.id))
+        .where(
+          and(
+            eq(pagamentos.pedidoId, pedidoId!),
+            eq(pagamentos.gateway, 'mercado_pago'),
+            inArray(pedidos.restauranteId, lojas),
+          ),
+        )
+        .limit(1);
+      if (achado) await this.aplicarMercadoPago(achado.cobranca.id, pagamento, mpUserId);
+    } catch (e) {
+      // Pagamento que não existe ou loja sem acesso: repetir o aviso não adianta. Fora do ar, o Mercado Pago repete.
+      const semVolta = (e instanceof ErroMercadoPago && e.status < 500) || e instanceof ErroGateway;
+      if (!semVolta) throw e;
+      this.logger.warn(`Aviso do Mercado Pago ignorado (${id}): ${(e as Error).message}`);
+    }
+    return { recebido: true };
+  }
+
+  /** Leva para o pedido a situação de um pagamento, lida do Mercado Pago. */
+  private async aplicarMercadoPago(cobrancaId: string, p: PagamentoMercadoPago, mpUserId: string) {
+    // Só vale dinheiro que entrou na conta desta loja.
+    if (p.collector_id !== undefined && String(p.collector_id) !== mpUserId) return;
+    const cobranca = await this.pagamentoPorId(cobrancaId);
+    const id = String(p.id);
+    const esperando = ESPERANDO_PAGAMENTO.includes(cobranca.status);
+
+    if (!esperando) {
+      if (cobranca.gatewayPagamentoId !== id) {
+        // A mesma página foi paga duas vezes: o segundo pagamento volta inteiro.
+        if (p.status === 'approved' && !foiDevolvido(p)) await this.devolverAvulso(cobranca, id);
+      } else if (foiDevolvido(p)) {
+        // A loja devolveu direto no Mercado Pago, ou o cliente contestou no cartão.
+        await this.db
+          .update(pagamentos)
+          .set({ status: 'estornada', estornoErro: null })
+          .where(eq(pagamentos.id, cobranca.id));
+      }
+      return;
+    }
+    if (p.status !== 'approved') {
+      const situacao = SITUACAO_MERCADO_PAGO[p.status];
+      if (!situacao || situacao === cobranca.status) return;
+      const [mudou] = await this.db
+        .update(pagamentos)
+        .set({ status: situacao })
+        .where(and(eq(pagamentos.id, cobranca.id), inArray(pagamentos.status, ESPERANDO_PAGAMENTO)))
+        .returning({ pedidoId: pagamentos.pedidoId });
+      if (mudou) this.notificacoes.aoMudarPedido(await this.buscar(mudou.pedidoId));
+      return;
+    }
+    if (foiDevolvido(p)) return;
+    if (p.currency_id !== 'BRL' || Math.round(p.transaction_amount * 100) !== cobranca.valorCentavos) {
+      this.logger.warn(`Pagamento ${id} com valor diferente do pedido ${cobranca.pedidoId}: devolvendo.`);
+      await this.devolverAvulso(cobranca, id);
+      return;
+    }
+    await this.confirmarPagamento('mercado_pago', cobranca.gatewayId, {
+      gatewayPagamentoId: id,
+      forma: formaDoMercadoPago(p.payment_type_id),
+    });
+  }
+
+  /** Devolve um pagamento que não vale para o pedido (em dobro ou com o valor errado). */
+  private async devolverAvulso(cobranca: Cobranca, gatewayPagamentoId: string) {
+    const { restauranteId } = await this.buscar(cobranca.pedidoId);
+    await this.gateway
+      .estornar({
+        id: cobranca.id,
+        restauranteId,
+        gatewayId: cobranca.gatewayId,
+        gatewayPagamentoId,
+        valorCentavos: cobranca.valorCentavos,
+        tentativas: 0,
+      })
+      .catch((e: Error) => {
+        // Não é ErroGateway de propósito: o webhook responde erro e o Mercado Pago avisa de novo mais tarde.
+        throw new Error(`Falta devolver o pagamento ${gatewayPagamentoId}: ${e.message}`);
+      });
+  }
+
+  /** Procura no Mercado Pago o pagamento de uma cobrança ainda não paga. */
+  private async conferirCobranca(cobranca: Cobranca) {
+    await this.db.update(pagamentos).set({ conferidoEm: new Date() }).where(eq(pagamentos.id, cobranca.id));
+    const { restauranteId } = await this.buscar(cobranca.pedidoId);
+    await this.contas.usar(restauranteId, async (token, mpUserId) => {
+      const tentativas = await this.mp.pagamentosDe(token, cobranca.pedidoId);
+      const aprovadas = tentativas.filter((p) => p.status === 'approved').reverse();
+      // Sem nenhuma aprovada, vale a situação da última tentativa.
+      for (const p of aprovadas.length ? aprovadas : tentativas.slice(0, 1))
+        await this.aplicarMercadoPago(cobranca.id, p, mpUserId);
+    });
+  }
+
+  /** O cliente está na tela do pedido esperando: confere na hora, sem depender do aviso do Mercado Pago. */
+  private async conferirDoCliente(pedidoId: string) {
+    const [cobranca] = await this.db
+      .select()
+      .from(pagamentos)
+      .where(
+        and(
+          eq(pagamentos.pedidoId, pedidoId),
+          eq(pagamentos.gateway, 'mercado_pago'),
+          inArray(pagamentos.status, ESPERANDO_PAGAMENTO),
+          this.conferidoAntesDe(CONFERIR_A_CADA_MS),
+        ),
+      )
+      .limit(1);
+    if (!cobranca) return;
+    await this.conferirCobranca(cobranca).catch((e: Error) =>
+      this.logger.warn(`Pagamento do pedido ${pedidoId} não conferido: ${e.message}`),
+    );
+  }
+
+  private conferidoAntesDe(ms: number) {
+    return or(isNull(pagamentos.conferidoEm), lt(pagamentos.conferidoEm, new Date(Date.now() - ms)));
+  }
+
+  /**
+   * Rede de segurança, a cada minuto: pagamentos cujo aviso não chegou, pedidos que ficaram sem pagar e estornos que o
+   * gateway não concluiu.
+   */
+  async conferirPagamentos() {
+    const antes = (ms: number) => new Date(Date.now() - ms);
+    const cada = async (lista: Cobranca[], fazer: (c: Cobranca) => Promise<unknown>) => {
+      for (const c of lista)
+        await fazer(c).catch((e: Error) => this.logger.warn(`Conferência do pedido ${c.pedidoId}: ${e.message}`));
+    };
+    const doPedido = (...condicoes: Parameters<typeof and>) =>
+      this.db
+        .select({ cobranca: pagamentos })
+        .from(pagamentos)
+        .innerJoin(pedidos, eq(pagamentos.pedidoId, pedidos.id))
+        .where(and(...condicoes))
+        .orderBy(pagamentos.criadoEm)
+        .limit(50)
+        .then((linhas) => linhas.map((l) => l.cobranca));
+
+    await cada(
+      await doPedido(
+        eq(pagamentos.gateway, 'mercado_pago'),
+        inArray(pagamentos.status, ESPERANDO_PAGAMENTO),
+        gt(pagamentos.criadoEm, antes(3 * 24 * 60 * MINUTO_MS)),
+        or(
+          and(gt(pagamentos.criadoEm, antes(COBRANCA_ENCERRA_MS)), this.conferidoAntesDe(2 * MINUTO_MS)),
+          this.conferidoAntesDe(30 * MINUTO_MS),
+        ),
+      ),
+      async (c) => {
+        await this.conferirCobranca(c);
+        const [pedido, agora] = [await this.buscar(c.pedidoId), await this.pagamentoPorId(c.id)];
+        // A página venceu e ninguém pagou: o pedido sai da tela do cliente.
+        if (
+          pedido.status === 'aguardando_pagamento' &&
+          c.criadoEm < antes(COBRANCA_ENCERRA_MS) &&
+          ['pendente', 'falhou'].includes(agora.status)
+        )
+          await this.mudarStatus(pedido, 'cancelado', 'sistema');
+      },
+    );
+    // A API caiu entre confirmar o pagamento e mandar o pedido para a cozinha.
+    await cada(
+      await doPedido(
+        eq(pagamentos.status, 'paga'),
+        eq(pedidos.status, 'aguardando_pagamento'),
+        lt(pagamentos.pagoEm, antes(MINUTO_MS)),
+      ),
+      (c) => this.seguirPago(c),
+    );
+    await cada(
+      await doPedido(
+        eq(pagamentos.status, 'estorno_pendente'),
+        gt(pagamentos.criadoEm, antes(180 * 24 * 60 * MINUTO_MS)),
+        or(
+          and(eq(pagamentos.estornoTentativas, 0), lt(pagamentos.estornoTentadoEm, antes(10 * MINUTO_MS))),
+          lt(pagamentos.estornoTentadoEm, antes(6 * 60 * MINUTO_MS)),
+        ),
+      ),
+      (c) => this.devolverPagamento(c),
+    );
+  }
+
+  /**
+   * Webhook do Asaas, o gateway antigo (configurado no painel do Asaas, em Integrações > Webhooks). Confere o token do cabeçalho
    * "asaas-access-token" e libera o pedido quando o Pix cai ou o cartão é aprovado; cartão recusado ou em análise
    * aparece para o cliente na tela do pedido, que pode tentar de novo. Responde 200 para tudo
    * que não é com o PedeAí: se responder erro, o Asaas para de mandar os próximos avisos.
@@ -1972,8 +2238,7 @@ export class PedidosService {
     corpo: unknown,
   ): Promise<{ recebido: true }> {
     const esperado = this.config.asaas?.webhookToken;
-    if (this.gateway.nome !== 'asaas' || !esperado)
-      throw new NotFoundException();
+    if (!esperado) throw new NotFoundException();
     if (!token || !mesmoSegredo(token, esperado))
       throw new UnauthorizedException('Token do webhook inválido.');
 

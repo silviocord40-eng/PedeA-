@@ -56,7 +56,7 @@ export const statusPedido = pgEnum('status_pedido', [
   'servido',
   'cancelado',
 ]);
-export const statusCobranca = pgEnum('status_cobranca', ['pendente', 'paga', 'falhou', 'estornada', 'em_analise']);
+export const statusCobranca = pgEnum('status_cobranca', ['pendente', 'paga', 'falhou', 'estornada', 'em_analise', 'estorno_pendente']);
 /** pix e cartao (crédito) são pagos pelo app; as outras, na entrega ou na retirada. */
 export const formaPagamento = pgEnum('forma_pagamento', [
   'pix',
@@ -185,11 +185,12 @@ export const restaurantes = pgTable('restaurantes', {
   latitude: doublePrecision('latitude'),
   longitude: doublePrecision('longitude'),
   /**
-   * Conta do restaurante no gateway (no Asaas, o walletId), para onde vai o dinheiro dos pedidos pagos pelo app.
-   * null = a loja ainda não recebe pelo app; o cliente só paga na entrega ou na retirada.
+   * Gateway em que a loja já recebe pelo app ("mercado_pago"; a conta fica em contas_mercado_pago). null = ainda não
+   * conectou, ou o Mercado Pago recusou o acesso: o cliente só paga na entrega ou na retirada.
    */
+  contaGateway: text('conta_gateway'),
+  /** Conta no Asaas, o gateway antigo. Não é mais usada. */
   contaGatewayId: text('conta_gateway_id'),
-  /** E-mail da conta de recebimento: é para ele que o gateway manda o convite para ativar a conta. */
   contaGatewayEmail: text('conta_gateway_email'),
   contaGatewayCriadaEm: timestamp('conta_gateway_criada_em', { withTimezone: true }),
   /** Formas que o dono escolheu em Minha loja > Pagamentos; o que vale de verdade sai de `formasDaLoja`. */
@@ -570,6 +571,25 @@ export const codigosLogin = pgTable(
   (t) => [index('codigo_login_telefone').on(t.telefone, t.criadoEm)],
 );
 
+/** Conta do Mercado Pago de cada loja, conectada pelo dono. O dinheiro dos pedidos cai direto nela. */
+export const contasMercadoPago = pgTable('contas_mercado_pago', {
+  restauranteId: uuid('restaurante_id')
+    .primaryKey()
+    .references(() => restaurantes.id, { onDelete: 'cascade' }),
+  mpUserId: text('mp_user_id').notNull(),
+  /** Tokens cifrados (comum/segredo.ts). */
+  accessToken: text('access_token').notNull(),
+  refreshToken: text('refresh_token').notNull(),
+  expiraEm: timestamp('expira_em', { withTimezone: true }).notNull(),
+  /** Conta de teste: nada é cobrado de verdade. */
+  teste: boolean('teste').notNull().default(false),
+  /** Nome ou e-mail da conta, só para o dono reconhecer. */
+  nome: text('nome'),
+  /** O Mercado Pago recusou o acesso: o dono precisa conectar de novo. */
+  reconectar: boolean('reconectar').notNull().default(false),
+  criadoEm: criadoEm(),
+});
+
 /** Cobrança de um pedido de delivery no gateway (Pix ou cartão). */
 export const pagamentos = pgTable(
   'pagamentos',
@@ -585,6 +605,14 @@ export const pagamentos = pgTable(
     gatewayId: text('gateway_id').notNull(),
     pixCopiaECola: text('pix_copia_e_cola'),
     urlPagamento: text('url_pagamento'),
+    /** Pagamento aprovado dentro da cobrança (no Mercado Pago, a cobrança é a página e aceita várias tentativas). */
+    gatewayPagamentoId: text('gateway_pagamento_id'),
+    /** Última vez que a situação foi conferida no gateway. */
+    conferidoEm: timestamp('conferido_em', { withTimezone: true }),
+    /** Estorno que o gateway ainda não concluiu (ex.: loja sem saldo): o motivo, e quando foi tentado. */
+    estornoErro: text('estorno_erro'),
+    estornoTentadoEm: timestamp('estorno_tentado_em', { withTimezone: true }),
+    estornoTentativas: integer('estorno_tentativas').notNull().default(0),
     pagoEm: timestamp('pago_em', { withTimezone: true }),
     criadoEm: criadoEm(),
   },
