@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
+import { GestoresAdmin } from '@/components/gestores-admin';
 import { BarrasHorizontais, BarrasVerticais } from '@/components/graficos';
 import { Filtro, Numero } from '@/components/painel';
 import { ThemedText } from '@/components/themed-text';
@@ -75,12 +76,13 @@ const ROTULO_STATUS: Record<StatusAssinatura, string> = {
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
-/** Área da equipe do PedeAí: números gerenciais e aprovação dos restaurantes. */
+/** Área da equipe do PedeAí: números gerenciais e aprovação dos restaurantes. O gestor só consulta. */
 export default function AdminTela() {
   const { usuario } = useExigirLogin('admin');
-  const [aba, setAba] = useState<'painel' | 'restaurantes'>('painel');
+  const [aba, setAba] = useState<'painel' | 'restaurantes' | 'gestores'>('painel');
+  const admin = usuario?.papel === 'admin';
 
-  if (usuario && usuario.papel !== 'admin') {
+  if (usuario && !admin && usuario.papel !== 'gestor') {
     return (
       <Tela>
         <Erro mensagem="Esta área é só para a equipe do PedeAí." />
@@ -91,6 +93,11 @@ export default function AdminTela() {
   return (
     <Tela>
       <ThemedText type="subtitle">Administração</ThemedText>
+      {admin ? null : (
+        <ThemedText type="small" themeColor="textSecondary">
+          Seu acesso é de gestor: você consulta tudo, sem alterar nada.
+        </ThemedText>
+      )}
       <Filtro
         rotulo="Seção"
         valor={aba}
@@ -98,9 +105,16 @@ export default function AdminTela() {
         opcoes={[
           { valor: 'painel', rotulo: 'Painel' },
           { valor: 'restaurantes', rotulo: 'Restaurantes' },
+          ...(admin ? [{ valor: 'gestores' as const, rotulo: 'Gestores' }] : []),
         ]}
       />
-      {aba === 'painel' ? <PainelGerencial /> : <ListaRestaurantes />}
+      {aba === 'painel' ? (
+        <PainelGerencial />
+      ) : aba === 'gestores' && admin ? (
+        <GestoresAdmin />
+      ) : (
+        <ListaRestaurantes podeDecidir={admin} />
+      )}
     </Tela>
   );
 }
@@ -328,7 +342,7 @@ function PainelGerencial() {
   );
 }
 
-function ListaRestaurantes() {
+function ListaRestaurantes({ podeDecidir }: { podeDecidir: boolean }) {
   const { token } = useExigirLogin('admin');
   const tema = useTheme();
   const [situacao, setSituacao] = useState<'pendente' | 'aprovado' | 'recusado' | 'todas'>('pendente');
@@ -446,10 +460,10 @@ function ListaRestaurantes() {
               ? ` · pago até ${formatarData(r.assinatura.pagoAte)}`
               : ''}
           </ThemedText>
-          {r.situacao !== 'aprovado' ? (
+          {podeDecidir && r.situacao !== 'aprovado' ? (
             <Botao titulo="Aprovar" carregando={ocupado === r.id} onPress={() => decidir(r.id, 'aprovar')} />
           ) : null}
-          {r.situacao !== 'recusado' ? (
+          {podeDecidir && r.situacao !== 'recusado' ? (
             <Botao
               titulo={r.situacao === 'aprovado' ? 'Suspender' : 'Recusar'}
               variante="secundario"

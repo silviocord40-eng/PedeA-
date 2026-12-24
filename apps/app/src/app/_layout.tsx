@@ -6,9 +6,13 @@ import '@/lib/atalho';
 import { AlertaPedidos } from '@/components/alerta-pedidos';
 import { BotaoConfiguracoes } from '@/components/botao-configuracoes';
 import { BotaoWhatsApp } from '@/components/botao-whatsapp';
+import { NovaVersao } from '@/components/nova-versao';
 import { CarrinhoProvider } from '@/lib/carrinho';
 import { SessaoProvider } from '@/lib/sessao';
 import { WhatsAppProvider } from '@/lib/whatsapp';
+
+// O expo-router mostra esta tela no lugar de qualquer tela que quebrar.
+export { TelaDeErro as ErrorBoundary } from '@/components/tela-de-erro';
 
 export default function Layout() {
   const esquema = useColorScheme();
@@ -28,6 +32,7 @@ export default function Layout() {
                 <Stack.Screen name="restaurante/fidelidade" options={{ title: 'Fidelidade' }} />
                 <Stack.Screen name="fidelidade" options={{ title: 'Minha fidelidade' }} />
                 <Stack.Screen name="restaurante/pedidos" options={{ title: 'Acompanhar pedidos' }} />
+                <Stack.Screen name="restaurante/cancelados" options={{ title: 'Cancelados e excluídos' }} />
                 <Stack.Screen name="restaurante/fazer-pedido" options={{ title: 'Fazer pedido' }} />
                 <Stack.Screen name="restaurante/cozinha" options={{ title: 'Cozinha' }} />
                 <Stack.Screen name="restaurante/entregas" options={{ title: 'Entregas' }} />
@@ -68,9 +73,14 @@ export default function Layout() {
                 />
                 <Stack.Screen name="configuracoes/perfil" options={{ title: 'Meu perfil', headerRight: () => null }} />
                 <Stack.Screen name="configuracoes/senha" options={{ title: 'Trocar senha', headerRight: () => null }} />
+                <Stack.Screen
+                  name="configuracoes/excluir-conta"
+                  options={{ title: 'Excluir conta', headerRight: () => null }}
+                />
               </Stack>
               <BotaoWhatsApp />
               <AlertaPedidos />
+              <NovaVersao />
             </View>
           </ThemeProvider>
         </WhatsAppProvider>

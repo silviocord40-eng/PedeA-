@@ -7,7 +7,7 @@ import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type CategoriaDespesa, type Despesa, ErroApi, type Fornecedor, ROTULO_DESPESA } from '@/lib/api';
-import { formatarPreco, mascaraCnpj, mascaraTelefone } from '@/lib/formatar';
+import { formatarPreco, mascaraCnpj, mascaraTelefone, lerValor } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
 const MESES = [
@@ -41,14 +41,6 @@ const diaBr = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.sli
 function somarMes(mes: string, n: number) {
   const d = new Date(Date.UTC(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)) - 1 + n, 1));
   return d.toISOString().slice(0, 7);
-}
-/** "3.500,00", "3500", "89,9" → centavos. */
-function lerValor(texto: string): number | null {
-  let t = texto.replace(/R\$|\s/g, '');
-  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
-  if (!/^\d{1,7}(\.\d{1,2})?$/.test(t)) return null;
-  const n = Math.round(Number(t) * 100);
-  return n > 0 ? n : null;
 }
 /** "05/12/2026" → "2026-12-05". */
 function lerDia(texto: string): string | null {
@@ -451,7 +443,11 @@ export default function DespesasTela() {
                   </View>
                   <ThemedText type="smallBold">{formatarPreco(d.valorCentavos)}</ThemedText>
                 </View>
-                {apagando === d.id ? (
+                {d.salario ? (
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Lançado sozinho pelo cadastro do profissional. Para mudar, vá em Profissionais.
+                  </ThemedText>
+                ) : apagando === d.id ? (
                   <View style={{ gap: Spacing.one }}>
                     <ThemedText type="small" style={{ color: tema.danger }}>
                       Excluir apaga a despesa de todos os meses, inclusive dos relatórios passados.

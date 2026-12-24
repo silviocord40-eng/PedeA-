@@ -228,6 +228,15 @@ const ATALHOS: Atalho[] = [
     area: 'relatorios',
   },
   {
+    icone: 'close-circle-outline',
+    cor: '#A61E4D',
+    titulo: 'Cancelados e excluídos',
+    dica: 'O motivo, quem fez e quando',
+    rota: '/restaurante/cancelados',
+    // Só o dono: é a conferência dele sobre o que a equipe cancelou.
+    area: null,
+  },
+  {
     icone: 'folder-open-outline',
     cor: '#5F3DC4',
     titulo: 'Documentação',

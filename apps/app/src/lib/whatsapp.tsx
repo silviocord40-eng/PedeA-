@@ -18,19 +18,22 @@ export function linkWhatsApp(numero: string, mensagem: string): string | null {
 interface Destino {
   link: string | null;
   rotulo: string;
+  /** A conversa é com a loja aberta na tela (e não com a equipe do PedeAí). */
+  daLoja: boolean;
 }
 
 const LojaContext = createContext<{ definir: (loja: { nome: string; whatsapp: string } | null) => void } | null>(null);
-const DestinoContext = createContext<Destino>({ link: null, rotulo: '' });
+const DestinoContext = createContext<Destino>({ link: null, rotulo: '', daLoja: false });
 
 export function WhatsAppProvider({ children }: { children: ReactNode }) {
   const [loja, setLoja] = useState<{ nome: string; whatsapp: string } | null>(null);
   const destino = useMemo<Destino>(() => {
     const daLoja = loja ? linkWhatsApp(loja.whatsapp, `Olá, ${loja.nome}! Vim pelo cardápio do PedeAí.`) : null;
-    if (daLoja) return { link: daLoja, rotulo: `Falar com ${loja!.nome} pelo WhatsApp` };
+    if (daLoja) return { link: daLoja, rotulo: `Falar com ${loja!.nome} pelo WhatsApp`, daLoja: true };
     return {
       link: linkWhatsApp(NUMERO_PEDEAI, 'Olá, equipe PedeAí! Preciso de ajuda.'),
       rotulo: 'Falar com a equipe do PedeAí pelo WhatsApp',
+      daLoja: false,
     };
   }, [loja]);
   const controle = useMemo(() => ({ definir: setLoja }), []);

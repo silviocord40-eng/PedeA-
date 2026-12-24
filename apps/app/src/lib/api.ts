@@ -53,7 +53,7 @@ export async function api<T>(caminho: string, { metodo = 'GET', corpo, token }: 
   return dados as T;
 }
 
-export type Papel = 'cliente' | 'restaurante' | 'entregador' | 'admin' | 'funcionario';
+export type Papel = 'cliente' | 'restaurante' | 'entregador' | 'admin' | 'funcionario' | 'gestor';
 
 export interface Usuario {
   id: string;
@@ -254,6 +254,9 @@ export interface ItemCardapio {
   tempoPreparoMin: number | null;
   /** Programa de fidelidade: a cada N unidades compradas, 1 grátis. null = fora do programa. */
   fidelidadeMeta?: number | null;
+  /** Só no painel: unidades em estoque (null = sem controle) e a partir de quanto avisar para repor. */
+  estoque?: number | null;
+  estoqueMinimo?: number | null;
   disponivel: boolean;
   grupos: GrupoAdicionais[];
 }
@@ -405,6 +408,8 @@ export interface Pedido {
   /** Painel do restaurante: número da mesa (pedidos de mesa) e desde quando o pedido está no status atual. */
   mesaNumero?: string | null;
   statusDesde?: string;
+  /** Painel do restaurante: por que o pedido foi recusado ou cancelado. */
+  motivoCancelamento?: string | null;
   /** Comanda do pedido para o caixa (só no painel do restaurante). */
   comanda?: { id: string; numero: number; situacao: SituacaoComanda } | null;
   itens: {
@@ -445,7 +450,7 @@ export interface Recebimento {
 export interface Pagamento {
   id: string;
   forma: 'pix' | 'cartao';
-  status: 'pendente' | 'paga' | 'falhou' | 'estornada';
+  status: 'pendente' | 'paga' | 'falhou' | 'estornada' | 'em_analise';
   valorCentavos: number;
   pixCopiaECola: string | null;
   urlPagamento: string | null;
@@ -544,6 +549,8 @@ export interface Despesa {
   /** Compra com nota: fornecedor e número da NF (o valor da NF é o valor da despesa). */
   fornecedorId: string | null;
   numeroNf: string | null;
+  /** Salário lançado sozinho pelo cadastro do profissional: só muda em Profissionais. */
+  salario?: boolean;
   fornecedor?: Fornecedor | null;
 }
 
@@ -675,7 +682,8 @@ export type Area =
   | 'entregas'
   | 'clientes'
   | 'relatorios'
-  | 'loja';
+  | 'loja'
+  | 'excluir';
 export const ROTULO_AREA: Record<Area, string> = {
   pedidos: 'Acompanhar pedidos',
   cozinha: 'Painel da cozinha (começar o preparo e marcar como pronto)',
@@ -687,6 +695,7 @@ export const ROTULO_AREA: Record<Area, string> = {
   clientes: 'Clientes',
   relatorios: 'Relatórios financeiros',
   loja: 'Minha loja (dados, horários, taxa de entrega, mesas e QR Code)',
+  excluir: 'Excluir pedidos (apaga de vez, com o motivo)',
 };
 export const AREAS = Object.keys(ROTULO_AREA) as Area[];
 
@@ -726,6 +735,8 @@ export interface Funcionario {
   endereco: string | null;
   /** Em %, só para garçom. */
   comissaoPercentual: number | null;
+  /** Por mês; só vem para o dono. */
+  salarioCentavos?: number | null;
   fotoUrl: string | null;
   /** Tem celular e senha para entrar no painel. */
   temAcesso?: boolean;
@@ -898,4 +909,29 @@ export async function enviarArquivo<T>(
     throw new ErroApi(resposta.status, mensagem);
   }
   return dados as T;
+}
+
+/** Pedido que saiu do painel (GET /restaurantes/meu/pedidos/cancelados). */
+export interface PedidoCancelado {
+  id: string;
+  tipo: 'recusado' | 'cancelado' | 'excluido';
+  numero: string;
+  comandaNumero: number | null;
+  modo: Pedido['modo'];
+  totalCentavos: number;
+  /** "2x X-Burguer, 1x Suco". */
+  itens: string;
+  motivo: string | null;
+  quem: string | null;
+  em: string;
+  pedidoCriadoEm: string;
+}
+
+/** Gestor da administração: só consulta o painel. */
+export interface Gestor {
+  id: string;
+  nome: string;
+  telefone: string;
+  habilitado: boolean;
+  criadoEm: string;
 }

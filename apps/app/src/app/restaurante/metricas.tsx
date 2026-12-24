@@ -78,7 +78,8 @@ export default function MetricasTela() {
 
   const barrasDia = useMemo<Barra[]>(
     () =>
-      dados?.porDia.map((d) => ({
+      // O gráfico começa no primeiro dia com venda: loja nova não fica com uma fila de dias vazios na frente.
+      dados?.porDia.slice(Math.max(0, dados.porDia.findIndex((d) => d.faturamentoCentavos > 0))).map((d) => ({
         chave: d.dia,
         rotulo: diaCurto(d.dia),
         valor: d.faturamentoCentavos,

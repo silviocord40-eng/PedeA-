@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AtivarAvisos } from '@/components/ativar-avisos';
+import { PedirMotivo } from '@/components/pedir-motivo';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -74,7 +75,7 @@ export default function PainelPedidos() {
   const [etapa, setEtapa] = useState<FiltroEtapa>('andamento');
   const [modo, setModo] = useState<FiltroModo>('todos');
   const [busca, setBusca] = useState('');
-  const [dono, setDono] = useState(false);
+  const [podeExcluir, setPodeExcluir] = useState(false);
   const [loja, setLoja] = useState<string | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
 
@@ -105,7 +106,7 @@ export default function PainelPedidos() {
     if (token)
       api<MeuRestaurante>('/restaurantes/meu', { token })
         .then((r) => {
-          setDono(r.acesso.dono);
+          setPodeExcluir(r.acesso.dono || r.acesso.areas.includes('excluir'));
           setLoja(r.nome);
         })
         .catch(() => {});
@@ -195,7 +196,7 @@ export default function PainelPedidos() {
               pedido={p}
               entregadores={entregadores}
               garcons={garcons}
-              dono={dono}
+              podeExcluir={podeExcluir}
               loja={loja}
               agora={agora}
               token={token!}
@@ -207,6 +208,9 @@ export default function PainelPedidos() {
     </Tela>
   );
 }
+
+const MOTIVOS_CANCELAR = ['Cliente desistiu', 'Faltou ingrediente', 'Endereço fora da área', 'Cozinha lotada'];
+const MOTIVOS_EXCLUIR = ['Pedido repetido', 'Pedido de teste', 'Lançado errado'];
 
 const statusFinal = (s: StatusPedido) => STATUS_FINAIS.includes(s);
 
@@ -220,7 +224,7 @@ function CartaoPedido({
   pedido,
   entregadores,
   garcons,
-  dono,
+  podeExcluir,
   loja,
   agora,
   token,
@@ -229,8 +233,8 @@ function CartaoPedido({
   pedido: Pedido;
   entregadores: Entregador[];
   garcons: Funcionario[];
-  /** Só o dono vê o botão Excluir. */
-  dono: boolean;
+  /** O dono e quem ele liberou em "Excluir pedidos" veem o botão Excluir. */
+  podeExcluir: boolean;
   /** Nome da loja, no topo da comanda impressa. */
   loja: string | null;
   agora: number;
@@ -242,8 +246,8 @@ function CartaoPedido({
   const [codigo, setCodigo] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
-  const [excluindo, setExcluindo] = useState(false);
-  const [cancelando, setCancelando] = useState(false);
+  /** Confirmação aberta no cartão, perguntando o motivo. */
+  const [confirmando, setConfirmando] = useState<'recusado' | 'cancelado' | 'excluir' | null>(null);
   const passo = proximo(pedido);
   const podeRecusar = pedido.status === 'pago' || pedido.status === 'recebido';
   /** Pedido pago e já entregue (ou servido na mesa) não pode ser excluído. */
@@ -261,6 +265,7 @@ function CartaoPedido({
         token,
         corpo: { status, ...extras },
       });
+      setConfirmando(null);
       aoMudar();
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
@@ -269,18 +274,23 @@ function CartaoPedido({
     }
   }
 
-  async function excluir() {
+  async function excluir(motivo: string) {
     setErro(null);
     setOcupado(true);
     try {
-      await api(`/restaurantes/meu/pedidos/${pedido.id}`, { metodo: 'DELETE', token });
-      setExcluindo(false);
+      await api(`/restaurantes/meu/pedidos/${pedido.id}`, { metodo: 'DELETE', token, corpo: { motivo } });
+      setConfirmando(null);
       aoMudar();
     } catch (e) {
       setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     } finally {
       setOcupado(false);
     }
+  }
+
+  function perguntar(o: 'recusado' | 'cancelado' | 'excluir') {
+    setErro(null);
+    setConfirmando(o);
   }
 
   async function trocarEntregador(entregadorId: string) {
@@ -477,64 +487,66 @@ function CartaoPedido({
         </View>
       ) : null}
 
-      {podeRecusar ? (
-        <Botao titulo="Recusar" variante="secundario" desativado={ocupado} onPress={() => mudar('recusado')} />
+      {pedido.motivoCancelamento ? (
+        <ThemedText type="small" style={{ color: tema.danger }}>
+          Motivo: {pedido.motivoCancelamento}
+        </ThemedText>
       ) : null}
-      {podeCancelar && cancelando ? (
-        <View style={{ gap: Spacing.one }}>
-          <ThemedText type="small" style={{ color: tema.danger }}>
-            Cancelar o pedido #{pedido.numero}?{' '}
-            {pagoPeloApp
+
+      {confirmando === 'recusado' || confirmando === 'cancelado' ? (
+        <PedirMotivo
+          key={confirmando}
+          pergunta={`${confirmando === 'recusado' ? 'Recusar' : 'Cancelar'} o pedido #${pedido.numero}? ${
+            pagoPeloApp
               ? 'O cliente recebe o estorno do valor pago pelo app e é avisado.'
               : pedido.modo === 'mesa'
                 ? 'O pedido sai da cozinha.'
-                : 'O cliente é avisado.'}
-          </ThemedText>
-          <View style={estilos.topo}>
-            <Botao titulo="Voltar" variante="secundario" desativado={ocupado} onPress={() => setCancelando(false)} />
+                : 'O cliente é avisado.'
+          }`}
+          sugestoes={MOTIVOS_CANCELAR}
+          confirmar={confirmando === 'recusado' ? 'Sim, recusar' : 'Sim, cancelar'}
+          ocupado={ocupado}
+          aoConfirmar={(motivo) => mudar(confirmando, { motivo })}
+          aoVoltar={() => setConfirmando(null)}
+        />
+      ) : confirmando === 'excluir' ? (
+        <PedirMotivo
+          key="excluir"
+          pergunta={`Excluir ${pedido.comanda ? `a Comanda ${pedido.comanda.numero} · ` : 'o pedido '}#${pedido.numero}? O pedido e a comanda serão apagados de vez, inclusive do caixa e dos relatórios, e não dá para desfazer. Fica só um resumo em Cancelados e excluídos.`}
+          sugestoes={MOTIVOS_EXCLUIR}
+          confirmar="Sim, excluir"
+          ocupado={ocupado}
+          aoConfirmar={excluir}
+          aoVoltar={() => setConfirmando(null)}
+        />
+      ) : (
+        <>
+          {podeRecusar ? (
             <Botao
-              titulo="Sim, cancelar"
-              carregando={ocupado}
-              onPress={async () => {
-                await mudar('cancelado');
-                setCancelando(false);
-              }}
+              titulo="Recusar"
+              variante="secundario"
+              desativado={ocupado}
+              onPress={() => perguntar('recusado')}
             />
-          </View>
-        </View>
-      ) : podeCancelar ? (
-        <Botao
-          titulo="Cancelar pedido"
-          variante="secundario"
-          desativado={ocupado}
-          onPress={() => {
-            setErro(null);
-            setCancelando(true);
-          }}
-        />
-      ) : null}
-      {dono && excluindo ? (
-        <View style={{ gap: Spacing.one }}>
-          <ThemedText type="small" style={{ color: tema.danger }}>
-            Excluir {pedido.comanda ? `a Comanda ${pedido.comanda.numero} · ` : 'o pedido '}#{pedido.numero}? O pedido e a
-            comanda serão apagados de vez, inclusive do caixa e dos relatórios, e não dá para desfazer.
-          </ThemedText>
-          <View style={estilos.topo}>
-            <Botao titulo="Cancelar" variante="secundario" desativado={ocupado} onPress={() => setExcluindo(false)} />
-            <Botao titulo="Sim, excluir" carregando={ocupado} onPress={excluir} />
-          </View>
-        </View>
-      ) : dono && !jaEntregue ? (
-        <Botao
-          titulo="Excluir pedido"
-          variante="secundario"
-          desativado={ocupado}
-          onPress={() => {
-            setErro(null);
-            setExcluindo(true);
-          }}
-        />
-      ) : null}
+          ) : null}
+          {podeCancelar ? (
+            <Botao
+              titulo="Cancelar pedido"
+              variante="secundario"
+              desativado={ocupado}
+              onPress={() => perguntar('cancelado')}
+            />
+          ) : null}
+          {podeExcluir && !jaEntregue ? (
+            <Botao
+              titulo="Excluir pedido"
+              variante="secundario"
+              desativado={ocupado}
+              onPress={() => perguntar('excluir')}
+            />
+          ) : null}
+        </>
+      )}
       <Erro mensagem={erro} />
     </Cartao>
   );

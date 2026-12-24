@@ -42,7 +42,7 @@ Para ligar:
 
 1. Abra a conta do PedeAí no Asaas (precisa de CNPJ) e ligue o split em Integrações. Comece pelo sandbox (`api-sandbox.asaas.com`).
 2. Configure `GATEWAY_PAGAMENTO=asaas`, `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN` e `ASAAS_AMBIENTE` (`sandbox` ou `producao`).
-3. No Asaas, em Integrações > Webhooks, cadastre `https://<seu-endereço>/api/pagamentos/asaas/webhook` (sem o `/api` rodando localmente), com o mesmo token de `ASAAS_WEBHOOK_TOKEN` e os eventos `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED`.
+3. No Asaas, em Integrações > Webhooks, cadastre `https://<seu-endereço>/api/pagamentos/asaas/webhook` (sem o `/api` rodando localmente), com o mesmo token de `ASAAS_WEBHOOK_TOKEN` e os eventos `PAYMENT_CONFIRMED` e `PAYMENT_RECEIVED`. Para o cliente ver quando o cartão é recusado ou fica em análise, marque também `PAYMENT_CREDIT_CARD_CAPTURE_REFUSED`, `PAYMENT_REPROVED_BY_RISK_ANALYSIS` e `PAYMENT_AWAITING_RISK_ANALYSIS`.
 
 ## API
 
@@ -50,20 +50,24 @@ Para ligar:
 | --- | --- | --- |
 | `POST /auth/codigo` | Todos | Envia um código de 6 dígitos por SMS para o celular |
 | `POST /auth/cadastrar` | Todos | Cadastre-se: nome, celular, senha e o código recebido por SMS |
-| `POST /auth/login` | Todos | Entra com celular e senha (trava 15 min após 5 erros) |
+| `POST /auth/login` | Todos | Entra com celular e senha (trava 15 min após 5 erros na conta, ou 30 erros da mesma internet) |
 | `POST /auth/redefinir-senha` | Todos | Esqueci minha senha: código por SMS e nova senha |
 | `POST /auth/entrar` | Todos | Entrar só com o código (contas antigas); no primeiro acesso, pede o nome |
 | `GET /auth/eu` | Logado | Dados do usuário |
 | `POST /auth/trocar-senha` | Logado | Trocar senha: `senhaAtual` e `novaSenha` (trava 15 min após 5 erros); conta sem senha cria a primeira |
+| `DELETE /auth/eu` | Cliente | Exclui a própria conta (`senha`, se tiver): apaga os dados pessoais, inclusive dos pedidos; os valores ficam nos números da loja. Recusa com pedido em andamento |
 | `POST /restaurantes` | Logado | Cadastra o restaurante (fica pendente) |
 | `GET /restaurantes/meu` | Dono | Restaurante e situação da assinatura |
 | `GET /admin/restaurantes` | Admin | Lista restaurantes, com filtro `?situacao=pendente` |
 | `POST /admin/restaurantes/:id/aprovar` | Admin | Aprova e começa o teste grátis de 30 dias |
 | `POST /admin/restaurantes/:id/recusar` | Admin | Recusa o cadastro |
+| `GET/POST /admin/gestores` e `PATCH/DELETE /admin/gestores/:id` | Admin | Gestores: entram com celular e senha e só consultam `GET /admin/painel` e `GET /admin/restaurantes`. `{"habilitado": false}` tira o acesso na hora |
 | `GET /restaurantes/meu/cardapio` | Dono | Cardápio completo, com itens pausados |
 | `POST/PATCH/DELETE /restaurantes/meu/categorias[/:id]` | Dono | Categorias do cardápio |
 | `POST/PATCH/DELETE /restaurantes/meu/itens[/:id]` | Dono | Itens; `{"disponivel": false}` pausa um item |
 | `POST /restaurantes/meu/itens/:id/grupos` | Dono | Cria um grupo de adicionais com suas opções |
+| `PATCH /restaurantes/meu/itens/:id` com `{"estoque": 24, "estoqueMinimo": 6}` | Cardápio | Controle de estoque do produto (opcional; `null` desliga). Cada pedido baixa, cancelar ou excluir devolve, e no zero o item some do cardápio |
+| `POST /restaurantes/meu/itens/:id/estoque` | Cardápio | Chegou mercadoria: soma `quantidade` ao estoque |
 | `PUT/DELETE /restaurantes/meu/grupos/:id` | Dono | Substitui ou apaga um grupo de adicionais |
 | `PATCH /restaurantes/meu` | Dono | Abrir/fechar a loja, WhatsApp da loja (`whatsapp`, para o botão fixo do cardápio), aceitar delivery, taxa de entrega (fixa ou por distância: `local`, `taxaPorKmCentavos`, `distanciaInclusaMetros`, `raioEntregaMetros`; entrega grátis a partir de um valor com `entregaGratisAcimaCentavos`) |
 | `GET /lojas` | Público | Lojas aprovadas e em dia, abertas primeiro |
@@ -74,9 +78,10 @@ Para ligar:
 | `GET /pedidos`, `GET /pedidos/:id` | Cliente | Meus pedidos; o detalhe mostra o código de entrega e o histórico |
 | `POST /pedidos/:id/cancelar` | Cliente | Cancela enquanto não pagou |
 | `GET /restaurantes/meu/pedidos` | Dono | Painel: pedidos em andamento (`?todos=sim` para o histórico) |
-| `POST /restaurantes/meu/pedidos/:id/status` | Dono | Aceitar, recusar, em preparo, pronto, saiu para entrega (com `entregadorId`), entregue (com `codigoEntrega`), servido ou cancelar (com estorno automático) |
+| `POST /restaurantes/meu/pedidos/:id/status` | Dono | Aceitar, recusar, em preparo, pronto, saiu para entrega (com `entregadorId`), entregue (com `codigoEntrega`), servido ou cancelar (com estorno automático). Recusar e cancelar exigem `motivo` |
 | `GET /restaurantes/meu/pedidos` (painel da cozinha) | Cozinha | Cada pedido traz `mesaNumero` e `statusDesde` (desde quando está no status atual). O painel da cozinha mostra só os pedidos a produzir (`aceito`) e em produção (`em_preparo`). Quem tem só o acesso "Painel da cozinha" muda o status apenas para `em_preparo` e `pronto` |
-| `DELETE /restaurantes/meu/pedidos/:id` | Dono | Exclui de vez o pedido e a comanda dele (pedido pago pelo app precisa ser cancelado antes, para estornar) |
+| `DELETE /restaurantes/meu/pedidos/:id` | Dono ou acesso "Excluir pedidos" | Exclui de vez o pedido e a comanda dele, com `motivo` obrigatório (pedido pago pelo app precisa ser cancelado antes, para estornar) |
+| `GET /restaurantes/meu/pedidos/cancelados?dias=30` | Dono | Pedidos recusados, cancelados e excluídos, com motivo, quem fez e quando |
 | `GET/POST/PATCH/DELETE /restaurantes/meu/entregadores` | Dono | Entregadores da loja: nome, telefone, marca e modelo da moto |
 | `GET/POST/PATCH/DELETE /restaurantes/meu/documentos[/:id]` | Dono | Documentação: lista, envia (multipart, campo `arquivo` até 10 MB e `nome`), renomeia e exclui arquivos |
 | `POST /restaurantes/meu/documentos/:id/link`, `GET /documentos/:chave` | Dono | Link de download que vale 5 minutos, sem login (para abrir no navegador do celular) |
@@ -93,7 +98,7 @@ Para ligar:
 | `POST /imagens` | Logado | Envia uma foto (JPG, PNG ou WebP até 1 MB, em base64); devolve `/imagens/<id>` |
 | `GET /imagens/:id` | Público | Mostra a foto (logomarca, foto da loja, produto, entregador) |
 | `GET/POST/DELETE /restaurantes/meu/mesas` | Dono | Mesas com link do QR Code e conta aberta |
-| `GET/POST/PATCH/DELETE /restaurantes/meu/funcionarios` | Dono | Equipe com cargo, foto e comissão do garçom (em %) |
+| `GET/POST/PATCH/DELETE /restaurantes/meu/funcionarios` | Dono | Equipe com cargo, foto e comissão do garçom (em %) e salário (`salarioCentavos`, só o dono vê), que entra sozinho nas despesas fixas |
 | `PATCH /restaurantes/meu/mesas/:id` | Dono | Garçom padrão da mesa (`garcomId`) |
 | `POST /restaurantes/meu/pedidos/:id/garcom` | Dono | Troca o garçom de um pedido de mesa |
 | `POST /restaurantes/meu/mesas/:id/fechar-conta` | Dono | Fecha a conta depois do pagamento no caixa ou na maquininha (opcional `{"forma": "debito"}` registra a forma nas comandas) |

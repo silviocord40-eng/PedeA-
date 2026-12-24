@@ -119,6 +119,17 @@ export default function PedidoTela() {
       {aguardando && pagamento ? (
         <Cartao>
           <ThemedText type="smallBold">Falta pagar {formatarPreco(pagamento.valorCentavos)}</ThemedText>
+          {pagamento.status === 'falhou' ? (
+            <ThemedText type="small" style={{ color: tema.danger }} accessibilityLiveRegion="polite">
+              O cartão foi recusado e nada foi cobrado. Tente de novo com outro cartão, ou cancele e peça com Pix.
+            </ThemedText>
+          ) : null}
+          {pagamento.status === 'em_analise' ? (
+            <ThemedText type="small" accessibilityLiveRegion="polite">
+              O pagamento está em análise pela operadora do cartão. Não pague de novo: o pedido segue sozinho assim que
+              for aprovado.
+            </ThemedText>
+          ) : null}
           {pagamento.pixCopiaECola ? (
             <>
               <ThemedText type="small" themeColor="textSecondary">
@@ -135,7 +146,7 @@ export default function PedidoTela() {
               aprovado.
             </ThemedText>
           )}
-          {pagamento.urlPagamento && !pagamento.simulado ? (
+          {pagamento.urlPagamento && !pagamento.simulado && pagamento.status !== 'em_analise' ? (
             <Botao
               titulo={pagamento.pixCopiaECola ? 'Ver QR Code do Pix' : 'Pagar com cartão'}
               variante={pagamento.pixCopiaECola ? 'secundario' : 'primario'}

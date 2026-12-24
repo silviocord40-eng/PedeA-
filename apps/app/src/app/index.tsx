@@ -13,6 +13,8 @@ import { useSessao } from '@/lib/sessao';
  */
 export default function Inicio() {
   const { carregando, usuario } = useSessao();
+  /** Quem trabalha no PedeAí: o administrador e o gestor (que só consulta). */
+  const daEquipe = usuario?.papel === 'admin' || usuario?.papel === 'gestor';
 
   if (carregando) {
     return (
@@ -30,13 +32,15 @@ export default function Inicio() {
       {usuario ? (
         <>
           <ThemedText type="subtitle">Olá, {usuario.nome.split(' ')[0]}!</ThemedText>
-          {usuario.papel === 'admin' ? <Botao titulo="Administração" onPress={() => router.push('/admin')} /> : null}
-          <Botao
-            titulo="Meu restaurante"
-            variante={usuario.papel === 'admin' ? 'secundario' : 'primario'}
-            onPress={() => router.push('/restaurante')}
-          />
-          {usuario.papel === 'funcionario' ? null : (
+          {daEquipe ? <Botao titulo="Administração" onPress={() => router.push('/admin')} /> : null}
+          {usuario.papel === 'gestor' ? null : (
+            <Botao
+              titulo="Meu restaurante"
+              variante={daEquipe ? 'secundario' : 'primario'}
+              onPress={() => router.push('/restaurante')}
+            />
+          )}
+          {usuario.papel === 'funcionario' || usuario.papel === 'gestor' ? null : (
             <Botao titulo="Minhas entregas" variante="secundario" onPress={() => router.push('/entregador')} />
           )}
           <Botao titulo="Meus pedidos" variante="secundario" onPress={() => router.push('/pedidos')} />
