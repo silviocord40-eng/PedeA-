@@ -2,6 +2,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 
+import { AtendimentoDaLoja } from '@/components/atendimento-da-loja';
 import { CampoFoto } from '@/components/campo-foto';
 import { EditorHorarios, horariosDe, type Semana, semanaDe, semanaValida } from '@/components/editor-horarios';
 import { LinkDePedidos } from '@/components/link-pedidos';
@@ -17,8 +18,8 @@ import { gerarSlug, mascaraCelular, mascaraCnpj } from '@/lib/formatar';
 import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
-/** Cadastro da loja: nome, logo, imagem, endereço, descrição, dias e horário, link, entrega e retirada,
- * taxa de entrega, como receber os pagamentos (só o dono) e o cadastro das mesas com o QR Code. Os acessos das funções têm ícone próprio no painel. */
+/** Cadastro da loja: nome, logo, imagem, endereço, descrição, dias e horário, link, atendimento nas mesas ou
+ * somente delivery, entrega e retirada, taxa de entrega, como receber os pagamentos (só o dono) e o cadastro das mesas com o QR Code. Os acessos das funções têm ícone próprio no painel. */
 export default function MinhaLojaTela() {
   const { token } = useExigirLogin();
   const [restaurante, setRestaurante] = useState<MeuRestaurante | null>(null);
@@ -45,10 +46,11 @@ export default function MinhaLojaTela() {
       <HorariosLoja restaurante={restaurante} aoMudar={aoMudar} />
       <LinkDePedidos token={token} aprovado={restaurante.situacao === 'aprovado'} />
       <EditarLink restaurante={restaurante} aoMudar={aoMudar} />
+      <AtendimentoDaLoja restaurante={restaurante} aoMudar={aoMudar} />
       <AjustesLoja restaurante={restaurante} aoMudar={aoMudar} />
       <TaxaEntrega restaurante={restaurante} aoMudar={aoMudar} />
       {restaurante.acesso.dono ? <PagamentosDaLoja /> : null}
-      <MesasDaLoja restaurante={restaurante} aoMudar={aoMudar} />
+      {restaurante.atendeMesas ? <MesasDaLoja restaurante={restaurante} aoMudar={aoMudar} /> : null}
       <Cartao>
         <ThemedText type="smallBold">Dados fiscais</ThemedText>
         <ThemedText type="small">CNPJ: {mascaraCnpj(restaurante.cnpj)}</ThemedText>

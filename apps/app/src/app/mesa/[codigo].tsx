@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useNavigation } from 'expo-router';
+import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 
@@ -118,9 +118,12 @@ export default function MesaTela() {
 
   // Cardápio manual: o cliente consulta o cardápio e a comanda, e faz o pedido com o garçom.
   const manual = pagina.restaurante.cardapioMesa === 'manual';
+  // A loja passou a trabalhar somente com delivery: o QR Code mostra o cardápio e leva ao link de pedidos.
+  const semMesas = pagina.restaurante.atendeMesas === false;
+  const soLeitura = manual || semMesas;
   const resumo = cardapio ? resumoDaSelecao(cardapio, selecao) : null;
   const rodape =
-    !manual &&
+    !soLeitura &&
     resumo && (resumo.quantidade > 0 || resumo.pendentes.length > 0) ? (
       <>
         {resumo.pendentes.length ? (
@@ -146,12 +149,22 @@ export default function MesaTela() {
     <Tela rodape={rodape}>
       <CabecalhoLoja restaurante={pagina.restaurante}>
         <ThemedText themeColor="textSecondary">
-          {manual
+          {semMesas
+            ? 'Veja o cardápio e faça o seu pedido pelo link do restaurante.'
+            : manual
             ? `Mesa ${pagina.mesa.numero} · veja o cardápio e faça o pedido com o garçom. Pague no caixa ou na maquininha.`
             : `Mesa ${pagina.mesa.numero} · peça por aqui e pague no caixa ou na maquininha.`}
         </ThemedText>
       </CabecalhoLoja>
-      {manual ? (
+      {semMesas ? (
+        <Cartao>
+          <ThemedText type="smallBold">O restaurante não está atendendo nas mesas no momento</ThemedText>
+          <Botao
+            titulo="Pedir pelo link do restaurante"
+            onPress={() => router.replace({ pathname: '/r/[slug]', params: { slug: pagina.restaurante.slug } })}
+          />
+        </Cartao>
+      ) : manual ? (
         <Cartao>
           <ThemedText type="smallBold">Chame o garçom para fazer o seu pedido</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
@@ -180,7 +193,9 @@ export default function MesaTela() {
             Comanda fechada. Obrigado pela visita!
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            {manual
+            {semMesas
+              ? 'Volte sempre.'
+              : manual
               ? 'Se quiser pedir mais alguma coisa, é só chamar o garçom.'
               : 'Se quiser pedir mais alguma coisa, é só escolher no cardápio abaixo.'}
           </ThemedText>
@@ -188,12 +203,12 @@ export default function MesaTela() {
       ) : null}
 
       {cardapio ? (
-        <CardapioCliente cardapio={cardapio} selecao={selecao} aoMudar={setSelecao} soLeitura={manual} />
+        <CardapioCliente cardapio={cardapio} selecao={selecao} aoMudar={setSelecao} soLeitura={soLeitura} />
       ) : (
         <ActivityIndicator />
       )}
 
-      {!manual && linhas.length > 0 ? (
+      {!soLeitura && linhas.length > 0 ? (
         <Cartao>
           <ThemedText type="smallBold">Seu pedido</ThemedText>
           {linhas.map((l) => (

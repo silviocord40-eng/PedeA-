@@ -138,24 +138,28 @@ export default function CardapioTela() {
 
       {loja ? (
         <Cartao>
-          <ThemedText type="smallBold">Atendimento das mesas</ThemedText>
-          <Pilulas
-            opcoes={OPCOES_CARDAPIO_MESA}
-            valor={loja.cardapioMesa}
-            desativado={!loja.acesso.dono || mudandoMesa}
-            aoEscolher={escolherCardapioMesa}
-          />
-          <ThemedText type="small" themeColor="textSecondary">
-            {loja.cardapioMesa === 'manual'
-              ? 'Cardápio manual: o cliente recebe o cardápio impresso e o garçom anota o pedido e lança pelo celular, em Fazer pedido no painel. O QR Code da mesa só mostra o cardápio e a comanda.'
-              : 'Cardápio digital: o cliente escaneia o QR Code da mesa, escolhe no cardápio e o pedido chega direto em Acompanhar pedidos.'}
-          </ThemedText>
-          {!loja.acesso.dono ? (
-            <ThemedText type="small" themeColor="textSecondary">
-              Só o dono do restaurante pode mudar esta opção.
-            </ThemedText>
+          {loja.atendeMesas ? (
+            <>
+              <ThemedText type="smallBold">Atendimento das mesas</ThemedText>
+              <Pilulas
+                opcoes={OPCOES_CARDAPIO_MESA}
+                valor={loja.cardapioMesa}
+                desativado={!loja.acesso.dono || mudandoMesa}
+                aoEscolher={escolherCardapioMesa}
+              />
+              <ThemedText type="small" themeColor="textSecondary">
+                {loja.cardapioMesa === 'manual'
+                  ? 'Cardápio manual: o cliente recebe o cardápio impresso e o garçom anota o pedido e lança pelo celular, em Fazer pedido no painel. O QR Code da mesa só mostra o cardápio e a comanda.'
+                  : 'Cardápio digital: o cliente escaneia o QR Code da mesa, escolhe no cardápio e o pedido chega direto em Acompanhar pedidos.'}
+              </ThemedText>
+              {!loja.acesso.dono ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Só o dono do restaurante pode mudar esta opção.
+                </ThemedText>
+              ) : null}
+            </>
           ) : null}
-          <ThemedText type="smallBold" style={{ marginTop: Spacing.two }}>
+          <ThemedText type="smallBold" style={{ marginTop: loja.atendeMesas ? Spacing.two : 0 }}>
             Cardápio impresso
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">

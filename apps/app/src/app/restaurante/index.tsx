@@ -88,10 +88,13 @@ export default function MeuRestauranteTela() {
     // Com o acesso "Minhas entregas" (padrão da função Entregador), as entregas dele vêm primeiro.
     ...(!acesso.dono && acesso.areas.includes('entregas') ? [MINHAS_ENTREGAS] : []),
     // Com o cardápio manual nas mesas, o garçom faz o pedido pelo celular e escolhe a mesa.
-    ...(restaurante.cardapioMesa === 'manual' && acesso.areas.includes('mesas') ? [FAZER_PEDIDO] : []),
+    ...(restaurante.atendeMesas && restaurante.cardapioMesa === 'manual' && acesso.areas.includes('mesas') ? [FAZER_PEDIDO] : []),
     // O garçom vê as comissões dele quando o restaurante trabalha com comissão.
     ...(!acesso.dono && acesso.cargo === 'garcom' && restaurante.comissaoGarcons ? [MINHAS_COMISSOES] : []),
-    ...ATALHOS.filter((a) => (a.area ? acesso.areas.includes(a.area) : acesso.dono)),
+    ...ATALHOS.filter((a) => (a.area ? acesso.areas.includes(a.area) : acesso.dono))
+      // Somente delivery: as mesas saem do painel.
+      .filter((a) => restaurante.atendeMesas || a.area !== 'mesas')
+      .map((a) => (!restaurante.atendeMesas && a.dicaSemMesas ? { ...a, dica: a.dicaSemMesas } : a)),
   ];
   return (
     <Tela>
@@ -110,7 +113,11 @@ export default function MeuRestauranteTela() {
         </ThemedText>
       )}
       {acesso.dono || acesso.areas.includes('pedidos') || acesso.areas.includes('cozinha') ? (
-        <AtivarAvisos texto="Ative os avisos para ouvir um alerta e ver uma notificação a cada pedido novo de delivery, retirada ou mesa." />
+        <AtivarAvisos
+          texto={`Ative os avisos para ouvir um alerta e ver uma notificação a cada pedido novo de ${
+            restaurante.atendeMesas ? 'delivery, retirada ou mesa' : 'delivery ou retirada'
+          }.`}
+        />
       ) : null}
       {aprovado ? null : <SituacaoCadastro situacao={restaurante.situacao} />}
       {acesso.dono ? <SituacaoAssinatura assinatura={restaurante.assinatura} /> : null}
@@ -127,7 +134,9 @@ export default function MeuRestauranteTela() {
       </View>
       {atalhos.length === 0 ? (
         <ThemedText themeColor="textSecondary">
-          Sua função ainda não tem acesso a nenhuma parte do painel. Fale com o dono do restaurante.
+          {!restaurante.atendeMesas && acesso.areas.includes('mesas')
+            ? 'O restaurante está trabalhando somente com delivery, sem atendimento nas mesas.'
+            : 'Sua função ainda não tem acesso a nenhuma parte do painel. Fale com o dono do restaurante.'}
         </ThemedText>
       ) : null}
     </Tela>
@@ -141,6 +150,8 @@ type Atalho = {
   cor: string;
   titulo: string;
   dica: string;
+  /** Texto usado quando a loja trabalha somente com delivery. */
+  dicaSemMesas?: string;
   rota: Href;
   area: Area | null;
 };
@@ -151,6 +162,7 @@ const ATALHOS: Atalho[] = [
     cor: '#E8590C',
     titulo: 'Acompanhar pedidos',
     dica: 'Delivery, retirada e mesa',
+    dicaSemMesas: 'Delivery e retirada',
     rota: '/restaurante/pedidos',
     area: 'pedidos',
   },
@@ -249,6 +261,7 @@ const ATALHOS: Atalho[] = [
     cor: '#0C8599',
     titulo: 'Minha loja',
     dica: 'Dados, horários, taxa e mesas',
+    dicaSemMesas: 'Dados, horários e taxa',
     rota: '/restaurante/loja',
     area: 'loja',
   },

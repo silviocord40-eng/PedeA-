@@ -71,6 +71,7 @@ Para ligar:
 | `POST /restaurantes/meu/itens/:id/estoque` | Cardápio | Chegou mercadoria: soma `quantidade` ao estoque |
 | `PUT/DELETE /restaurantes/meu/grupos/:id` | Dono | Substitui ou apaga um grupo de adicionais |
 | `PATCH /restaurantes/meu` | Dono | Abrir/fechar a loja, WhatsApp da loja (`whatsapp`, para o botão fixo do cardápio), aceitar delivery, taxa de entrega (fixa ou por distância: `local`, `taxaPorKmCentavos`, `distanciaInclusaMetros`, `raioEntregaMetros`; entrega grátis a partir de um valor com `entregaGratisAcimaCentavos`) |
+| `PATCH /restaurantes/meu` com `{"atendeMesas": false}` | Dono | Somente delivery: as mesas saem do painel e o QR Code delas não recebe pedidos (`true` volta a atender nas mesas). Recusa com conta de mesa aberta |
 | `GET /lojas` | Público | Lojas aprovadas e em dia, abertas primeiro |
 | `GET /lojas/:id/cardapio` | Público | Cardápio que o cliente vê: só loja aprovada e em dia, só itens disponíveis |
 | `GET /lojas/:id/taxa-entrega?latitude=&longitude=` | Público | Taxa de entrega até o ponto do cliente, pela distância da loja (409 fora da área de entrega) |
