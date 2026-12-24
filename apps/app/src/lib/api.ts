@@ -193,8 +193,10 @@ export interface MeuRestaurante {
   comissaoGarcons: boolean;
   /** Mesas distribuídas: o dono escolhe as mesas de cada garçom, e só ele é avisado dos pedidos delas. */
   distribuirMesas: boolean;
-  /** false = a loja trabalha somente com delivery (e retirada, se aceitar): as mesas saem do painel. */
+  /** Mesas e delivery. false = as mesas saem do painel. */
   atendeMesas: boolean;
+  /** Balcão e delivery: a equipe lança a venda de quem pede na loja. Sem mesas nem balcão, é somente delivery. */
+  atendeBalcao: boolean;
   /** Mesas: "digital" = o cliente pede pelo QR Code; "manual" = o garçom anota e lança o pedido. */
   cardapioMesa: CardapioMesa;
   slug: string;
@@ -331,7 +333,7 @@ export interface Loja {
   /** Link de pedidos: /r/<slug>. */
   slug: string;
   aceitaRetirada: boolean;
-  /** false = somente delivery: o QR Code da mesa não recebe pedidos. */
+  /** false = a loja não atende nas mesas: o QR Code da mesa não recebe pedidos. */
   atendeMesas?: boolean;
   /** Mesas: "digital" = o cliente pede pelo QR Code; "manual" = o garçom anota e lança o pedido. */
   cardapioMesa?: CardapioMesa;
@@ -373,6 +375,11 @@ export type StatusPedido =
   | 'servido'
   | 'cancelado';
 
+/** "balcao": venda lançada pela equipe para quem pede na loja, sem mesa. */
+export type ModoPedido = 'delivery' | 'retirada' | 'mesa' | 'balcao';
+/** Mesa e balcão: paga-se no caixa ou na maquininha, nunca pelo app. */
+export const pagaNoLocal = (modo: ModoPedido) => modo === 'mesa' || modo === 'balcao';
+
 export interface Pedido {
   id: string;
   numero: string;
@@ -380,7 +387,7 @@ export interface Pedido {
   restaurante?: string;
   /** WhatsApp da loja, no pedido do cliente: botão "Falar com o restaurante". */
   whatsappRestaurante?: string | null;
-  modo: 'delivery' | 'retirada' | 'mesa';
+  modo: ModoPedido;
   status: StatusPedido;
   enderecoEntrega: string | null;
   formaPagamento: FormaPagamento | null;
@@ -571,7 +578,7 @@ export interface Fornecedor {
 
 /** Avaliações dos clientes no período (GET /restaurantes/meu/avaliacoes). */
 export interface Avaliacoes {
-  periodo: { de: string; ate: string; modo: 'todos' | 'delivery' | 'retirada' | 'mesa' };
+  periodo: { de: string; ate: string; modo: 'todos' | ModoPedido };
   resumo: {
     avaliacoes: number;
     media: number | null;
@@ -583,11 +590,11 @@ export interface Avaliacoes {
   };
   distribuicao: { nota: number; quantidade: number }[];
   porDia: { dia: string; avaliacoes: number; media: number | null }[];
-  porModo: Partial<Record<'delivery' | 'retirada' | 'mesa', { avaliacoes: number; media: number | null }>>;
+  porModo: Partial<Record<ModoPedido, { avaliacoes: number; media: number | null }>>;
   ultimas: {
     pedidoId: string;
     numero: string;
-    modo: 'delivery' | 'retirada' | 'mesa';
+    modo: ModoPedido;
     nota: number;
     observacao: string | null;
     cliente: string | null;
@@ -616,7 +623,7 @@ export interface MinhasComissoes {
 }
 
 export interface Metricas {
-  periodo: { de: string; ate: string; modo: 'todos' | 'delivery' | 'retirada' | 'mesa' };
+  periodo: { de: string; ate: string; modo: 'todos' | ModoPedido };
   /** Lucro líquido do período. null quando filtrado por um tipo de pedido. */
   resultado: {
     faturamentoCentavos: number;
@@ -664,7 +671,7 @@ export interface Metricas {
     lucroCentavos: number | null;
     margemPercentual: number | null;
   }[];
-  porModo: Partial<Record<'delivery' | 'retirada' | 'mesa', { pedidos: number; faturamentoCentavos: number }>>;
+  porModo: Partial<Record<ModoPedido, { pedidos: number; faturamentoCentavos: number }>>;
   /** Faturamento de cada mesa (só pedidos de mesa), do maior para o menor. */
   porMesa: { mesaId: string | null; numero: string | null; pedidos: number; faturamentoCentavos: number }[];
   porPagamento: Partial<

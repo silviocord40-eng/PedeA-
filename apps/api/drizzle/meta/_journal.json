@@ -260,6 +260,13 @@
       "when": 1798128378576,
       "tag": "0036_mercado_pago",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1798128868625,
+      "tag": "0037_atende_balcao",
+      "breakpoints": true
     }
   ]
 }

@@ -8,12 +8,12 @@ import { ThemedText } from '@/components/themed-text';
 import { Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, ErroApi, type Metricas, ROTULO_DESPESA } from '@/lib/api';
+import { api, ErroApi, type Metricas, type ModoPedido, ROTULO_DESPESA } from '@/lib/api';
 import { formatarPreco } from '@/lib/formatar';
 import { intervalo, type Periodo, PERIODOS } from '@/lib/periodo';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
-type Modo = 'todos' | 'delivery' | 'retirada' | 'mesa';
+type Modo = 'todos' | ModoPedido;
 type Ranking = 'faturamento' | 'quantidade' | 'lucro';
 
 const MODOS: { valor: Modo; rotulo: string }[] = [
@@ -21,13 +21,14 @@ const MODOS: { valor: Modo; rotulo: string }[] = [
   { valor: 'delivery', rotulo: 'Delivery' },
   { valor: 'retirada', rotulo: 'Retirada' },
   { valor: 'mesa', rotulo: 'Mesa' },
+  { valor: 'balcao', rotulo: 'Balcão' },
 ];
 const RANKINGS: { valor: Ranking; rotulo: string }[] = [
   { valor: 'faturamento', rotulo: 'Faturamento' },
   { valor: 'quantidade', rotulo: 'Mais pedidos' },
   { valor: 'lucro', rotulo: 'Lucro' },
 ];
-const NOME_MODO = { delivery: 'Delivery', retirada: 'Retirada', mesa: 'Mesa' } as const;
+const NOME_MODO = { delivery: 'Delivery', retirada: 'Retirada', mesa: 'Mesa', balcao: 'Balcão' } as const;
 const FORMAS = ['pix', 'cartao', 'pix_entrega', 'credito_entrega', 'debito', 'dinheiro', 'no_local'] as const;
 const NOME_PAGAMENTO = {
   pix: 'Pix',
@@ -36,7 +37,7 @@ const NOME_PAGAMENTO = {
   credito_entrega: 'Crédito na entrega',
   debito: 'Débito',
   dinheiro: 'Dinheiro',
-  no_local: 'No local (mesa)',
+  no_local: 'No local (mesa e balcão)',
 } as const;
 
 /** "2026-12-09" → "09/12" */
@@ -123,6 +124,10 @@ export default function MetricasTela() {
   const r = dados?.resumo;
   // O relatório segue o tipo de pedido dos dados carregados: cada tipo mostra só o que é dele.
   const modoDados = dados?.periodo.modo ?? 'todos';
+  // O balcão só entra na divisão se teve venda no período.
+  const modalidades = (['delivery', 'retirada', 'mesa', 'balcao'] as const).filter(
+    (m) => m !== 'balcao' || dados?.porModo.balcao,
+  );
   const barrasPagamento: Barra[] = dados
     ? FORMAS.filter((f) => (dados.porPagamento[f]?.pedidos ?? 0) > 0).map((f) => ({
         chave: f,
@@ -191,7 +196,7 @@ export default function MetricasTela() {
               <Pizza
                 titulo="Faturamento por modalidade"
                 total={formatarPreco(r.faturamentoCentavos)}
-                fatias={(['delivery', 'retirada', 'mesa'] as const).map((m, i) => ({
+                fatias={modalidades.map((m, i) => ({
                   chave: m,
                   cor: i,
                   rotulo: NOME_MODO[m],
@@ -200,7 +205,7 @@ export default function MetricasTela() {
                 }))}
               />
               <View style={{ gap: Spacing.one }}>
-                {(['delivery', 'retirada', 'mesa'] as const).map((m) => (
+                {modalidades.map((m) => (
                   <View key={m} style={estilos.linhaTabela}>
                     <ThemedText type="small" style={{ flex: 2 }}>
                       Total faturado em {NOME_MODO[m]}
@@ -379,8 +384,8 @@ export default function MetricasTela() {
             />
           </Cartao>
 
-          {/* Na mesa o pagamento é sempre no local: o gráfico não diria nada. */}
-          {modoDados !== 'mesa' && barrasPagamento.length > 0 ? (
+          {/* Na mesa e no balcão o pagamento é sempre no local: o gráfico não diria nada. */}
+          {modoDados !== 'mesa' && modoDados !== 'balcao' && barrasPagamento.length > 0 ? (
             <Cartao>
               <ThemedText type="smallBold">Por forma de pagamento</ThemedText>
               <BarrasHorizontais titulo="Faturamento por forma de pagamento" barras={barrasPagamento} />

@@ -21,6 +21,7 @@ const ROTULO_MODO: Record<PedidoCancelado['modo'], string> = {
   delivery: 'Delivery',
   retirada: 'Retirada',
   mesa: 'Mesa',
+  balcao: 'Balcão',
 };
 const PERIODOS = [
   { valor: '7', rotulo: '7 dias' },

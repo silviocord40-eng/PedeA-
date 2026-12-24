@@ -168,6 +168,7 @@ export class AdminService {
         faturamentoCentavos: vendas.reduce((t, v) => t + v.totalCentavos, 0),
         pedidosDelivery: vendas.filter((v) => v.modo === 'delivery').length,
         pedidosMesa: vendas.filter((v) => v.modo === 'mesa').length,
+        pedidosBalcao: vendas.filter((v) => v.modo === 'balcao').length,
         clientesQueCompraram: new Set(vendas.map((v) => v.clienteId).filter(Boolean)).size,
         clientesCadastrados,
         entregadoresAtivos,

@@ -103,6 +103,8 @@ export function destino(p: Pedido): string {
         : 'Mesa'
       : p.modo === 'retirada'
         ? 'Retirada'
-        : 'Delivery';
+        : p.modo === 'balcao'
+          ? 'Balcão'
+          : 'Delivery';
   return nome ? `${base} · ${nome}` : base;
 }

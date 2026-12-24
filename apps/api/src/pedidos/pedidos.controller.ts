@@ -39,6 +39,7 @@ import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
 import { lerForma } from '../comandas/comandas.controller.js';
 import {
+  booleanoOpcional,
   inteiroAnulavel,
   inteiroObrigatorio,
   pontoOpcional,
@@ -500,6 +501,24 @@ export class RestaurantePedidosController {
         itens: lerItens(corpo),
         nome: textoOpcional(corpo, 'nome'),
         observacao: textoOpcional(corpo, 'observacao'),
+      },
+      u.id,
+    );
+  }
+
+  /**
+   * Venda no balcão, sem mesa. Ex.: { "itens": [{ "itemId": "...", "quantidade": 1 }], "nome": "João" }.
+   * Com "entregue": true, o cliente já levou o produto: a venda não passa pela cozinha.
+   */
+  @Post('balcao/pedidos')
+  async lancarNoBalcao(@UsuarioAtual() u: Usuario, @Body() corpo: unknown) {
+    return this.pedidos.lancarNoBalcao(
+      await this.cardapio.restauranteDoDono(u.id, 'mesas', 'caixa'),
+      {
+        itens: lerItens(corpo),
+        nome: textoOpcional(corpo, 'nome'),
+        observacao: textoOpcional(corpo, 'observacao'),
+        entregue: booleanoOpcional(corpo, 'entregue') ?? false,
       },
       u.id,
     );

@@ -232,6 +232,7 @@ export class RestaurantesService {
       comissaoGarcons?: boolean;
       distribuirMesas?: boolean;
       atendeMesas?: boolean;
+      atendeBalcao?: boolean;
       cardapioMesa?: 'digital' | 'manual';
       aceitaRetirada?: boolean;
       tempoEntregaMin?: number;
@@ -269,6 +270,11 @@ export class RestaurantesService {
     if (dados.aberto && atual.situacao !== 'aprovado') {
       throw new BadRequestException('A loja só pode abrir depois que o cadastro for aprovado.');
     }
+    if (dados.atendeMesas && dados.atendeBalcao)
+      throw new BadRequestException('Escolha atender nas mesas ou no balcão.');
+    // Mesas e balcão não ficam ligados juntos: ligar um desliga o outro.
+    if (dados.atendeMesas) dados.atendeBalcao = false;
+    if (dados.atendeBalcao) dados.atendeMesas = false;
     if (dados.atendeMesas === false && atual.atendeMesas) await this.conferirMesasFechadas(atual.id);
     const { funcoes: funcoesNovas, ...semFuncoes } = dados;
     const funcoes = funcoesNovas ? await this.conferirFuncoes(atual.id, atual.funcoes, funcoesNovas) : undefined;
@@ -288,7 +294,7 @@ export class RestaurantesService {
     return r;
   }
 
-  /** Para trabalhar somente com delivery, nenhuma mesa pode ter conta aberta: ela sumiria do painel sem ser paga. */
+  /** Para parar o atendimento nas mesas, nenhuma mesa pode ter conta aberta: ela sumiria do painel sem ser paga. */
   private async conferirMesasFechadas(restauranteId: string) {
     const abertas = await this.db
       .selectDistinct({ numero: mesas.numero })
@@ -300,8 +306,8 @@ export class RestaurantesService {
     const quais = abertas.map((m) => m.numero).join(', ');
     throw new ConflictException(
       abertas.length === 1
-        ? `A mesa ${quais} está com a conta aberta. Feche a conta em Mesas antes de mudar para somente delivery.`
-        : `As mesas ${quais} estão com a conta aberta. Feche as contas em Mesas antes de mudar para somente delivery.`,
+        ? `A mesa ${quais} está com a conta aberta. Feche a conta em Mesas antes de parar o atendimento nas mesas.`
+        : `As mesas ${quais} estão com a conta aberta. Feche as contas em Mesas antes de parar o atendimento nas mesas.`,
     );
   }
 

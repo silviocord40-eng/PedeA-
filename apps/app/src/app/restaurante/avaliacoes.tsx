@@ -33,7 +33,7 @@ const LISTAS: { valor: Lista; rotulo: string }[] = [
   { valor: 'comentario', rotulo: 'Com comentário' },
   { valor: 'baixas', rotulo: 'Notas de 0 a 6' },
 ];
-const NOME_MODO = { delivery: 'Delivery', retirada: 'Retirada', mesa: 'Mesa' } as const;
+const NOME_MODO = { delivery: 'Delivery', retirada: 'Retirada', mesa: 'Mesa', balcao: 'Balcão' } as const;
 
 function iso(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

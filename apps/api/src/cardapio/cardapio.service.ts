@@ -478,7 +478,7 @@ export class CardapioService {
       horarios: loja.horarios,
       slug: loja.slug,
       aceitaRetirada: loja.aceitaRetirada,
-      /** false = a loja trabalha somente com delivery: o QR Code da mesa não recebe pedidos. */
+      /** false = a loja não atende nas mesas: o QR Code da mesa não recebe pedidos. */
       atendeMesas: loja.atendeMesas,
       /** Mesas: "digital" = o cliente pede pelo QR Code; "manual" = o garçom anota e lança o pedido. */
       cardapioMesa: loja.cardapioMesa,

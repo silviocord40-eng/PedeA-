@@ -158,6 +158,87 @@ describe('cardápio das mesas (digital ou manual), painel das mesas e cardápio 
     await pedirNaMesa().expect(201);
   });
 
+  it('balcão e delivery: a equipe lança a venda, o caixa recebe e ela entra nos relatórios', async () => {
+    const { dono, item, codigo } = await preparar();
+    const ajustar = (corpo: object) => http().patch('/restaurantes/meu').set('Authorization', dono).send(corpo);
+    const vender = (corpo: object = {}, quem = dono) =>
+      http()
+        .post('/restaurantes/meu/balcao/pedidos')
+        .set('Authorization', quem)
+        .send({ itens: [{ itemId: item.id, quantidade: 1 }], ...corpo });
+
+    // Só com o modo ligado; mesas e balcão não ficam ligados juntos.
+    await vender().expect(409);
+    await ajustar({ atendeMesas: true, atendeBalcao: true }).expect(400);
+    expect((await ajustar({ atendeBalcao: true }).expect(200)).body).toMatchObject({
+      atendeBalcao: true,
+      atendeMesas: false,
+    });
+    await http().post(`/mesas/${codigo}/pedidos`).send({ itens: [{ itemId: item.id, quantidade: 1 }] }).expect(409);
+
+    // Pela cozinha: anda até o cliente pegar no balcão.
+    const venda = (await vender({ nome: 'João' }).expect(201)).body;
+    expect(venda).toMatchObject({ modo: 'balcao', status: 'aceito', totalCentavos: 8900, nomeCliente: 'João' });
+    for (const status of ['em_preparo', 'pronto', 'entregue'])
+      await http()
+        .post(`/restaurantes/meu/pedidos/${venda.id}/status`)
+        .set('Authorization', dono)
+        .send({ status })
+        .expect(200);
+
+    // O caixa recebe em dinheiro, com troco.
+    const fechada = await http()
+      .post(`/restaurantes/meu/comandas/${venda.comanda.id}/fechar`)
+      .set('Authorization', dono)
+      .send({ forma: 'dinheiro', recebidoCentavos: 10000 })
+      .expect(200);
+    expect(fechada.body).toMatchObject({ situacao: 'fechada', trocoCentavos: 1100 });
+
+    // Já entregue: não passa pela cozinha e pode ser excluída só enquanto o caixa não recebeu.
+    const naHora = (await vender({ entregue: true }).expect(201)).body;
+    expect(naHora.status).toBe('entregue');
+    const errada = (await vender({ entregue: true }).expect(201)).body;
+    const excluir = (id: string) =>
+      http().delete(`/restaurantes/meu/pedidos/${id}`).set('Authorization', dono).send({ motivo: 'Lançado errado' });
+    expect((await excluir(errada.id)).status).toBeLessThan(300);
+    await excluir(venda.id).expect(409);
+
+    // Cancelada antes de sair da cozinha: conta nos cancelados.
+    const cancelada = (await vender().expect(201)).body;
+    await http()
+      .post(`/restaurantes/meu/pedidos/${cancelada.id}/status`)
+      .set('Authorization', dono)
+      .send({ status: 'cancelado', motivo: 'Cliente desistiu' })
+      .expect(200);
+
+    const metricas = (await http().get('/restaurantes/meu/metricas').set('Authorization', dono).expect(200)).body;
+    expect(metricas.porModo.balcao).toEqual({ pedidos: 2, faturamentoCentavos: 17800 });
+    expect(metricas.porPagamento.no_local.pedidos).toBe(2);
+    expect(metricas.resumo.cancelados).toBe(1);
+    const soBalcao = await http()
+      .get('/restaurantes/meu/metricas?modo=balcao')
+      .set('Authorization', dono)
+      .expect(200);
+    expect(soBalcao.body.resumo.pedidos).toBe(2);
+
+    // O atendente lança; o cozinheiro não.
+    const profissional = async (nome: string, telefone: string, cargo: string) => {
+      await http()
+        .post('/restaurantes/meu/funcionarios')
+        .set('Authorization', dono)
+        .send({ nome, telefone, cargo, senha: 'segredo1' })
+        .expect(201);
+      const login = await http().post('/auth/login').send({ telefone, senha: 'segredo1' }).expect(200);
+      return `Bearer ${login.body.token}`;
+    };
+    await vender({}, await profissional('Ana', '27955550075', 'atendente')).expect(201);
+    await vender({}, await profissional('Caio', '27955550076', 'cozinheiro')).expect(403);
+
+    // Voltar a atender nas mesas desliga o balcão.
+    expect((await ajustar({ atendeMesas: true }).expect(200)).body.atendeBalcao).toBe(false);
+    await vender().expect(409);
+  });
+
   it('só o dono escolhe se atende nas mesas, mesmo com a gerência acessando Minha loja', async () => {
     const { dono } = await preparar();
     await http()

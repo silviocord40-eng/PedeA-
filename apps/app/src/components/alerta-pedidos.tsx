@@ -19,6 +19,7 @@ const novo = (p: Pedido) => p.status === 'pago' || p.status === 'recebido' || p.
 function titulo(p: Pedido) {
   if (p.modo === 'mesa') return `Pedido novo na mesa #${p.numero}`;
   if (p.modo === 'retirada') return `Pedido para retirar #${p.numero}`;
+  if (p.modo === 'balcao') return `Pedido novo no balcão #${p.numero}`;
   return `Delivery novo #${p.numero}`;
 }
 
