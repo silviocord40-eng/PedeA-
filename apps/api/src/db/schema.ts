@@ -192,6 +192,9 @@ export const restaurantes = pgTable('restaurantes', {
   /** E-mail da conta de recebimento: é para ele que o gateway manda o convite para ativar a conta. */
   contaGatewayEmail: text('conta_gateway_email'),
   contaGatewayCriadaEm: timestamp('conta_gateway_criada_em', { withTimezone: true }),
+  /** Formas que o dono escolheu em Minha loja > Pagamentos; o que vale de verdade sai de `formasDaLoja`. */
+  recebeOnline: boolean('recebe_online').notNull().default(true),
+  recebeNaEntrega: boolean('recebe_na_entrega').notNull().default(true),
   /** Numeração das comandas: recomeça em 1 a cada dia (dia local, AAAA-MM-DD). */
   ultimaComanda: integer('ultima_comanda').notNull().default(0),
   diaUltimaComanda: text('dia_ultima_comanda'),

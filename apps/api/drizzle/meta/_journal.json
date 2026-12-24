@@ -239,6 +239,13 @@
       "when": 1798084704676,
       "tag": "0033_melhorias_agendar",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1798118649010,
+      "tag": "0034_formas_pagamento",
+      "breakpoints": true
     }
   ]
 }

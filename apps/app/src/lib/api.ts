@@ -343,6 +343,8 @@ export interface Loja {
   horarios: Horario[];
   /** Pix e cartão pelo app: só lojas com conta de recebimento (o dinheiro vai direto para elas). */
   pagamentoOnline?: boolean;
+  /** A loja aceita pagar na entrega ou na retirada. */
+  pagamentoNaEntrega?: boolean;
   /** O pagamento pelo app pede o CPF de quem paga. */
   cpfNoPagamentoOnline?: boolean;
 }
@@ -445,6 +447,8 @@ export interface Recebimento {
   contaId: string | null;
   email: string | null;
   conectadaEm: string | null;
+  /** Como o cliente pode pagar hoje: pelo app, na entrega (ou retirada) ou os dois. */
+  formas: { online: boolean; naEntrega: boolean };
 }
 
 export interface Pagamento {

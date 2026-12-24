@@ -33,10 +33,11 @@ Enquanto não houver provedor de SMS, o código de login aparece no terminal da 
 
 O cliente paga o delivery ou a retirada com Pix ou cartão pelo app, e o dinheiro vai direto para a conta do restaurante, pelo [Asaas](https://docs.asaas.com) com split de pagamento:
 
-1. O dono abre **Receber pelo app** no painel e preenche os dados. O PedeAí cria uma subconta do restaurante no Asaas (`POST /restaurantes/meu/recebimento`), e o Asaas manda um e-mail para ele ativar a conta, enviar os documentos e cadastrar a conta bancária da loja. Quem já tem conta no Asaas pode informar o walletId dela.
+1. O dono abre **Minha loja > Pagamentos** (ou **Receber pelo app** no painel) e preenche os dados. O PedeAí cria uma subconta do restaurante no Asaas (`POST /restaurantes/meu/recebimento`), e o Asaas manda um e-mail para ele ativar a conta, enviar os documentos e cadastrar a conta bancária da loja. Quem já tem conta no Asaas pode informar o walletId dela.
 2. Cada cobrança é criada na conta do PedeAí com split de 100% do valor líquido para a carteira do restaurante. O PedeAí não fica com nada do pedido; só a tarifa do Asaas é descontada.
 3. O Asaas avisa pelo webhook quando o Pix cai ou o cartão é aprovado, e o pedido vai para o restaurante. Cancelamento depois de pago estorna a cobrança, e o estorno desfaz o repasse.
 4. Loja sem conta de recebimento só aceita pagamento na entrega ou na retirada. O cliente informa o CPF no primeiro pagamento pelo app (o Asaas exige) e ele fica salvo.
+5. Em **Minha loja > Pagamentos** o dono escolhe se o cliente paga pelo app, na entrega ou retirada, ou dos dois jeitos.
 
 Para ligar:
 
@@ -113,6 +114,7 @@ Para ligar:
 | `POST /mesas/:codigo/fechar-comanda` | Público | O cliente pede para fechar a comanda (opcional `forma`: dinheiro, debito, credito, pix); o garçom da mesa (e quem atendeu os pedidos dela) e o caixa recebem notificação na hora. `GET /mesas/:codigo` traz `conta.itens` com tudo o que a mesa consumiu |
 | `POST /pagamentos/simulado/:id/confirmar` | Dev | Simula o pagamento enquanto o gateway real não está ligado |
 | `POST /pagamentos/asaas/webhook` | Asaas | Pix pago ou cartão aprovado: libera o pedido (confere o cabeçalho `asaas-access-token`) |
+| `PATCH /restaurantes/meu/recebimento` | Dono | Como a loja recebe: `online` (pelo app) e `naEntrega` (na entrega ou retirada). Pelo menos uma fica ligada |
 | `GET/POST/DELETE /restaurantes/meu/recebimento` | Dono | Conta de recebimento do restaurante no Asaas: abre a subconta, usa uma conta existente (`contaId`) ou desliga |
 | `POST /pedidos` com `cpf` | Cliente | CPF de quem paga pelo app (pedido só no primeiro pagamento; fica salvo) |
 

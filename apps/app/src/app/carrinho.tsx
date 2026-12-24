@@ -224,6 +224,7 @@ export default function CarrinhoTela() {
   const nomeOk = !!usuario?.mascarado || nome.trim().length >= 3;
   // Pix e cartão pelo app só aparecem se a loja recebe pelo app (o dinheiro vai direto para a conta dela).
   const aceitaOnline = loja?.pagamentoOnline !== false;
+  const aceitaNaEntrega = loja?.pagamentoNaEntrega !== false;
   const pagaPeloApp = !pagaNaEntrega(forma);
   // O gateway pede o CPF de quem paga; depois do primeiro pagamento, fica salvo.
   const pedeCpf = pagaPeloApp && !!loja?.cpfNoPagamentoOnline && !usuario?.temCpf;
@@ -410,23 +411,27 @@ export default function CarrinhoTela() {
             />
           </>
         ) : null}
-        <ThemedText
-          type="small"
-          themeColor="textSecondary"
-          style={aceitaOnline ? { marginTop: Spacing.one } : undefined}>
-          {`${aceitaOnline ? 'Ou pagar' : 'Pagar'} ${retirada ? 'na retirada' : 'na entrega'}`}
-        </ThemedText>
-        <Pilulas
-          opcoes={[
-            { valor: 'pix_entrega', rotulo: 'Pix' },
-            { valor: 'credito_entrega', rotulo: 'Cartão de crédito' },
-            { valor: 'debito', rotulo: 'Cartão de débito' },
-            // Na retirada o pagamento é só por Pix ou cartão.
-            ...(retirada ? [] : [{ valor: 'dinheiro' as const, rotulo: 'Dinheiro' }]),
-          ]}
-          valor={pagaNaEntrega(forma) ? forma : null}
-          aoEscolher={setForma}
-        />
+        {aceitaNaEntrega ? (
+          <>
+            <ThemedText
+              type="small"
+              themeColor="textSecondary"
+              style={aceitaOnline ? { marginTop: Spacing.one } : undefined}>
+              {`${aceitaOnline ? 'Ou pagar' : 'Pagar'} ${retirada ? 'na retirada' : 'na entrega'}`}
+            </ThemedText>
+            <Pilulas
+              opcoes={[
+                { valor: 'pix_entrega', rotulo: 'Pix' },
+                { valor: 'credito_entrega', rotulo: 'Cartão de crédito' },
+                { valor: 'debito', rotulo: 'Cartão de débito' },
+                // Na retirada o pagamento é só por Pix ou cartão.
+                ...(retirada ? [] : [{ valor: 'dinheiro' as const, rotulo: 'Dinheiro' }]),
+              ]}
+              valor={pagaNaEntrega(forma) ? forma : null}
+              aoEscolher={setForma}
+            />
+          </>
+        ) : null}
       </View>
       {pedeCpf ? (
         <Campo
