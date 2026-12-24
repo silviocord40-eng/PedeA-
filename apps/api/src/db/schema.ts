@@ -200,9 +200,9 @@ export const restaurantes = pgTable('restaurantes', {
   contaGatewayId: text('conta_gateway_id'),
   contaGatewayEmail: text('conta_gateway_email'),
   contaGatewayCriadaEm: timestamp('conta_gateway_criada_em', { withTimezone: true }),
-  /** Formas que o dono escolheu em Minha loja > Pagamentos; o que vale de verdade sai de `formasDaLoja`. */
-  recebeOnline: boolean('recebe_online').notNull().default(true),
-  recebeNaEntrega: boolean('recebe_na_entrega').notNull().default(true),
+  /** Formas que o dono marcou em Minha loja > Pagamentos (a loja nova começa sem nenhuma); o que vale de verdade sai de `formasDaLoja`. */
+  recebeOnline: boolean('recebe_online').notNull().default(false),
+  recebeNaEntrega: boolean('recebe_na_entrega').notNull().default(false),
   /** Numeração das comandas: recomeça em 1 a cada dia (dia local, AAAA-MM-DD). */
   ultimaComanda: integer('ultima_comanda').notNull().default(0),
   diaUltimaComanda: text('dia_ultima_comanda'),

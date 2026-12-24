@@ -199,6 +199,9 @@ export interface MeuRestaurante {
   atendeBalcao: boolean;
   /** Mesas: "digital" = o cliente pede pelo QR Code; "manual" = o garçom anota e lança o pedido. */
   cardapioMesa: CardapioMesa;
+  /** Formas de pagamento que o dono marcou. Sem nenhuma, a loja não recebe pedidos de entrega e retirada. */
+  recebeOnline: boolean;
+  recebeNaEntrega: boolean;
   slug: string;
   aceitaRetirada: boolean;
   tempoEntregaMin: number;

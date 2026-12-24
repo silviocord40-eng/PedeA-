@@ -19,7 +19,6 @@ describe('Pagamentos em Minha loja: pelo app, na entrega ou os dois', () => {
     const itens = [{ itemId, quantidade: 1 }];
     const publico = async () => (await api.http().get(`/lojas/${loja.lojaId}/cardapio`).expect(200)).body.restaurante;
 
-    // Loja que nunca mexeu nisso continua com as duas formas.
     expect(await publico()).toMatchObject({ pagamentoOnline: true, pagamentoNaEntrega: true });
 
     const soApp = await mudar(loja.dono, { naEntrega: false }).expect(200);
@@ -28,13 +27,31 @@ describe('Pagamentos em Minha loja: pelo app, na entrega ou os dois', () => {
     await loja.pedir(cliente, itens, { formaPagamento: 'dinheiro' }).expect(409);
     await loja.pedir(cliente, itens, { formaPagamento: 'pix' }).expect(201);
 
-    // Nunca fica sem nenhuma forma.
-    await mudar(loja.dono, { online: false }).expect(400);
+    // Desmarcar tudo é escolha do dono: a loja para de receber pedidos de entrega e retirada.
+    const nenhuma = await mudar(loja.dono, { online: false }).expect(200);
+    expect(nenhuma.body.formas).toEqual({ online: false, naEntrega: false });
+    expect(await publico()).toMatchObject({ pagamentoOnline: false, pagamentoNaEntrega: false });
+    for (const formaPagamento of ['pix', 'dinheiro']) {
+      const recusado = await loja.pedir(cliente, itens, { formaPagamento }).expect(409);
+      expect(recusado.body.message).toContain('ainda não escolheu como receber');
+    }
 
-    await mudar(loja.dono, { online: false, naEntrega: true }).expect(200);
+    await mudar(loja.dono, { naEntrega: true }).expect(200);
     expect(await publico()).toMatchObject({ pagamentoOnline: false, pagamentoNaEntrega: true });
     await loja.pedir(cliente, itens, { formaPagamento: 'pix' }).expect(409);
     await loja.pedir(cliente, itens, { formaPagamento: 'dinheiro' }).expect(201);
+  });
+
+  it('loja nova começa com as formas desmarcadas', async () => {
+    const dono = await api.entrar('27955550061', 'Dono da Loja');
+    await api
+      .http()
+      .post('/restaurantes')
+      .set('Authorization', dono)
+      .send({ nome: 'Guloso Burguer', cnpj: '11.222.333/0001-81', telefone: '27955550061', endereco: 'Rua A, 1' })
+      .expect(201);
+    const pagamentos = await api.http().get('/restaurantes/meu/recebimento').set('Authorization', dono).expect(200);
+    expect(pagamentos.body.formas).toEqual({ online: false, naEntrega: false });
   });
 
   it('só o dono escolhe, mesmo que o profissional mexa em Minha loja', async () => {

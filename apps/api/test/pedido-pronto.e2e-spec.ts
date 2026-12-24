@@ -87,6 +87,11 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
     const admin = await entrar('27999990000', 'Admin');
     await http().post(`/admin/restaurantes/${loja.body.id}/aprovar`).set('Authorization', admin).expect(200);
     await http()
+      .patch('/restaurantes/meu/recebimento')
+      .set('Authorization', dono)
+      .send({ online: true, naEntrega: true })
+      .expect(200);
+    await http()
       .patch('/restaurantes/meu')
       .set('Authorization', dono)
       .send({ aberto: true, taxaEntregaCentavos: 600, distribuirMesas: true })

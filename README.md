@@ -37,7 +37,7 @@ O cliente paga o delivery ou a retirada com Pix ou cartão pelo app, e o dinheir
 2. No pedido, o cliente vai para a página de pagamento do Mercado Pago (Checkout Pro) e escolhe Pix ou cartão. A página vale 1 hora; o pedido que ninguém pagou é cancelado.
 3. O Mercado Pago avisa pelo webhook, e o pedido vai para o restaurante. O aviso nunca é tratado como prova: a API sempre relê o pagamento com o token da loja. Se o aviso não chegar, a tela do cliente e uma conferência a cada minuto acham o pagamento.
 4. Cancelar depois de pago devolve o dinheiro, saindo do saldo da loja no Mercado Pago. Sem saldo, a devolução fica pendente, aparece em Minha loja > Pagamentos e é tentada de novo a cada 6 horas. Pagamento em dobro, com valor errado ou depois do cancelamento volta sozinho.
-5. Loja sem conta conectada só aceita pagamento na entrega ou na retirada. O dono também pode escolher entre pelo app, na entrega ou os dois.
+5. Loja sem conta conectada só aceita pagamento na entrega ou na retirada. As formas começam desmarcadas, e o dono marca as que quer: pelo app, na entrega ou as duas. Sem nenhuma marcada, a loja não recebe pedidos de entrega e retirada, e o painel avisa o dono.
 
 Para ligar:
 

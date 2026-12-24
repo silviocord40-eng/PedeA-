@@ -98,6 +98,11 @@ describe('link do restaurante, retirada na loja e tempo de entrega', () => {
     const { dono, id } = await loja('27955550003', 'Pastel do Zé', '11.222.333/0001-81');
     await http().post(`/admin/restaurantes/${id}/aprovar`).set('Authorization', admin).expect(200);
     await http()
+      .patch('/restaurantes/meu/recebimento')
+      .set('Authorization', dono)
+      .send({ online: true, naEntrega: true })
+      .expect(200);
+    await http()
       .patch('/restaurantes/meu')
       .set('Authorization', dono)
       .send({

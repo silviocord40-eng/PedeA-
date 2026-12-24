@@ -27,6 +27,7 @@ export function PagamentosDaLoja() {
   const [confirmar, setConfirmar] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  const tema = useTheme();
 
   const chamar = useCallback(
     async (metodo: 'GET' | 'PATCH' | 'DELETE', corpo?: Record<string, boolean>) => {
@@ -97,7 +98,7 @@ export function PagamentosDaLoja() {
     <Cartao>
       <ThemedText type="smallBold">Pagamentos</ThemedText>
       <ThemedText type="small" themeColor="textSecondary">
-        Escolha como o cliente paga os pedidos de entrega e retirada. Com as duas formas ligadas, ele escolhe na hora. O
+        Marque como o cliente paga os pedidos de entrega e retirada. Com as duas formas marcadas, ele escolhe na hora. O
         pedido da mesa continua sendo pago no caixa.
       </ThemedText>
       <Forma
@@ -105,7 +106,7 @@ export function PagamentosDaLoja() {
         titulo="Pagar na entrega ou na retirada"
         descricao="Pix, cartão ou dinheiro, direto com a loja ou com o entregador."
         ligada={naEntrega}
-        desativada={ocupado || (naEntrega && !online)}
+        desativada={ocupado}
         aoMudar={(v) => void chamar('PATCH', { naEntrega: v })}
       />
       <Forma
@@ -117,12 +118,12 @@ export function PagamentosDaLoja() {
             : 'Pix e cartão pelo link. Conecte sua conta do Mercado Pago para ligar.'
         }
         ligada={online}
-        desativada={ocupado || (online && !naEntrega) || (!podeOnline && !dados.disponivel)}
+        desativada={ocupado || (!podeOnline && !dados.disponivel)}
         aoMudar={(v) => void mudarOnline(v)}
       />
-      {online !== naEntrega ? (
-        <ThemedText type="small" themeColor="textSecondary">
-          Pelo menos uma forma precisa ficar ligada.
+      {!online && !naEntrega ? (
+        <ThemedText type="small" style={{ color: tema.danger }}>
+          Nenhuma forma marcada: o cliente ainda não consegue fechar pedidos de entrega e retirada. Marque pelo menos uma.
         </ThemedText>
       ) : null}
 
@@ -274,8 +275,11 @@ function Conta({
           {confirmar ? (
             <>
               <ThemedText type="small" style={{ color: tema.danger }}>
-                Desconectar o Mercado Pago? O cliente volta a pagar só na entrega ou na retirada. O que já foi pago
-                continua na sua conta.
+                Desconectar o Mercado Pago?{' '}
+                {dados.formas.naEntrega
+                  ? 'O cliente passa a pagar só na entrega ou na retirada.'
+                  : 'Você fica sem nenhuma forma de pagamento, e o cliente não consegue fechar pedidos até você marcar uma.'}{' '}
+                O que já foi pago continua na sua conta.
               </ThemedText>
               <View style={{ flexDirection: 'row', gap: Spacing.two }}>
                 <View style={{ flex: 1 }}>

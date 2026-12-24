@@ -320,6 +320,10 @@ export class PedidosService {
       pagaNaEntrega(dados.formaPagamento) || totalCentavos === 0;
     // Pago pelo app: o dinheiro vai para a conta do restaurante, então a loja precisa ter uma.
     const formas = formasDaLoja(loja, this.gateway);
+    if (!formas.online && !formas.naEntrega && totalCentavos > 0)
+      throw new ConflictException(
+        'Este restaurante ainda não escolheu como receber o pagamento. Fale com ele para fazer o pedido.',
+      );
     if (naEntrega && !formas.naEntrega && totalCentavos > 0)
       throw new ConflictException(
         'Este restaurante só recebe pelo app. Escolha Pix ou cartão pelo app.',

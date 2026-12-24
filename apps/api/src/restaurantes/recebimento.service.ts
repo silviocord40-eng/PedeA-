@@ -55,7 +55,7 @@ export class RecebimentoService {
     };
   }
 
-  /** O dono liga e desliga as formas de receber; pelo menos uma fica ligada. */
+  /** O dono marca e desmarca as formas de receber. Sem nenhuma, a loja não recebe pedidos de entrega e retirada. */
   async escolherFormas(restauranteId: string, escolha: { online?: boolean; naEntrega?: boolean }) {
     const r = await this.buscar(restauranteId);
     const atuais = formasDaLoja(r, this.gateway);
@@ -63,7 +63,6 @@ export class RecebimentoService {
     const naEntrega = escolha.naEntrega ?? atuais.naEntrega;
     if (online && !podeReceberOnline(r, this.gateway))
       throw new ConflictException('Conecte o Mercado Pago antes de ligar o pagamento pelo app.');
-    if (!online && !naEntrega) throw new BadRequestException('Deixe pelo menos uma forma de pagamento ligada.');
     await this.db
       .update(restaurantes)
       .set({ recebeOnline: online, recebeNaEntrega: naEntrega })
@@ -98,7 +97,7 @@ export class RecebimentoService {
     return this.situacao(restauranteId);
   }
 
-  /** Desliga o pagamento pelo app. O que já foi pago continua na conta da loja, e o cliente volta a pagar na entrega. */
+  /** Desliga o pagamento pelo app. O que já foi pago continua na conta da loja; pagar na entrega fica como o dono deixou. */
   async desconectar(restauranteId: string) {
     if ((await this.estornosPendentes(restauranteId)).length)
       throw new ConflictException('Há devolução a cliente ainda não concluída. Resolva antes de desconectar.');

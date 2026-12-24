@@ -59,6 +59,11 @@ describe('programa de fidelidade', () => {
       .expect(201);
     const id = r.body.id as string;
     await http().post(`/admin/restaurantes/${id}/aprovar`).set('Authorization', admin).expect(200);
+    await http()
+      .patch('/restaurantes/meu/recebimento')
+      .set('Authorization', dono)
+      .send({ online: true, naEntrega: true })
+      .expect(200);
     await http().patch('/restaurantes/meu').set('Authorization', dono).send({ aberto: true }).expect(200);
     const acai = await http()
       .post('/restaurantes/meu/itens')
@@ -248,6 +253,11 @@ describe('programa de fidelidade', () => {
       .expect(201);
     const id = r.body.id as string;
     await http().post(`/admin/restaurantes/${id}/aprovar`).set('Authorization', admin).expect(200);
+    await http()
+      .patch('/restaurantes/meu/recebimento')
+      .set('Authorization', dono)
+      .send({ online: true, naEntrega: true })
+      .expect(200);
     await http().patch('/restaurantes/meu').set('Authorization', dono).send({ aberto: true }).expect(200);
     const cafe = await http()
       .post('/restaurantes/meu/itens')
