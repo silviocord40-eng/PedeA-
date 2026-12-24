@@ -195,6 +195,8 @@ export interface MeuRestaurante {
   comissaoGarcons: boolean;
   /** Mesas distribuídas: o dono escolhe as mesas de cada garçom, e só ele é avisado dos pedidos delas. */
   distribuirMesas: boolean;
+  /** false = a loja trabalha somente com delivery (e retirada, se aceitar): as mesas saem do painel. */
+  atendeMesas: boolean;
   /** Mesas: "digital" = o cliente pede pelo QR Code; "manual" = o garçom anota e lança o pedido. */
   cardapioMesa: CardapioMesa;
   slug: string;
@@ -331,6 +333,8 @@ export interface Loja {
   /** Link de pedidos: /r/<slug>. */
   slug: string;
   aceitaRetirada: boolean;
+  /** false = somente delivery: o QR Code da mesa não recebe pedidos. */
+  atendeMesas?: boolean;
   /** Mesas: "digital" = o cliente pede pelo QR Code; "manual" = o garçom anota e lança o pedido. */
   cardapioMesa?: CardapioMesa;
   tempoEntrega: { min: number; max: number };

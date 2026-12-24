@@ -77,6 +77,7 @@ export default function PainelPedidos() {
   const [busca, setBusca] = useState('');
   const [podeExcluir, setPodeExcluir] = useState(false);
   const [loja, setLoja] = useState<string | null>(null);
+  const [atendeMesas, setAtendeMesas] = useState(true);
   const [agora, setAgora] = useState(() => Date.now());
 
   const carregar = useCallback(async () => {
@@ -108,6 +109,7 @@ export default function PainelPedidos() {
         .then((r) => {
           setPodeExcluir(r.acesso.dono || r.acesso.areas.includes('excluir'));
           setLoja(r.nome);
+          setAtendeMesas(r.atendeMesas);
         })
         .catch(() => {});
     if (token)
@@ -126,6 +128,9 @@ export default function PainelPedidos() {
   const contagem = useMemo(() => contarPorEtapa(base), [base]);
   const visiveis = useMemo(() => ordenarPedidos(base.filter((p) => confereEtapa(p, etapa))), [base, etapa]);
   const filtrando = etapa !== 'andamento' || modo !== 'todos' || busca.trim() !== '';
+
+  // Somente delivery: o filtro Mesa só aparece se ainda houver pedido de mesa de hoje na lista.
+  const modos = atendeMesas || lista?.some((p) => p.modo === 'mesa') ? MODOS : MODOS.filter((m) => m.valor !== 'mesa');
 
   const opcoesEtapa: { valor: FiltroEtapa; rotulo: string }[] = [
     { valor: 'andamento', rotulo: `Em andamento e entregues hoje (${contagem.andamento})` },
@@ -153,7 +158,7 @@ export default function PainelPedidos() {
       {lista ? (
         <View style={{ gap: Spacing.two }}>
           <Pilulas opcoes={opcoesEtapa} valor={etapa} aoEscolher={setEtapa} />
-          <Pilulas opcoes={MODOS} valor={modo} aoEscolher={setModo} />
+          <Pilulas opcoes={modos} valor={modo} aoEscolher={setModo} />
           <Campo
             rotulo="Buscar"
             placeholder="Número do pedido, nome ou celular do cliente"

@@ -150,6 +150,8 @@ export const restaurantes = pgTable('restaurantes', {
   permissoesCargos: jsonb('permissoes_cargos').$type<PermissoesCargos>(),
   /** Funções que o dono criou, cada uma com o nome e os acessos dela. */
   funcoes: jsonb('funcoes').$type<FuncaoCriada[]>().notNull().default([]),
+  /** O dono escolhe em Minha loja: atende nas mesas ou trabalha somente com delivery (e retirada, se aceitar). */
+  atendeMesas: boolean('atende_mesas').notNull().default(true),
   /**
    * Atendimento das mesas: "digital" = o cliente pede pelo QR Code; "manual" = o cardápio é impresso,
    * o garçom anota e lança o pedido no painel (o QR Code só mostra o cardápio e a comanda).

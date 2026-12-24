@@ -1,0 +1,1 @@
+ALTER TABLE "restaurantes" ADD COLUMN "atende_mesas" boolean DEFAULT true NOT NULL;

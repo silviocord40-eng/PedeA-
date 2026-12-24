@@ -487,6 +487,7 @@ export class PedidosService {
     clienteId: string | null = null,
   ) {
     const { mesa, loja } = await this.mesaPorCodigo(codigoQr);
+    this.exigirAtendimentoNasMesas(loja);
     if (loja.cardapioMesa === 'manual')
       throw new ConflictException(
         'Nesta mesa o pedido é feito com o garçom. Chame o atendente.',
@@ -510,11 +511,17 @@ export class PedidosService {
   ) {
     const mesa = await this.mesaDoRestaurante(restauranteId, mesaId);
     const loja = await this.cardapio.lojaVisivel(restauranteId);
+    this.exigirAtendimentoNasMesas(loja);
     return this.lancarNaMesa(mesa, loja, dados, {
       clienteId: null,
       ator: 'restaurante',
       usuarioId,
     });
+  }
+
+  private exigirAtendimentoNasMesas(loja: typeof restaurantes.$inferSelect) {
+    if (!loja.atendeMesas)
+      throw new ConflictException('O restaurante não está atendendo nas mesas no momento.');
   }
 
   private async lancarNaMesa(

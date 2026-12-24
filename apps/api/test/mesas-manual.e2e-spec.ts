@@ -120,6 +120,57 @@ describe('cardápio das mesas (digital ou manual), painel das mesas e cardápio 
     expect(mesas[0].situacao).toBe('livre');
   });
 
+  it('somente delivery: as mesas param de receber pedidos e voltam do jeito que estavam', async () => {
+    const { dono, item, mesa, codigo } = await preparar();
+    const ajustar = (corpo: object) => http().patch('/restaurantes/meu').set('Authorization', dono).send(corpo);
+    const pedirNaMesa = () =>
+      http().post(`/mesas/${codigo}/pedidos`).send({ itens: [{ itemId: item.id, quantidade: 1 }] });
+
+    // Padrão: atende nas mesas.
+    expect((await http().get('/restaurantes/meu').set('Authorization', dono).expect(200)).body.atendeMesas).toBe(true);
+
+    // Com conta aberta não muda, e a mensagem diz qual mesa fechar.
+    const pedido = await pedirNaMesa().expect(201);
+    expect((await ajustar({ atendeMesas: false }).expect(409)).body.message).toContain('mesa 5');
+    for (const status of ['em_preparo', 'pronto', 'servido'])
+      await http()
+        .post(`/restaurantes/meu/pedidos/${pedido.body.id}/status`)
+        .set('Authorization', dono)
+        .send({ status })
+        .expect(200);
+    await http()
+      .post(`/restaurantes/meu/mesas/${mesa.id}/fechar-conta`)
+      .set('Authorization', dono)
+      .send({ forma: 'pix' })
+      .expect(200);
+
+    expect((await ajustar({ atendeMesas: false }).expect(200)).body.atendeMesas).toBe(false);
+    expect((await http().get(`/mesas/${codigo}`).expect(200)).body.restaurante.atendeMesas).toBe(false);
+    expect((await pedirNaMesa().expect(409)).body.message).toContain('não está atendendo nas mesas');
+    await http()
+      .post(`/restaurantes/meu/mesas/${mesa.id}/pedidos`)
+      .set('Authorization', dono)
+      .send({ itens: [{ itemId: item.id, quantidade: 1 }] })
+      .expect(409);
+
+    // De volta às mesas: a mesma mesa e o mesmo QR Code continuam valendo.
+    await ajustar({ atendeMesas: true }).expect(200);
+    await pedirNaMesa().expect(201);
+  });
+
+  it('só o dono escolhe se atende nas mesas, mesmo com a gerência acessando Minha loja', async () => {
+    const { dono } = await preparar();
+    await http()
+      .post('/restaurantes/meu/funcionarios')
+      .set('Authorization', dono)
+      .send({ nome: 'Gil', telefone: '27955550074', cargo: 'gerente', senha: 'segredo1' })
+      .expect(201);
+    const login = await http().post('/auth/login').send({ telefone: '27955550074', senha: 'segredo1' }).expect(200);
+    const gerente = `Bearer ${login.body.token}`;
+    await http().patch('/restaurantes/meu').set('Authorization', gerente).send({ atendeMesas: false }).expect(403);
+    await http().patch('/restaurantes/meu').set('Authorization', gerente).send({ descricao: 'Ok' }).expect(200);
+  });
+
   it('só o dono escolhe o cardápio das mesas; o garçom lança pedido na mesa', async () => {
     const { dono, item, mesa } = await preparar();
     await http()
