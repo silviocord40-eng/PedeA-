@@ -6,6 +6,7 @@ import { CampoFoto } from '@/components/campo-foto';
 import { EditorHorarios, horariosDe, type Semana, semanaDe, semanaValida } from '@/components/editor-horarios';
 import { LinkDePedidos } from '@/components/link-pedidos';
 import { MesasDaLoja } from '@/components/mesas-da-loja';
+import { PagamentosDaLoja } from '@/components/pagamentos-da-loja';
 import { TaxaEntrega } from '@/components/taxa-entrega';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
@@ -17,7 +18,7 @@ import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
 /** Cadastro da loja: nome, logo, imagem, endereço, descrição, dias e horário, link, entrega e retirada,
- * taxa de entrega e o cadastro das mesas com o QR Code. Os acessos das funções têm ícone próprio no painel. */
+ * taxa de entrega, como receber os pagamentos (só o dono) e o cadastro das mesas com o QR Code. Os acessos das funções têm ícone próprio no painel. */
 export default function MinhaLojaTela() {
   const { token } = useExigirLogin();
   const [restaurante, setRestaurante] = useState<MeuRestaurante | null>(null);
@@ -46,6 +47,7 @@ export default function MinhaLojaTela() {
       <EditarLink restaurante={restaurante} aoMudar={aoMudar} />
       <AjustesLoja restaurante={restaurante} aoMudar={aoMudar} />
       <TaxaEntrega restaurante={restaurante} aoMudar={aoMudar} />
+      {restaurante.acesso.dono ? <PagamentosDaLoja /> : null}
       <MesasDaLoja restaurante={restaurante} aoMudar={aoMudar} />
       <Cartao>
         <ThemedText type="smallBold">Dados fiscais</ThemedText>

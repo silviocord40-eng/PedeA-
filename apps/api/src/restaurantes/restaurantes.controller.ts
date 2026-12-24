@@ -125,6 +125,15 @@ export class RestaurantesController {
     });
   }
 
+  /** Formas de receber, em Minha loja: { online?, naEntrega? }. Pelo menos uma fica ligada. Só o dono. */
+  @Patch('meu/recebimento')
+  async escolherFormas(@UsuarioAtual() usuario: Usuario, @Body() corpo: unknown) {
+    return this.recebimento.escolherFormas(await this.meuId(usuario, true), {
+      online: booleanoOpcional(corpo, 'online'),
+      naEntrega: booleanoOpcional(corpo, 'naEntrega'),
+    });
+  }
+
   /** Para de receber pelo app (para trocar de conta). Só o dono. */
   @Delete('meu/recebimento')
   async desconectarRecebimento(@UsuarioAtual() usuario: Usuario) {

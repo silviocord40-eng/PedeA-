@@ -76,6 +76,7 @@ import {
   restaurantes,
   usuarios,
 } from '../db/schema.js';
+import { formasDaLoja } from '../pagamentos/formas-da-loja.js';
 import {
   ErroGateway,
   type FormaPagamento,
@@ -286,10 +287,15 @@ export class PedidosService {
       pagaNaEntrega(dados.formaPagamento) || totalCentavos === 0;
     // Pago pelo app: o dinheiro vai para a conta do restaurante, então a loja precisa ter uma.
     let cpf: string | null = null;
+    const formas = formasDaLoja(loja, this.gateway);
+    if (naEntrega && !formas.naEntrega && totalCentavos > 0)
+      throw new ConflictException(
+        'Este restaurante só recebe pelo app. Escolha Pix ou cartão pelo app.',
+      );
     if (!naEntrega) {
-      if (this.gateway.exigeContaRecebedor && !loja.contaGatewayId) {
+      if (!formas.online) {
         throw new ConflictException(
-          'Este restaurante ainda não recebe pagamento pelo app. Escolha pagar na entrega.',
+          'Este restaurante não está recebendo pagamento pelo app. Escolha pagar na entrega.',
         );
       }
       if (dados.cpf !== undefined) {

@@ -3,6 +3,7 @@ import { normalizarCpfCnpj, normalizarTelefone } from '@pedeai/shared';
 import { eq } from 'drizzle-orm';
 import { DB, type Db } from '../db/db.js';
 import { restaurantes } from '../db/schema.js';
+import { formasDaLoja, podeReceberOnline } from '../pagamentos/formas-da-loja.js';
 import { ErroGateway, GatewayPagamento, TIPOS_EMPRESA, type TipoEmpresa } from '../pagamentos/gateway.js';
 
 /** Formulário "Receber pelo app": abre a conta de recebimento do restaurante no gateway. */
@@ -47,7 +48,25 @@ export class RecebimentoService {
       contaId: r.contaGatewayId,
       email: r.contaGatewayEmail,
       conectadaEm: r.contaGatewayCriadaEm,
+      /** Como o cliente pode pagar hoje: { online, naEntrega }. */
+      formas: formasDaLoja(r, this.gateway),
     };
+  }
+
+  /** O dono liga e desliga as formas de receber; pelo menos uma fica ligada. */
+  async escolherFormas(restauranteId: string, escolha: { online?: boolean; naEntrega?: boolean }) {
+    const r = await this.buscar(restauranteId);
+    const atuais = formasDaLoja(r, this.gateway);
+    const online = escolha.online ?? atuais.online;
+    const naEntrega = escolha.naEntrega ?? atuais.naEntrega;
+    if (online && !podeReceberOnline(r, this.gateway))
+      throw new ConflictException('Abra a conta de recebimento para ligar o pagamento pelo app.');
+    if (!online && !naEntrega) throw new BadRequestException('Deixe pelo menos uma forma de pagamento ligada.');
+    await this.db
+      .update(restaurantes)
+      .set({ recebeOnline: online, recebeNaEntrega: naEntrega })
+      .where(eq(restaurantes.id, restauranteId));
+    return this.situacao(restauranteId);
   }
 
   async abrirConta(restauranteId: string, f: FormularioRecebimento) {
@@ -108,11 +127,11 @@ export class RecebimentoService {
     return this.situacao(restauranteId);
   }
 
-  /** Desliga o pagamento pelo app; os pedidos já pagos continuam na conta antiga. */
+  /** Desliga o pagamento pelo app; os pedidos já pagos continuam na conta antiga e o cliente volta a pagar na entrega. */
   async desconectar(restauranteId: string) {
     await this.db
       .update(restaurantes)
-      .set({ contaGatewayId: null, contaGatewayEmail: null, contaGatewayCriadaEm: null })
+      .set({ contaGatewayId: null, contaGatewayEmail: null, contaGatewayCriadaEm: null, recebeNaEntrega: true })
       .where(eq(restaurantes.id, restauranteId));
     return this.situacao(restauranteId);
   }
@@ -120,7 +139,7 @@ export class RecebimentoService {
   private async salvar(restauranteId: string, contaId: string, email: string | null) {
     await this.db
       .update(restaurantes)
-      .set({ contaGatewayId: contaId, contaGatewayEmail: email, contaGatewayCriadaEm: new Date() })
+      .set({ contaGatewayId: contaId, contaGatewayEmail: email, contaGatewayCriadaEm: new Date(), recebeOnline: true })
       .where(eq(restaurantes.id, restauranteId));
   }
 

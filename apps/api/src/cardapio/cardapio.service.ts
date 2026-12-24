@@ -31,6 +31,7 @@ import {
   itensCardapio,
   restaurantes,
 } from '../db/schema.js';
+import { formasDaLoja } from '../pagamentos/formas-da-loja.js';
 import { GatewayPagamento } from '../pagamentos/gateway.js';
 
 export type Categoria = typeof categorias.$inferSelect;
@@ -460,6 +461,7 @@ export class CardapioService {
   }
 
   resumoLoja(loja: typeof restaurantes.$inferSelect) {
+    const formas = formasDaLoja(loja, this.gateway);
     return {
       id: loja.id,
       nome: loja.nome,
@@ -494,8 +496,9 @@ export class CardapioService {
       raioEntregaMetros: loja.latitude !== null ? loja.raioEntregaMetros : null,
       entregaGratisAcimaCentavos: loja.entregaGratisAcimaCentavos,
       /** Pix e cartão pelo app: só para lojas com conta de recebimento (o dinheiro vai direto para elas). */
-      pagamentoOnline:
-        !this.gateway.exigeContaRecebedor || !!loja.contaGatewayId,
+      pagamentoOnline: formas.online,
+      /** A loja aceita pagar na entrega ou na retirada. */
+      pagamentoNaEntrega: formas.naEntrega,
       /** O pagamento pelo app pede o CPF de quem paga. */
       cpfNoPagamentoOnline: this.gateway.exigeCpf,
     };
