@@ -501,8 +501,8 @@ export class CardapioService {
       pagamentoOnline: formas.online,
       /** A loja aceita pagar na entrega ou na retirada. */
       pagamentoNaEntrega: formas.naEntrega,
-      /** O pagamento pelo app pede o CPF de quem paga. */
-      cpfNoPagamentoOnline: this.gateway.exigeCpf,
+      /** Pelo app, o cliente escolhe Pix ou cartão na página de pagamento, e não no carrinho. */
+      formaNaPagina: this.gateway.formaNaPagina,
     };
   }
 

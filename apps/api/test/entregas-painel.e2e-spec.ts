@@ -9,6 +9,7 @@ import {
   EnviadorPush,
 } from '../src/notificacoes/enviador-push.js';
 import {
+  type Estorno,
   GatewayPagamento,
   GatewaySimulado,
 } from '../src/pagamentos/gateway.js';
@@ -34,7 +35,7 @@ class SmsDeTeste extends EnviadorSms {
 
 class GatewayEspiao extends GatewaySimulado {
   estornos: { gatewayId: string; valorCentavos: number }[] = [];
-  async estornar(gatewayId: string, valorCentavos: number) {
+  async estornar({ gatewayId, valorCentavos }: Estorno) {
     this.estornos.push({ gatewayId, valorCentavos });
   }
 }

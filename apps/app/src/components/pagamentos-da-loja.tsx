@@ -1,26 +1,29 @@
 import { Ionicons } from '@expo/vector-icons';
-import { type Href, router, useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, useCallback, useState } from 'react';
-import { ActivityIndicator, Switch, View } from 'react-native';
+import { ActivityIndicator, Linking, Switch, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Cartao, Erro } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Recebimento } from '@/lib/api';
-import { formatarData } from '@/lib/formatar';
+import { formatarData, formatarPreco } from '@/lib/formatar';
+import { irPara } from '@/lib/ir-para';
 import { useSessao } from '@/lib/sessao';
 
-const ROTA_CONTA: Href = '/restaurante/recebimento';
+const CRIAR_CONTA = 'https://www.mercadopago.com.br/conta';
 
 /**
  * Pagamentos, na tela Minha loja (só o dono): se o cliente paga pelo app, na entrega ou dos dois jeitos,
- * e a conta que recebe o dinheiro dos pedidos pagos pelo app.
+ * e a conta do Mercado Pago que recebe o dinheiro dos pedidos pagos pelo app.
  */
 export function PagamentosDaLoja() {
   const { token } = useSessao();
   const [dados, setDados] = useState<Recebimento | null>(null);
-  const [guia, setGuia] = useState<'conectar' | 'inicio' | null>(null);
+  // "inicio" na volta do Mercado Pago, com a conta recém-conectada.
+  const params = useLocalSearchParams<{ guia?: string }>();
+  const [guia, setGuia] = useState<'conectar' | 'inicio' | null>(params.guia === 'inicio' ? 'inicio' : null);
   const [confirmar, setConfirmar] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
@@ -32,8 +35,6 @@ export function PagamentosDaLoja() {
       try {
         const r = await api<Recebimento>('/restaurantes/meu/recebimento', { metodo, token, corpo });
         setDados(r);
-        // Voltou com a conta aberta: os passos para conectar dão lugar aos de como começar.
-        if (r.formas.online) setGuia((g) => (g === 'conectar' ? 'inicio' : g));
         return r;
       } catch (e) {
         setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
@@ -45,7 +46,6 @@ export function PagamentosDaLoja() {
     [token],
   );
 
-  // Ao voltar da tela da conta, a situação já aparece atualizada.
   useFocusEffect(
     useCallback(() => {
       if (token) void chamar('GET');
@@ -71,6 +71,18 @@ export function PagamentosDaLoja() {
     }
     const r = await chamar('PATCH', { online: ligar });
     if (r) setGuia(ligar ? 'inicio' : null);
+  }
+
+  /** Leva o dono ao Mercado Pago para autorizar a conta; ele volta em /restaurante/mercado-pago. */
+  async function conectar() {
+    setErro(null);
+    setOcupado(true);
+    try {
+      irPara((await api<{ url: string }>('/restaurantes/meu/recebimento/conectar', { metodo: 'POST', token })).url);
+    } catch (e) {
+      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+    }
+    setOcupado(false);
   }
 
   async function desconectar() {
@@ -102,10 +114,10 @@ export function PagamentosDaLoja() {
         descricao={
           podeOnline
             ? 'Pix e cartão pelo link. O pedido chega para você quando o pagamento é confirmado.'
-            : 'Pix e cartão pelo link. Abra a conta de recebimento para ligar.'
+            : 'Pix e cartão pelo link. Conecte sua conta do Mercado Pago para ligar.'
         }
         ligada={online}
-        desativada={ocupado || (online && !naEntrega)}
+        desativada={ocupado || (online && !naEntrega) || (!podeOnline && !dados.disponivel)}
         aoMudar={(v) => void mudarOnline(v)}
       />
       {online !== naEntrega ? (
@@ -116,32 +128,38 @@ export function PagamentosDaLoja() {
 
       {guia === 'conectar' && !podeOnline ? (
         <Guia titulo="Receba pelo app em 3 passos" aoFechar={() => setGuia(null)} fechar="Agora não">
-          <Passo numero={1} titulo="Abra a conta de recebimento">
-            Preencha os dados da loja no botão abaixo. Serve com CNPJ ou CPF. Se a loja já tem conta no Asaas, dá para
-            usar a mesma.
+          <Passo numero={1} titulo="Tenha uma conta no Mercado Pago">
+            Serve com CPF ou CNPJ. Se você já compra no Mercado Livre, pode usar a mesma conta.
           </Passo>
-          <Passo numero={2} titulo="Ative pelo e-mail">
-            O Asaas manda um convite para o e-mail informado. Crie a senha e envie os documentos pedidos.
+          <Botao
+            titulo="Ainda não tenho conta"
+            variante="secundario"
+            onPress={() => void Linking.openURL(CRIAR_CONTA)}
+          />
+          <Passo numero={2} titulo="Cadastre uma chave Pix nela">
+            No app do Mercado Pago: Pix, Suas chaves, Cadastrar chave. Pode ser a chave aleatória. Sem ela, o cliente só
+            consegue pagar com cartão.
           </Passo>
-          <Passo numero={3} titulo="Cadastre a conta do seu banco">
-            É para ela que você transfere o dinheiro das vendas, dentro do Asaas.
+          <Passo numero={3} titulo="Conecte a conta ao PedeAí">
+            Toque no botão abaixo, entre na sua conta e autorize. O pagamento pelo app liga sozinho.
           </Passo>
-          <Botao titulo="Abrir conta de recebimento" onPress={() => router.push(ROTA_CONTA)} />
+          <Botao titulo="Conectar Mercado Pago" carregando={ocupado} onPress={() => void conectar()} />
         </Guia>
       ) : null}
       {guia === 'inicio' && online ? (
         <Guia titulo="Pagamento pelo app ligado!" aoFechar={() => setGuia(null)} fechar="Entendi">
           <Passo numero={1} titulo="Envie seu link aos clientes">
-            O cliente monta o pedido, escolhe Pix ou cartão e paga na hora. O link está nesta mesma tela.
+            O cliente monta o pedido e paga na hora, com Pix ou cartão. O link está em Minha loja.
           </Passo>
           <Passo numero={2} titulo="Prepare só o que foi pago">
             O pedido pago pelo app só aparece no painel depois que o pagamento é confirmado.
           </Passo>
           <Passo numero={3} titulo="Acompanhe os recebimentos">
-            Os Relatórios financeiros separam o que entrou por Pix, cartão e dinheiro.
+            Os Relatórios financeiros separam o que entrou por Pix e cartão. O dinheiro fica na sua conta do Mercado
+            Pago, e você transfere para o seu banco quando quiser.
           </Passo>
-          <Passo numero={4} titulo="Se precisar cancelar">
-            O valor pago pelo app volta sozinho para o cliente.
+          <Passo numero={4} titulo="Deixe um saldo para devoluções">
+            Se um pedido pago for cancelado, o valor volta sozinho para o cliente, saindo do seu saldo no Mercado Pago.
           </Passo>
         </Guia>
       ) : null}
@@ -155,7 +173,8 @@ export function PagamentosDaLoja() {
         confirmar={confirmar}
         aoPedirConfirmacao={setConfirmar}
         aoDesconectar={() => void desconectar()}
-        mostrarAbrir={guia !== 'conectar'}
+        aoConectar={() => (dados.conta ? void conectar() : setGuia('conectar'))}
+        mostrarConectar={guia !== 'conectar'}
       />
       <Erro mensagem={erro} />
     </Cartao>
@@ -214,35 +233,49 @@ function Conta({
   confirmar,
   aoPedirConfirmacao,
   aoDesconectar,
-  mostrarAbrir,
+  aoConectar,
+  mostrarConectar,
 }: {
   dados: Recebimento;
   ocupado: boolean;
   confirmar: boolean;
   aoPedirConfirmacao: (v: boolean) => void;
   aoDesconectar: () => void;
-  mostrarAbrir: boolean;
+  aoConectar: () => void;
+  mostrarConectar: boolean;
 }) {
   const tema = useTheme();
+  const { conta, estornosPendentes } = dados;
   return (
     <View style={{ gap: Spacing.two }}>
-      <ThemedText type="smallBold">Conta de recebimento</ThemedText>
-      {dados.ativo ? (
+      <ThemedText type="smallBold">Conta do Mercado Pago</ThemedText>
+      {conta ? (
         <>
-          <ThemedText type="small" style={{ color: tema.success }}>
-            ✓ Conectada{dados.conectadaEm ? ` desde ${formatarData(dados.conectadaEm)}` : ''}
+          <ThemedText type="small" style={{ color: conta.precisaReconectar ? tema.danger : tema.success }}>
+            {conta.precisaReconectar
+              ? 'Conexão perdida. O Mercado Pago recusou o acesso, e o pagamento pelo app fica fora do link até você conectar de novo.'
+              : `✓ Conectada desde ${formatarData(conta.conectadaEm)}`}
           </ThemedText>
-          {dados.email ? (
+          {conta.nome ? (
             <ThemedText type="small" themeColor="textSecondary">
-              {dados.email}
+              {conta.nome}
+              {conta.teste ? ' · modo de teste, nada é cobrado' : ''}
             </ThemedText>
+          ) : null}
+          {estornosPendentes.map((e) => (
+            <ThemedText key={e.numero} type="small" style={{ color: tema.danger }}>
+              Falta devolver {formatarPreco(e.valorCentavos)} do pedido #{e.numero}. {e.motivo ?? ''} Tentamos de novo
+              sozinhos.
+            </ThemedText>
+          ))}
+          {conta.precisaReconectar ? (
+            <Botao titulo="Conectar de novo" carregando={ocupado} onPress={aoConectar} />
           ) : null}
           {confirmar ? (
             <>
               <ThemedText type="small" style={{ color: tema.danger }}>
-                Desconectar a conta?{' '}
-                {dados.exigeConta ? 'O cliente volta a pagar só na entrega ou na retirada. ' : ''}O que já foi pago
-                continua na sua conta do Asaas.
+                Desconectar o Mercado Pago? O cliente volta a pagar só na entrega ou na retirada. O que já foi pago
+                continua na sua conta.
               </ThemedText>
               <View style={{ flexDirection: 'row', gap: Spacing.two }}>
                 <View style={{ flex: 1 }}>
@@ -265,12 +298,14 @@ function Conta({
       ) : (
         <>
           <ThemedText type="small" themeColor="textSecondary">
-            {dados.exigeConta
-              ? 'O dinheiro cai direto na sua conta no Asaas. O Asaas cobra a tarifa dele por venda; o PedeAí não cobra nada a mais.'
-              : 'O app está em modo de teste: os pagamentos são simulados e nada é cobrado. Você já pode deixar a conta pronta.'}
+            {!dados.exigeConta
+              ? 'O app está em modo de teste: os pagamentos são simulados e nada é cobrado.'
+              : dados.disponivel
+                ? 'O dinheiro cai direto na sua conta. O Mercado Pago cobra a taxa dele por venda; o PedeAí não cobra nada a mais.'
+                : 'O pagamento pelo app está quase pronto. Em breve você poderá conectar sua conta aqui.'}
           </ThemedText>
-          {mostrarAbrir ? (
-            <Botao titulo="Abrir conta de recebimento" onPress={() => router.push(ROTA_CONTA)} />
+          {dados.disponivel && mostrarConectar ? (
+            <Botao titulo="Conectar Mercado Pago" onPress={aoConectar} />
           ) : null}
         </>
       )}

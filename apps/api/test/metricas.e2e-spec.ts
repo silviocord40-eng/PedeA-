@@ -7,7 +7,7 @@ import { AppModule } from '../src/app.module.js';
 import { DB } from '../src/db/db.js';
 import { pedidos } from '../src/db/schema.js';
 import { EnviadorSms } from '../src/auth/enviador-sms.js';
-import { GatewayPagamento, GatewaySimulado } from '../src/pagamentos/gateway.js';
+import { type Estorno, GatewayPagamento, GatewaySimulado } from '../src/pagamentos/gateway.js';
 
 class SmsDeTeste extends EnviadorSms {
   ultimo = new Map<string, string>();
@@ -18,7 +18,7 @@ class SmsDeTeste extends EnviadorSms {
 
 class GatewayEspiao extends GatewaySimulado {
   estornos: { gatewayId: string; valorCentavos: number }[] = [];
-  async estornar(gatewayId: string, valorCentavos: number) {
+  async estornar({ gatewayId, valorCentavos }: Estorno) {
     this.estornos.push({ gatewayId, valorCentavos });
   }
 }

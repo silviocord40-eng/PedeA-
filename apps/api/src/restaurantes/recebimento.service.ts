@@ -1,55 +1,57 @@
-import { BadRequestException, ConflictException, Inject, Injectable, ServiceUnavailableException } from '@nestjs/common';
-import { normalizarCpfCnpj, normalizarTelefone } from '@pedeai/shared';
-import { eq } from 'drizzle-orm';
+import { BadRequestException, ConflictException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { and, count, eq, gt, inArray } from 'drizzle-orm';
+import { assinar, assinaturaValida } from '../comum/segredo.js';
+import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
-import { restaurantes } from '../db/schema.js';
+import { pagamentos, pedidos, restaurantes } from '../db/schema.js';
+import { ContasMercadoPago } from '../pagamentos/contas-mercado-pago.js';
 import { formasDaLoja, podeReceberOnline } from '../pagamentos/formas-da-loja.js';
-import { ErroGateway, GatewayPagamento, TIPOS_EMPRESA, type TipoEmpresa } from '../pagamentos/gateway.js';
+import { COBRANCA_ENCERRA_MS } from '../pagamentos/gateway-mercado-pago.js';
+import { GatewayPagamento } from '../pagamentos/gateway.js';
+import { ErroMercadoPago, MercadoPago } from '../pagamentos/mercado-pago.js';
 
-/** Formulário "Receber pelo app": abre a conta de recebimento do restaurante no gateway. */
-export interface FormularioRecebimento {
-  email: string;
-  /** Vazio = o CNPJ do cadastro do restaurante. */
-  cpfCnpj?: string;
-  /** Vazio = o celular do cadastro do restaurante. */
-  celular?: string;
-  faturamentoMensalCentavos: number;
-  cep: string;
-  endereco: string;
-  numero: string;
-  complemento?: string;
-  bairro: string;
-  /** Obrigatório para CPF: AAAA-MM-DD. */
-  nascimento?: string;
-  /** Obrigatório para CNPJ. */
-  tipoEmpresa?: string;
-}
+const FINALIDADE_STATE = 'mercado-pago-state';
+const STATE_VALE_MS = 30 * 60 * 1000;
 
 /**
- * Conta de recebimento do restaurante: para onde vai o dinheiro dos pedidos pagos pelo app (Pix e cartão).
- * O PedeAí abre uma subconta no gateway; o gateway manda um e-mail para o restaurante ativar a conta,
- * enviar os documentos e cadastrar a conta bancária para onde o dinheiro é transferido.
+ * Pagamentos, em Minha loja: como o cliente paga, e a conta do Mercado Pago da loja, para onde vai direto o dinheiro
+ * dos pedidos pagos pelo app.
  */
 @Injectable()
 export class RecebimentoService {
+  private readonly logger = new Logger('Recebimento');
+
   constructor(
     @Inject(DB) private readonly db: Db,
+    @Inject(CONFIG) private readonly config: Config,
     private readonly gateway: GatewayPagamento,
+    private readonly mp: MercadoPago,
+    private readonly contas: ContasMercadoPago,
   ) {}
 
   async situacao(restauranteId: string) {
-    const r = await this.buscar(restauranteId);
+    const [r, conta, estornos] = await Promise.all([
+      this.buscar(restauranteId),
+      this.contas.daLoja(restauranteId),
+      this.estornosPendentes(restauranteId),
+    ]);
     return {
       /** Já recebe pagamentos pelo app. */
-      ativo: !!r.contaGatewayId,
-      gateway: this.gateway.nome,
+      ativo: !!conta && !conta.reconectar,
       /** false = pagamentos simulados: o app aceita Pix e cartão de teste mesmo sem conta. */
       exigeConta: this.gateway.exigeContaRecebedor,
-      contaId: r.contaGatewayId,
-      email: r.contaGatewayEmail,
-      conectadaEm: r.contaGatewayCriadaEm,
+      /** O PedeAí já tem as chaves do Mercado Pago: dá para conectar. */
+      disponivel: this.mp.disponivel,
+      conta: conta && {
+        nome: conta.nome,
+        teste: conta.teste,
+        precisaReconectar: conta.reconectar,
+        conectadaEm: conta.criadoEm,
+      },
       /** Como o cliente pode pagar hoje: { online, naEntrega }. */
       formas: formasDaLoja(r, this.gateway),
+      /** Devoluções a clientes que o gateway ainda não concluiu. */
+      estornosPendentes: estornos,
     };
   }
 
@@ -60,7 +62,7 @@ export class RecebimentoService {
     const online = escolha.online ?? atuais.online;
     const naEntrega = escolha.naEntrega ?? atuais.naEntrega;
     if (online && !podeReceberOnline(r, this.gateway))
-      throw new ConflictException('Abra a conta de recebimento para ligar o pagamento pelo app.');
+      throw new ConflictException('Conecte o Mercado Pago antes de ligar o pagamento pelo app.');
     if (!online && !naEntrega) throw new BadRequestException('Deixe pelo menos uma forma de pagamento ligada.');
     await this.db
       .update(restaurantes)
@@ -69,78 +71,70 @@ export class RecebimentoService {
     return this.situacao(restauranteId);
   }
 
-  async abrirConta(restauranteId: string, f: FormularioRecebimento) {
-    const r = await this.buscar(restauranteId);
-    if (r.contaGatewayId) throw new ConflictException('Este restaurante já tem conta de recebimento.');
+  /** Endereço do Mercado Pago em que o dono autoriza a conta da loja. O "state" volta assinado e preso à loja. */
+  conectar(restauranteId: string) {
+    if (!this.mp.disponivel) throw new ServiceUnavailableException('O pagamento pelo app ainda não está pronto.');
+    const valor = `${restauranteId}.${Date.now() + STATE_VALE_MS}`;
+    const state = `${valor}.${assinar(this.config.jwtSecret, FINALIDADE_STATE, valor)}`;
+    return { url: this.mp.urlAutorizacao(state, this.retorno()) };
+  }
 
-    const email = f.email.toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BadRequestException('E-mail inválido.');
-    const cpfCnpj = normalizarCpfCnpj(f.cpfCnpj ?? r.cnpj);
-    if (!cpfCnpj) throw new BadRequestException('CPF ou CNPJ inválido.');
-    const celular = normalizarTelefone(f.celular ?? r.telefone);
-    if (!celular) throw new BadRequestException('Celular inválido.');
-    const cep = f.cep.replace(/\D/g, '');
-    if (cep.length !== 8) throw new BadRequestException('CEP inválido.');
-    if (f.faturamentoMensalCentavos < 100) throw new BadRequestException('Informe o faturamento mensal aproximado.');
-
-    const pessoaFisica = cpfCnpj.length === 11;
-    let nascimento: string | null = null;
-    let tipoEmpresa: TipoEmpresa | null = null;
-    if (pessoaFisica) {
-      if (!f.nascimento || !/^\d{4}-\d{2}-\d{2}$/.test(f.nascimento) || Number.isNaN(Date.parse(f.nascimento)))
-        throw new BadRequestException('Informe a data de nascimento (AAAA-MM-DD).');
-      nascimento = f.nascimento;
-    } else {
-      if (!f.tipoEmpresa || !(TIPOS_EMPRESA as readonly string[]).includes(f.tipoEmpresa))
-        throw new BadRequestException(`Tipo de empresa deve ser um destes: ${TIPOS_EMPRESA.join(', ')}.`);
-      tipoEmpresa = f.tipoEmpresa as TipoEmpresa;
-    }
-
-    let contaId: string;
+  /** O dono voltou do Mercado Pago com a conta autorizada: troca o código pelo acesso. */
+  async concluir(restauranteId: string, codigo: string, state: string) {
+    const [loja, expira, assinatura] = state.split('.');
+    const valido =
+      loja === restauranteId &&
+      !!assinatura &&
+      assinaturaValida(this.config.jwtSecret, FINALIDADE_STATE, `${loja}.${expira}`, assinatura) &&
+      Number(expira) > Date.now();
+    if (!valido) throw new BadRequestException('A conexão expirou. Tente conectar de novo.');
     try {
-      ({ contaId } = await this.gateway.criarContaRecebedor({
-        nome: r.nome,
-        email,
-        cpfCnpj,
-        celular,
-        faturamentoMensalCentavos: f.faturamentoMensalCentavos,
-        cep,
-        endereco: f.endereco,
-        numero: f.numero,
-        complemento: f.complemento ?? null,
-        bairro: f.bairro,
-        nascimento,
-        tipoEmpresa,
-      }));
+      await this.contas.salvar(restauranteId, await this.mp.trocarCodigo(codigo, this.retorno()));
     } catch (e) {
-      if (e instanceof ErroGateway) throw new ServiceUnavailableException(e.message);
-      throw e;
+      if (!(e instanceof ErroMercadoPago)) throw e;
+      this.logger.error(`Conexão recusada: ${e.message}`);
+      throw new BadRequestException('O Mercado Pago não confirmou a conexão. Tente conectar de novo.');
     }
-    await this.salvar(restauranteId, contaId, email);
     return this.situacao(restauranteId);
   }
 
-  /** Restaurante que já tem conta no gateway: informa a carteira (no Asaas, o walletId) para receber nela. */
-  async usarContaExistente(restauranteId: string, contaId: string) {
-    if (!/^[\w-]{8,64}$/.test(contaId)) throw new BadRequestException('Identificador da conta inválido.');
-    await this.salvar(restauranteId, contaId, null);
-    return this.situacao(restauranteId);
-  }
-
-  /** Desliga o pagamento pelo app; os pedidos já pagos continuam na conta antiga e o cliente volta a pagar na entrega. */
+  /** Desliga o pagamento pelo app. O que já foi pago continua na conta da loja, e o cliente volta a pagar na entrega. */
   async desconectar(restauranteId: string) {
-    await this.db
-      .update(restaurantes)
-      .set({ contaGatewayId: null, contaGatewayEmail: null, contaGatewayCriadaEm: null, recebeNaEntrega: true })
-      .where(eq(restaurantes.id, restauranteId));
+    if ((await this.estornosPendentes(restauranteId)).length)
+      throw new ConflictException('Há devolução a cliente ainda não concluída. Resolva antes de desconectar.');
+    // Sem a conta não dá para saber se quem está na página de pagamento pagou.
+    const [{ abertas }] = await this.db
+      .select({ abertas: count() })
+      .from(pagamentos)
+      .innerJoin(pedidos, eq(pagamentos.pedidoId, pedidos.id))
+      .where(
+        and(
+          eq(pedidos.restauranteId, restauranteId),
+          eq(pedidos.status, 'aguardando_pagamento'),
+          eq(pagamentos.gateway, 'mercado_pago'),
+          gt(pagamentos.criadoEm, new Date(Date.now() - COBRANCA_ENCERRA_MS)),
+        ),
+      );
+    if (abertas)
+      throw new ConflictException(
+        'Há cliente com um pagamento em aberto. Desligue "Pagar pelo app" e desconecte daqui a 2 horas.',
+      );
+    await this.contas.apagar(restauranteId);
     return this.situacao(restauranteId);
   }
 
-  private async salvar(restauranteId: string, contaId: string, email: string | null) {
-    await this.db
-      .update(restaurantes)
-      .set({ contaGatewayId: contaId, contaGatewayEmail: email, contaGatewayCriadaEm: new Date(), recebeOnline: true })
-      .where(eq(restaurantes.id, restauranteId));
+  private async estornosPendentes(restauranteId: string) {
+    const linhas = await this.db
+      .select({ pedidoId: pedidos.id, valorCentavos: pagamentos.valorCentavos, motivo: pagamentos.estornoErro })
+      .from(pagamentos)
+      .innerJoin(pedidos, eq(pagamentos.pedidoId, pedidos.id))
+      .where(and(eq(pedidos.restauranteId, restauranteId), inArray(pagamentos.status, ['estorno_pendente'])));
+    return linhas.map(({ pedidoId, ...l }) => ({ ...l, numero: pedidoId.slice(0, 4).toUpperCase() }));
+  }
+
+  /** Página do app para onde o Mercado Pago devolve o dono. Precisa estar cadastrada na aplicação do PedeAí lá. */
+  private retorno() {
+    return `${this.config.appUrl}/restaurante/mercado-pago`;
   }
 
   private async buscar(restauranteId: string) {

@@ -15,6 +15,7 @@ import { Botao, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi, type Pagamento, type Pedido, ROTULO_STATUS, STATUS_FINAIS, pagaNaEntrega } from '@/lib/api';
+import { irPara } from '@/lib/ir-para';
 import { formatarData, formatarDistancia, formatarPreco } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useAvisoDeStatus } from '@/lib/use-aviso-de-status';
@@ -121,7 +122,7 @@ export default function PedidoTela() {
           <ThemedText type="smallBold">Falta pagar {formatarPreco(pagamento.valorCentavos)}</ThemedText>
           {pagamento.status === 'falhou' ? (
             <ThemedText type="small" style={{ color: tema.danger }} accessibilityLiveRegion="polite">
-              O cartão foi recusado e nada foi cobrado. Tente de novo com outro cartão, ou cancele e peça com Pix.
+              O pagamento não foi aprovado e nada foi cobrado. Tente de novo, com Pix ou outro cartão.
             </ThemedText>
           ) : null}
           {pagamento.status === 'em_analise' ? (
@@ -142,15 +143,15 @@ export default function PedidoTela() {
             </>
           ) : (
             <ThemedText type="small" themeColor="textSecondary">
-              Pague com cartão na página segura de pagamento. O pedido vai para o restaurante assim que o cartão for
-              aprovado.
+              Pague com Pix ou cartão na página segura de pagamento. O pedido vai para o restaurante assim que o
+              pagamento for aprovado.
             </ThemedText>
           )}
           {pagamento.urlPagamento && !pagamento.simulado && pagamento.status !== 'em_analise' ? (
             <Botao
-              titulo={pagamento.pixCopiaECola ? 'Ver QR Code do Pix' : 'Pagar com cartão'}
+              titulo={pagamento.pixCopiaECola ? 'Ver QR Code do Pix' : 'Pagar com Pix ou cartão'}
               variante={pagamento.pixCopiaECola ? 'secundario' : 'primario'}
-              onPress={() => Linking.openURL(pagamento.urlPagamento!)}
+              onPress={() => irPara(pagamento.urlPagamento!)}
             />
           ) : null}
           {pagamento.simulado ? (

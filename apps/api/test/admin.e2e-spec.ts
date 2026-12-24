@@ -6,7 +6,7 @@ import { AppModule } from '../src/app.module.js';
 import { EnviadorSms } from '../src/auth/enviador-sms.js';
 import { DB, type Db } from '../src/db/db.js';
 import { assinaturas } from '../src/db/schema.js';
-import { GatewayPagamento, GatewaySimulado } from '../src/pagamentos/gateway.js';
+import { type Estorno, GatewayPagamento, GatewaySimulado } from '../src/pagamentos/gateway.js';
 import { eq } from 'drizzle-orm';
 
 class SmsDeTeste extends EnviadorSms {
@@ -18,7 +18,7 @@ class SmsDeTeste extends EnviadorSms {
 
 class GatewayEspiao extends GatewaySimulado {
   estornos: { gatewayId: string; valorCentavos: number }[] = [];
-  async estornar(gatewayId: string, valorCentavos: number) {
+  async estornar({ gatewayId, valorCentavos }: Estorno) {
     this.estornos.push({ gatewayId, valorCentavos });
   }
 }
