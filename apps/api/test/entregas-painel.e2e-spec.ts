@@ -99,6 +99,11 @@ describe('entregas no painel principal', () => {
       .set('Authorization', admin)
       .expect(200);
     await http()
+      .patch('/restaurantes/meu/recebimento')
+      .set('Authorization', dono)
+      .send({ online: true, naEntrega: true })
+      .expect(200);
+    await http()
       .patch('/restaurantes/meu')
       .set('Authorization', dono)
       .send({ aberto: true, taxaEntregaCentavos: 600 })

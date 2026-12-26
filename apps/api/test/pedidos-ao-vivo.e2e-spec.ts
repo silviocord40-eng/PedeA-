@@ -90,6 +90,11 @@ describe('painel de pedidos ao vivo', () => {
       .send({ nome, cnpj, telefone: celular, endereco: 'Rua A, 1' })
       .expect(201);
     await http().post(`/admin/restaurantes/${loja.body.id}/aprovar`).set('Authorization', admin).expect(200);
+    await http()
+      .patch('/restaurantes/meu/recebimento')
+      .set('Authorization', dono)
+      .send({ online: true, naEntrega: true })
+      .expect(200);
     await http().patch('/restaurantes/meu').set('Authorization', dono).send({ aberto: true }).expect(200);
     const item = await http()
       .post('/restaurantes/meu/itens')

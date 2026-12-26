@@ -225,6 +225,8 @@ export default function CarrinhoTela() {
   // Pix e cartão pelo app só aparecem se a loja recebe pelo app (o dinheiro vai direto para a conta dela).
   const aceitaOnline = loja?.pagamentoOnline !== false;
   const aceitaNaEntrega = loja?.pagamentoNaEntrega !== false;
+  // O dono ainda não marcou nenhuma forma de pagamento: não dá para fechar o pedido.
+  const semPagamento = !aceitaOnline && !aceitaNaEntrega;
   const faltaEmCasa = !retirada && !!token && !!usuario && emCasa === null;
   const enderecoOk = retirada || (emCasa !== null && (usarSalvo || enderecoPedido.endereco.trim().length >= 5));
 
@@ -394,6 +396,12 @@ export default function CarrinhoTela() {
       ))}
       <View style={{ gap: Spacing.one }}>
         <ThemedText type="smallBold">Pagamento</ThemedText>
+        {semPagamento ? (
+          <ThemedText type="small" style={{ color: tema.danger }}>
+            Este restaurante ainda não escolheu como receber o pagamento, e por isso não dá para fechar o pedido agora. Fale
+            com ele pelo WhatsApp ou tente mais tarde.
+          </ThemedText>
+        ) : null}
         {aceitaOnline ? (
           <>
             <ThemedText type="small" themeColor="textSecondary">
@@ -594,7 +602,7 @@ export default function CarrinhoTela() {
         titulo={token ? `Fechar pedido · ${formatarPreco(total)}` : 'Informe seu celular para fechar o pedido'}
         onPress={finalizar}
         carregando={enviando}
-        desativado={!token || !nomeOk || !enderecoOk || trocoInvalido || !!foraDaArea || brindesSemResposta.length > 0}
+        desativado={!token || !nomeOk || !enderecoOk || trocoInvalido || !!foraDaArea || brindesSemResposta.length > 0 || semPagamento}
       />
       <Botao titulo="Continuar escolhendo" variante="secundario" onPress={continuar} />
     </Tela>

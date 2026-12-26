@@ -87,6 +87,11 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
     const admin = await entrar('27999990000', 'Admin');
     await http().post(`/admin/restaurantes/${loja.body.id}/aprovar`).set('Authorization', admin).expect(200);
     await http()
+      .patch('/restaurantes/meu/recebimento')
+      .set('Authorization', dono)
+      .send({ online: true, naEntrega: true })
+      .expect(200);
+    await http()
       .patch('/restaurantes/meu')
       .set('Authorization', dono)
       .send({ aberto: true, taxaEntregaCentavos: 600, distribuirMesas: true })
@@ -498,5 +503,50 @@ describe('aviso de pedido pronto para o garçom e o entregador', () => {
         'Pedido da mesa 9 pronto',
         'Mesa 9 pediu a conta',
       ]);
+  });
+
+  it('garçom com o horário bloqueado: a mesa dele avisa os outros garçons', async () => {
+    const loja = await montarLoja();
+    const [ana] = [
+      await profissional(loja.dono, { nome: 'Ana', cargo: 'garcom', telefone: '27911110071' }, 'ExponentPushToken[ana]'),
+      await profissional(loja.dono, { nome: 'Bia', cargo: 'garcom', telefone: '27911110072' }, 'ExponentPushToken[bia]'),
+    ];
+    const mesa = await http()
+      .post('/restaurantes/meu/mesas')
+      .set('Authorization', loja.dono)
+      .send({ numero: '5' })
+      .expect(201);
+    await http()
+      .patch(`/restaurantes/meu/mesas/${mesa.body.id}`)
+      .set('Authorization', loja.dono)
+      .send({ garcomId: ana.id })
+      .expect(200);
+    const pedir = async () =>
+      (
+        await http()
+          .post(`/mesas/${mesa.body.link.split('/').at(-1)}/pedidos`)
+          .send({ nome: 'Rita', itens: [{ itemId: loja.aguaId, quantidade: 1 }] })
+          .expect(201)
+      ).body.id as string;
+
+    // O bloqueio começa com um pedido da Ana já na cozinha.
+    const antes = await pedir();
+    await http()
+      .post(`/restaurantes/meu/funcionarios/${ana.id}/bloqueios`)
+      .set('Authorization', loja.dono)
+      .send({ dias: [0, 1, 2, 3, 4, 5, 6], de: '00:00', ate: '00:00' })
+      .expect(201);
+    await esperar();
+    push.enviados = [];
+
+    await status(loja.dono, antes, 'em_preparo').expect(200);
+    await status(loja.dono, antes, 'pronto').expect(200);
+    await pedir();
+    await esperar();
+    expect(push.para('ExponentPushToken[ana]')).toEqual([]);
+    expect(push.para('ExponentPushToken[bia]').map((m) => m.titulo)).toEqual([
+      'Pedido da mesa 5 pronto',
+      'Pedido novo na mesa 5',
+    ]);
   });
 });

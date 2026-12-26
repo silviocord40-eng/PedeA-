@@ -49,6 +49,11 @@ describe('despesas e lucro líquido nos relatórios', () => {
       .send({ nome: 'Guloso', cnpj: '11.222.333/0001-81', telefone: '27955550061', endereco: 'Rua A, 1' })
       .expect(201);
     await http().post(`/admin/restaurantes/${r.body.id}/aprovar`).set('Authorization', admin).expect(200);
+    await http()
+      .patch('/restaurantes/meu/recebimento')
+      .set('Authorization', dono)
+      .send({ online: true, naEntrega: true })
+      .expect(200);
     await http().patch('/restaurantes/meu').set('Authorization', dono).send({ aberto: true }).expect(200);
     const item = await http()
       .post('/restaurantes/meu/itens')

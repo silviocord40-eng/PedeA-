@@ -139,6 +139,15 @@ export default function MeuRestauranteTela() {
           aoMudar={(r) => setEstado({ tipo: 'ok', restaurante: { ...restaurante, ...r } })}
         />
       ) : null}
+      {aprovado && acesso.dono && !restaurante.recebeOnline && !restaurante.recebeNaEntrega ? (
+        <Cartao>
+          <ThemedText type="smallBold">Escolha as formas de pagamento</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Nenhuma está marcada, e o cliente ainda não consegue fechar pedidos de entrega e retirada.
+          </ThemedText>
+          <Botao titulo="Escolher agora" onPress={() => router.push('/restaurante/recebimento')} />
+        </Cartao>
+      ) : null}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two }}>
         {atalhos.map((a) => (
           <Atalho key={a.titulo} {...a} selo={a === MINHAS_ENTREGAS ? entregasPendentes : undefined} />

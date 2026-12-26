@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  check,
   customType,
   doublePrecision,
   index,
@@ -200,9 +201,9 @@ export const restaurantes = pgTable('restaurantes', {
   contaGatewayId: text('conta_gateway_id'),
   contaGatewayEmail: text('conta_gateway_email'),
   contaGatewayCriadaEm: timestamp('conta_gateway_criada_em', { withTimezone: true }),
-  /** Formas que o dono escolheu em Minha loja > Pagamentos; o que vale de verdade sai de `formasDaLoja`. */
-  recebeOnline: boolean('recebe_online').notNull().default(true),
-  recebeNaEntrega: boolean('recebe_na_entrega').notNull().default(true),
+  /** Formas que o dono marcou em Minha loja > Pagamentos (a loja nova começa sem nenhuma); o que vale de verdade sai de `formasDaLoja`. */
+  recebeOnline: boolean('recebe_online').notNull().default(false),
+  recebeNaEntrega: boolean('recebe_na_entrega').notNull().default(false),
   /** Numeração das comandas: recomeça em 1 a cada dia (dia local, AAAA-MM-DD). */
   ultimaComanda: integer('ultima_comanda').notNull().default(0),
   diaUltimaComanda: text('dia_ultima_comanda'),
@@ -301,6 +302,35 @@ export const funcionarios = pgTable(
     criadoEm: criadoEm(),
   },
   (t) => [index('funcionario_restaurante').on(t.restauranteId)],
+);
+
+/**
+ * Horários em que o profissional não está disponível, como no Agendar. Pontual: `inicio` e `fim`. Recorrente: `dia`
+ * da semana (0 = domingo), `de` e `ate` em HH:MM no horário de Brasília (regras em @pedeai/shared).
+ */
+export const bloqueiosProfissional = pgTable(
+  'bloqueios_profissional',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    funcionarioId: uuid('funcionario_id')
+      .notNull()
+      .references(() => funcionarios.id, { onDelete: 'cascade' }),
+    inicio: timestamp('inicio', { withTimezone: true }),
+    fim: timestamp('fim', { withTimezone: true }),
+    dia: integer('dia'),
+    de: text('de'),
+    ate: text('ate'),
+    /** Só o dono vê. */
+    motivo: text('motivo'),
+    criadoEm: criadoEm(),
+  },
+  (t) => [
+    index('bloqueio_funcionario').on(t.funcionarioId),
+    check(
+      'bloqueio_pontual_ou_recorrente',
+      sql`(${t.inicio} is not null and ${t.fim} is not null and ${t.dia} is null) or (${t.inicio} is null and ${t.dia} is not null and ${t.de} is not null and ${t.ate} is not null)`,
+    ),
+  ],
 );
 
 export const mesas = pgTable(

@@ -55,6 +55,11 @@ describe('pagamento na entrega: dinheiro e débito', () => {
     const { dono, id } = await loja('27955550031', 'Guloso Burguer', '11.222.333/0001-81');
     await http().post(`/admin/restaurantes/${id}/aprovar`).set('Authorization', admin).expect(200);
     await http()
+      .patch('/restaurantes/meu/recebimento')
+      .set('Authorization', dono)
+      .send({ online: true, naEntrega: true })
+      .expect(200);
+    await http()
       .patch('/restaurantes/meu')
       .set('Authorization', dono)
       .send({ aberto: true, taxaEntregaCentavos: 500 })

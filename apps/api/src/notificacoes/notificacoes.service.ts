@@ -13,6 +13,7 @@ import {
   restaurantes,
   usuarios,
 } from '../db/schema.js';
+import { profissionaisBloqueados } from '../funcionarios/bloqueios.js';
 import { AvisosPedidos } from './avisos-pedidos.js';
 import { EnviadorPush, type MensagemPush } from './enviador-push.js';
 
@@ -90,11 +91,11 @@ export class NotificacoesService {
   }) {
     const total = `Total: ${reais(dados.totalCentavos)}`;
     const forma = dados.forma ? ROTULO_FORMA[dados.forma] ?? dados.forma : null;
+    const responsaveis = await this.contasDosGarcons(dados.restauranteId, dados.garcomIds);
+    // Mesa com o garçom dela fora do horário (bloqueado): os outros garçons são avisados.
+    const chamarTodos = dados.todosGarcons || (dados.garcomIds.length > 0 && !responsaveis.length);
     const garcons = [
-      ...new Set([
-        ...(await this.contasDosGarcons(dados.restauranteId, dados.garcomIds)),
-        ...(dados.todosGarcons ? await this.todosOsGarcons(dados.restauranteId) : []),
-      ]),
+      ...new Set([...responsaveis, ...(chamarTodos ? await this.todosOsGarcons(dados.restauranteId) : [])]),
     ];
     await this.enviarPara(garcons, {
       titulo: `Mesa ${dados.mesa} pediu a conta`,
@@ -115,7 +116,7 @@ export class NotificacoesService {
   /** Contas no app de todos os garçons da loja, habilitados (mesas sem garçom fixo: todos atendem todas). */
   private async todosOsGarcons(restauranteId: string): Promise<string[]> {
     const lista = await this.db
-      .select({ usuarioId: funcionarios.usuarioId })
+      .select({ id: funcionarios.id, usuarioId: funcionarios.usuarioId })
       .from(funcionarios)
       .where(
         and(
@@ -126,14 +127,14 @@ export class NotificacoesService {
           isNotNull(funcionarios.usuarioId),
         ),
       );
-    return [...new Set(lista.map((f) => f.usuarioId!))];
+    return [...new Set((await this.semBloqueados(lista)).map((f) => f.usuarioId!))];
   }
 
   /** Contas no app dos garçons indicados que ainda estão na equipe e habilitados. */
   private async contasDosGarcons(restauranteId: string, garcomIds: string[]): Promise<string[]> {
     if (!garcomIds.length) return [];
     const lista = await this.db
-      .select({ usuarioId: funcionarios.usuarioId })
+      .select({ id: funcionarios.id, usuarioId: funcionarios.usuarioId })
       .from(funcionarios)
       .where(
         and(
@@ -144,7 +145,7 @@ export class NotificacoesService {
           isNotNull(funcionarios.usuarioId),
         ),
       );
-    return [...new Set(lista.map((f) => f.usuarioId!))];
+    return [...new Set((await this.semBloqueados(lista)).map((f) => f.usuarioId!))];
   }
 
   /**
@@ -252,13 +253,14 @@ export class NotificacoesService {
 
   /**
    * Pedido pronto na cozinha: avisa o garçom responsável (mesa) ou o entregador escolhido (delivery).
-   * Pedido de mesa sem garçom (mesas não distribuídas): avisa todos os garçons.
+   * Pedido de mesa sem garçom (mesas não distribuídas), ou com o garçom fora do horário: avisa todos os garçons.
    */
   private async avisarProntoParaQuemLeva(pedido: Pedido, numero: string) {
     if (pedido.modo === 'mesa') {
-      const garcons = pedido.garcomId
+      const responsavel = pedido.garcomId
         ? await this.contasDosGarcons(pedido.restauranteId, [pedido.garcomId])
-        : await this.todosOsGarcons(pedido.restauranteId);
+        : [];
+      const garcons = responsavel.length ? responsavel : await this.todosOsGarcons(pedido.restauranteId);
       if (!garcons.length) return;
       const mesa = await this.numeroDaMesa(pedido);
       await this.enviarPara(garcons, {
@@ -370,6 +372,7 @@ export class NotificacoesService {
     if (!loja) return [];
     const time = await this.db
       .select({
+        id: funcionarios.id,
         usuarioId: funcionarios.usuarioId,
         cargo: funcionarios.cargo,
         funcaoId: funcionarios.funcaoId,
@@ -384,13 +387,22 @@ export class NotificacoesService {
           isNotNull(funcionarios.usuarioId),
         ),
       );
-    const ids = time
+    const ids = (await this.semBloqueados(time))
       .filter((f) => f.cargo !== exceto)
       .filter((f) =>
         areasDoProfissional(f.cargo as Cargo, f.funcaoId, loja.permissoes, loja.funcoes, f.areas).includes(area),
       )
       .map((f) => f.usuarioId!);
     return [...new Set([loja.donoId, ...ids])];
+  }
+
+  /** Tira quem está com o horário bloqueado agora: ele não recebe os avisos da equipe. */
+  private async semBloqueados<T extends { id: string }>(lista: T[]): Promise<T[]> {
+    const bloqueados = await profissionaisBloqueados(
+      this.db,
+      lista.map((f) => f.id),
+    );
+    return lista.filter((f) => !bloqueados.has(f.id));
   }
 
   private async enviarPara(usuarioIds: string[], mensagem: MensagemPush) {

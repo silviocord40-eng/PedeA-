@@ -86,3 +86,37 @@ export function lerValor(texto: string): number | null {
   const n = Math.round(Number(t) * 100);
   return n > 0 ? n : null;
 }
+
+/** Máscara DD/MM/AAAA enquanto digita. */
+export function mascaraData(texto: string) {
+  const n = texto.replace(/\D/g, '').slice(0, 8);
+  if (n.length <= 2) return n;
+  if (n.length <= 4) return `${n.slice(0, 2)}/${n.slice(2)}`;
+  return `${n.slice(0, 2)}/${n.slice(2, 4)}/${n.slice(4)}`;
+}
+
+/** "09/12/2026" → "2026-12-09", ou null se a data não existe. */
+export function lerData(texto: string): string | null {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texto);
+  if (!m) return null;
+  const [, d, mes, a] = m;
+  const data = new Date(Number(a), Number(mes) - 1, Number(d));
+  if (data.getDate() !== Number(d) || data.getMonth() !== Number(mes) - 1) return null;
+  return `${a}-${mes}-${d}`;
+}
+
+/** "1130" → "11:30" enquanto digita. */
+export function mascaraHora(texto: string) {
+  const d = texto.replace(/\D/g, '').slice(0, 4);
+  return d.length > 2 ? `${d.slice(0, 2)}:${d.slice(2)}` : d;
+}
+
+/** Data e hora curtas, no horário de Brasília: "26/12, 14:00". */
+export const quando = (iso: string) =>
+  new Date(iso).toLocaleString('pt-BR', {
+    timeZone: 'America/Sao_Paulo',
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  });

@@ -37,7 +37,7 @@ O cliente paga o delivery ou a retirada com Pix ou cartão pelo app, e o dinheir
 2. No pedido, o cliente vai para a página de pagamento do Mercado Pago (Checkout Pro) e escolhe Pix ou cartão. A página vale 1 hora; o pedido que ninguém pagou é cancelado.
 3. O Mercado Pago avisa pelo webhook, e o pedido vai para o restaurante. O aviso nunca é tratado como prova: a API sempre relê o pagamento com o token da loja. Se o aviso não chegar, a tela do cliente e uma conferência a cada minuto acham o pagamento.
 4. Cancelar depois de pago devolve o dinheiro, saindo do saldo da loja no Mercado Pago. Sem saldo, a devolução fica pendente, aparece em Minha loja > Pagamentos e é tentada de novo a cada 6 horas. Pagamento em dobro, com valor errado ou depois do cancelamento volta sozinho.
-5. Loja sem conta conectada só aceita pagamento na entrega ou na retirada. O dono também pode escolher entre pelo app, na entrega ou os dois.
+5. Loja sem conta conectada só aceita pagamento na entrega ou na retirada. As formas começam desmarcadas, e o dono marca as que quer: pelo app, na entrega ou as duas. Sem nenhuma marcada, a loja não recebe pedidos de entrega e retirada, e o painel avisa o dono.
 
 Para ligar:
 
@@ -106,6 +106,7 @@ Pedidos cobrados pelo Asaas, usado antes: enquanto `ASAAS_API_KEY`, `ASAAS_WEBHO
 | `GET /imagens/:id` | Público | Mostra a foto (logomarca, foto da loja, produto, entregador) |
 | `GET/POST/DELETE /restaurantes/meu/mesas` | Dono | Mesas com link do QR Code e conta aberta |
 | `GET/POST/PATCH/DELETE /restaurantes/meu/funcionarios` | Dono | Equipe com cargo, foto e comissão do garçom (em %) e salário (`salarioCentavos`, só o dono vê), que entra sozinho nas despesas fixas |
+| `POST /restaurantes/meu/funcionarios/:id/bloqueios` e `DELETE …/bloqueios/:bloqueioId` | Dono | Horários em que o profissional não está disponível: um período (`inicio`, `fim`) ou toda semana (`dias`, `de`, `ate`), com motivo. Bloqueado, ele não é escolhido nos pedidos nem recebe os avisos da equipe, mas ainda entra no painel |
 | `PATCH /restaurantes/meu/mesas/:id` | Dono | Garçom padrão da mesa (`garcomId`) |
 | `POST /restaurantes/meu/pedidos/:id/garcom` | Dono | Troca o garçom de um pedido de mesa |
 | `POST /restaurantes/meu/mesas/:id/fechar-conta` | Dono | Fecha a conta depois do pagamento no caixa ou na maquininha (opcional `{"forma": "debito"}` registra a forma nas comandas) |

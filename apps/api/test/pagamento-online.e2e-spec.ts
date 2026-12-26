@@ -317,7 +317,7 @@ describe('pagamento pelo app com o Mercado Pago da loja', () => {
     const loja = await api.montarLoja();
     await db
       .update(restaurantes)
-      .set({ contaGatewayId: 'carteira-antiga', recebeNaEntrega: false })
+      .set({ contaGatewayId: 'carteira-antiga', recebeOnline: true, recebeNaEntrega: false })
       .where(eq(restaurantes.id, loja.lojaId));
     expect((await recebimento(loja.dono, 'get').expect(200)).body).toMatchObject({
       ativo: false,

@@ -74,7 +74,7 @@ export class ContasMercadoPago {
       await tx.delete(contasMercadoPago).where(eq(contasMercadoPago.restauranteId, restauranteId));
       await tx
         .update(restaurantes)
-        .set({ contaGateway: null, recebeNaEntrega: true })
+        .set({ contaGateway: null, recebeOnline: false })
         .where(eq(restaurantes.id, restauranteId));
     });
   }

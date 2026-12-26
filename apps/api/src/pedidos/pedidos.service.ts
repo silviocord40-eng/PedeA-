@@ -320,6 +320,10 @@ export class PedidosService {
       pagaNaEntrega(dados.formaPagamento) || totalCentavos === 0;
     // Pago pelo app: o dinheiro vai para a conta do restaurante, então a loja precisa ter uma.
     const formas = formasDaLoja(loja, this.gateway);
+    if (!formas.online && !formas.naEntrega && totalCentavos > 0)
+      throw new ConflictException(
+        'Este restaurante ainda não escolheu como receber o pagamento. Fale com ele para fazer o pedido.',
+      );
     if (naEntrega && !formas.naEntrega && totalCentavos > 0)
       throw new ConflictException(
         'Este restaurante só recebe pelo app. Escolha Pix ou cartão pelo app.',
@@ -1934,7 +1938,7 @@ export class PedidosService {
     if (pedido.modo !== 'mesa')
       throw new BadRequestException('Só pedidos de mesa têm garçom.');
     const garcom = garcomId
-      ? await this.funcionariosService.garcom(restauranteId, garcomId)
+      ? await this.funcionariosService.garcomDisponivel(restauranteId, garcomId)
       : null;
     const [loja] = await this.db
       .select({ comissaoGarcons: restaurantes.comissaoGarcons })
@@ -1975,7 +1979,7 @@ export class PedidosService {
           : 'Escolha o entregador depois que o pedido for aceito.',
       );
     const entregador = entregadorId
-      ? await this.entregadoresService.doRestaurante(
+      ? await this.entregadoresService.disponivel(
           restauranteId,
           entregadorId,
         )
@@ -2011,11 +2015,11 @@ export class PedidosService {
     return this.detalhe(pedido.id);
   }
 
-  /** Garçom da mesa, se ainda estiver na equipe como garçom. */
+  /** Garçom da mesa, se ainda estiver na equipe como garçom e fora dos horários bloqueados. Sem ele, todos são avisados. */
   private async garcomDaMesa(restauranteId: string, garcomId: string | null) {
     if (!garcomId) return null;
     return this.funcionariosService
-      .garcom(restauranteId, garcomId)
+      .garcomDisponivel(restauranteId, garcomId)
       .catch(() => null);
   }
 

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Switch, View } from 'react-native';
 
+import { BloqueiosDoProfissional } from '@/components/bloqueios-profissional';
 import { CampoFoto, Miniatura } from '@/components/campo-foto';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, CampoSenha, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
@@ -20,7 +21,7 @@ import {
   ROTULO_AREA,
   ROTULO_CARGO,
 } from '@/lib/api';
-import { formatarPreco, lerValor, mascaraCelular, precoParaCampo } from '@/lib/formatar';
+import { formatarPreco, lerValor, mascaraCelular, precoParaCampo, quando } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 
 const VAZIO = {
@@ -66,6 +67,7 @@ export default function FuncionariosTela() {
   const [form, setForm] = useState(VAZIO);
   const [editando, setEditando] = useState<string | null>(null);
   const [removendo, setRemovendo] = useState<string | null>(null);
+  const [bloqueando, setBloqueando] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -422,7 +424,7 @@ export default function FuncionariosTela() {
       <ThemedText themeColor="textSecondary">
         Sua equipe, com a função e os acessos de cada um. Os acessos seguem a função, mas você pode escolher outros só
         para uma pessoa no cadastro dela. Use a chave para desabilitar alguém por um tempo: ele não entra no painel, mas
-        continua nos relatórios.
+        continua nos relatórios. Para folga, férias ou um compromisso, use Bloqueios de horário.
       </ThemedText>
 
       {editando ? null : formulario}
@@ -485,7 +487,9 @@ export default function FuncionariosTela() {
                 <ThemedText type="small" themeColor="textSecondary">
                   {f.habilitado === false
                     ? 'Não entra no painel e não pode ser escolhido como garçom. Continua nos relatórios.'
-                    : 'Trabalhando normalmente.'}
+                    : f.bloqueadoAte
+                      ? `Com o horário bloqueado até ${quando(f.bloqueadoAte)}.`
+                      : 'Trabalhando normalmente.'}
                 </ThemedText>
               </View>
               <Switch
@@ -496,6 +500,20 @@ export default function FuncionariosTela() {
                 thumbColor="#ffffff"
               />
             </View>
+            {bloqueando === f.id ? (
+              <BloqueiosDoProfissional
+                profissional={f}
+                token={token}
+                aoMudar={carregar}
+                aoFechar={() => setBloqueando(null)}
+              />
+            ) : (
+              <Botao
+                titulo={f.bloqueios?.length ? `Bloqueios de horário (${f.bloqueios.length})` : 'Bloqueios de horário'}
+                variante="secundario"
+                onPress={() => setBloqueando(f.id)}
+              />
+            )}
             {f.cargo === 'entregador' && f.entregadorId ? (
               <Botao
                 titulo="Entregas e valores a receber"

@@ -48,6 +48,12 @@ export async function subirApi(mercadoPago?: HttpMercadoPago) {
       .expect(201);
     await http().post(`/admin/restaurantes/${r.body.id}/aprovar`).set('Authorization', admin).expect(200);
     await http().patch('/restaurantes/meu').set('Authorization', dono).send({ aberto: true }).expect(200);
+    // Pelo app, com o Mercado Pago, só depois de conectar a conta.
+    await http()
+      .patch('/restaurantes/meu/recebimento')
+      .set('Authorization', dono)
+      .send(mercadoPago ? { naEntrega: true } : { online: true, naEntrega: true })
+      .expect(200);
     const criarItem = async (dados: object): Promise<string> =>
       (await http().post('/restaurantes/meu/itens').set('Authorization', dono).send(dados).expect(201)).body.id;
     const contratar = async (nome: string, cargo: string, telefone: string, extra: object = {}) => {

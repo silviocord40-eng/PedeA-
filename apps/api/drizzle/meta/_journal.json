@@ -267,6 +267,20 @@
       "when": 1798128868625,
       "tag": "0037_atende_balcao",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1798129697952,
+      "tag": "0038_formas_comecam_desmarcadas",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1798303588982,
+      "tag": "0039_bloqueios_profissional",
+      "breakpoints": true
     }
   ]
 }

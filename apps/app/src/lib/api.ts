@@ -199,6 +199,9 @@ export interface MeuRestaurante {
   atendeBalcao: boolean;
   /** Mesas: "digital" = o cliente pede pelo QR Code; "manual" = o garçom anota e lança o pedido. */
   cardapioMesa: CardapioMesa;
+  /** Formas de pagamento que o dono marcou. Sem nenhuma, a loja não recebe pedidos de entrega e retirada. */
+  recebeOnline: boolean;
+  recebeNaEntrega: boolean;
   slug: string;
   aceitaRetirada: boolean;
   tempoEntregaMin: number;
@@ -443,6 +446,8 @@ export interface Entregador {
   marcaMoto: string | null;
   modeloMoto: string | null;
   fotoUrl: string | null;
+  /** Com o horário bloqueado agora, até quando. Só vem na lista da equipe. */
+  bloqueadoAte?: string | null;
   /** Só vem para o cliente com o pedido em rota. */
   localizacao?: { latitude: number; longitude: number; em: string } | null;
 }
@@ -761,6 +766,23 @@ export interface Funcionario {
   /** Só para entregador. */
   marcaMoto?: string | null;
   modeloMoto?: string | null;
+  /** Com o horário bloqueado agora, até quando. null = disponível. */
+  bloqueadoAte?: string | null;
+  /** Bloqueios que ainda valem; só vêm para o dono. */
+  bloqueios?: Bloqueio[];
+}
+
+/** Horário em que o profissional não está disponível: pontual (inicio e fim) ou toda semana (dia, de e ate). */
+export interface Bloqueio {
+  id: string;
+  inicio: string | null;
+  fim: string | null;
+  /** 0 = domingo. */
+  dia: number | null;
+  /** HH:MM no horário de Brasília. De 00:00 a 00:00 é o dia todo. */
+  de: string | null;
+  ate: string | null;
+  motivo: string | null;
 }
 
 export function nomeDoCargo(f: Pick<Funcionario, 'cargo' | 'cargoDescricao'>) {

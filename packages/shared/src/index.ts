@@ -7,3 +7,4 @@ export * from './entrega.js';
 export * from './comanda.js';
 export * from './mesa.js';
 export * from './estoque.js';
+export * from './bloqueio.js';

@@ -8,7 +8,7 @@ import { Botao, Campo, Cartao, Erro } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ErroApi } from '@/lib/api';
-import { formatarPreco } from '@/lib/formatar';
+import { formatarPreco, lerData, mascaraData } from '@/lib/formatar';
 
 /**
  * Resposta de GET /restaurantes/meu/entregadores/:id/extrato (painel do dono) e de GET /entregador/extrato
@@ -70,24 +70,6 @@ function intervalo(p: Exclude<Periodo, 'outro'>): { de: string; ate: string } {
 
 /** "2026-12-09" → "09/12/2026" */
 const diaBr = (dia: string) => `${dia.slice(8, 10)}/${dia.slice(5, 7)}/${dia.slice(0, 4)}`;
-
-/** Máscara DD/MM/AAAA enquanto digita. */
-function mascaraData(texto: string) {
-  const n = texto.replace(/\D/g, '').slice(0, 8);
-  if (n.length <= 2) return n;
-  if (n.length <= 4) return `${n.slice(0, 2)}/${n.slice(2)}`;
-  return `${n.slice(0, 2)}/${n.slice(2, 4)}/${n.slice(4)}`;
-}
-
-/** "09/12/2026" → "2026-12-09", ou null se a data não existe. */
-function lerData(texto: string): string | null {
-  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texto);
-  if (!m) return null;
-  const [, d, mes, a] = m;
-  const data = new Date(Number(a), Number(mes) - 1, Number(d));
-  if (data.getDate() !== Number(d) || data.getMonth() !== Number(mes) - 1) return null;
-  return `${a}-${mes}-${d}`;
-}
 
 const dataHora = (isoTexto: string) =>
   new Date(isoTexto).toLocaleString('pt-BR', {
