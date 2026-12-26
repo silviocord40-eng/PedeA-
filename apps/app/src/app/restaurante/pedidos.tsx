@@ -36,7 +36,7 @@ import {
   filtrarModoEBusca,
   ordenarPedidos,
 } from '@/lib/painel-pedidos';
-import { formatarData, formatarPreco, mascaraCelular } from '@/lib/formatar';
+import { formatarData, formatarPreco, mascaraCelular, quando } from '@/lib/formatar';
 import { imprimirComanda } from '@/lib/imprimir-comanda';
 import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
@@ -117,7 +117,7 @@ export default function PainelPedidos() {
         .catch(() => {});
     if (token)
       api<Funcionario[]>('/restaurantes/meu/funcionarios', { token })
-        .then((equipe) => setGarcons(equipe.filter((f) => f.cargo === 'garcom' && f.habilitado !== false)))
+        .then((equipe) => setGarcons(equipe.filter((f) => f.cargo === 'garcom' && f.habilitado !== false && !f.bloqueadoAte)))
         .catch(() => {});
   }, [carregar, token]);
   // Tempo real: o servidor avisa na hora de cada pedido novo ou mudança.
@@ -259,6 +259,9 @@ function CartaoPedido({
   /** Confirmação aberta no cartão, perguntando o motivo. */
   const [confirmando, setConfirmando] = useState<'recusado' | 'cancelado' | 'excluir' | null>(null);
   const passo = proximo(pedido);
+  // Quem está com o horário bloqueado não pode ser escolhido agora; o já escolhido continua à mostra.
+  const bloqueados = entregadores.filter((e) => e.bloqueadoAte);
+  const disponiveis = entregadores.filter((e) => !e.bloqueadoAte || e.id === pedido.entregador?.id);
   const podeRecusar = pedido.status === 'pago' || pedido.status === 'recebido';
   /** Pedido pago e já entregue (ou servido na mesa) não pode ser excluído. */
   // A venda do balcão ainda pode, enquanto o caixa não recebeu (ex.: item lançado errado).
@@ -460,7 +463,7 @@ function CartaoPedido({
           ) : (
             <>
               <Pilulas
-                opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...entregadores.map((e) => ({ valor: e.id, rotulo: e.nome }))]}
+                opcoes={[{ valor: '', rotulo: 'Nenhum' }, ...disponiveis.map((e) => ({ valor: e.id, rotulo: e.nome }))]}
                 valor={pedido.entregador?.id ?? ''}
                 desativado={ocupado}
                 aoEscolher={trocarEntregador}
@@ -472,6 +475,11 @@ function CartaoPedido({
                     : `${pedido.entregador.nome} recebe um aviso no celular quando o pedido ficar pronto.`
                   : 'Escolha já: o entregador recebe um aviso no celular quando o pedido ficar pronto.'}
               </ThemedText>
+              {bloqueados.length ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Com o horário bloqueado: {bloqueados.map((e) => `${e.nome} (até ${quando(e.bloqueadoAte!)})`).join(', ')}.
+                </ThemedText>
+              ) : null}
             </>
           )}
         </View>

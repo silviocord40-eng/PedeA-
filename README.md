@@ -106,6 +106,7 @@ Pedidos cobrados pelo Asaas, usado antes: enquanto `ASAAS_API_KEY`, `ASAAS_WEBHO
 | `GET /imagens/:id` | Público | Mostra a foto (logomarca, foto da loja, produto, entregador) |
 | `GET/POST/DELETE /restaurantes/meu/mesas` | Dono | Mesas com link do QR Code e conta aberta |
 | `GET/POST/PATCH/DELETE /restaurantes/meu/funcionarios` | Dono | Equipe com cargo, foto e comissão do garçom (em %) e salário (`salarioCentavos`, só o dono vê), que entra sozinho nas despesas fixas |
+| `POST /restaurantes/meu/funcionarios/:id/bloqueios` e `DELETE …/bloqueios/:bloqueioId` | Dono | Horários em que o profissional não está disponível: um período (`inicio`, `fim`) ou toda semana (`dias`, `de`, `ate`), com motivo. Bloqueado, ele não é escolhido nos pedidos nem recebe os avisos da equipe, mas ainda entra no painel |
 | `PATCH /restaurantes/meu/mesas/:id` | Dono | Garçom padrão da mesa (`garcomId`) |
 | `POST /restaurantes/meu/pedidos/:id/garcom` | Dono | Troca o garçom de um pedido de mesa |
 | `POST /restaurantes/meu/mesas/:id/fechar-conta` | Dono | Fecha a conta depois do pagamento no caixa ou na maquininha (opcional `{"forma": "debito"}` registra a forma nas comandas) |

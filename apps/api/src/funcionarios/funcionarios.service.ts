@@ -7,19 +7,26 @@ import {
   type Cargo,
   type FuncaoCriada,
   normalizarTelefone,
+  bloqueadoAte,
+  horarioDeBloqueioValido,
+  type PeriodoBloqueado,
   type PermissoesCargos,
 } from '@pedeai/shared';
 import { gerarHashSenha, senhaValida } from '../auth/auth.service.js';
-import { and, asc, desc, eq, ne } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, inArray, isNull, ne, or } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
 import { mesAnterior, mesAtual } from '../comum/meses.js';
 import { DB, type Db } from '../db/db.js';
-import { despesas, entregadores, funcionarios, restaurantes, usuarios } from '../db/schema.js';
+import { bloqueiosProfissional, despesas, entregadores, funcionarios, restaurantes, usuarios } from '../db/schema.js';
+
+import { type Bloqueio, horarioDeBrasilia, periodoDoBloqueio, profissionaisBloqueados } from './bloqueios.js';
 
 export { CARGOS, type Cargo };
 
 /** Comissão máxima aceita para garçom (a taxa de serviço costuma ser 10%). */
 const COMISSAO_MAXIMA = 30;
+/** Bloqueios que ainda valem, por profissional. */
+const MAX_BLOQUEIOS = 60;
 
 export interface DadosFuncionario {
   nome: string;
@@ -62,7 +69,71 @@ export class FuncionariosService {
       .where(and(eq(funcionarios.restauranteId, restauranteId), eq(funcionarios.ativo, true)))
       .orderBy(asc(funcionarios.nome));
     const loja = await this.loja(restauranteId);
-    return lista.map(({ f, e }) => publicarFuncionario(f, e, loja));
+    const bloqueios = await this.bloqueiosQueValem(lista.map(({ f }) => f.id));
+    return lista.map(({ f, e }) => {
+      const dele = bloqueios.filter((b) => b.funcionarioId === f.id);
+      return {
+        ...publicarFuncionario(f, e, loja),
+        /** Bloqueado agora: até quando. null = disponível. */
+        bloqueadoAte: bloqueadoAte(dele.map(periodoDoBloqueio)),
+        bloqueios: dele.map(publicarBloqueio),
+      };
+    });
+  }
+
+  /** Bloqueios que ainda valem: os recorrentes e os pontuais que não terminaram. */
+  private async bloqueiosQueValem(ids: string[]): Promise<Bloqueio[]> {
+    if (!ids.length) return [];
+    return this.db
+      .select()
+      .from(bloqueiosProfissional)
+      .where(
+        and(
+          inArray(bloqueiosProfissional.funcionarioId, ids),
+          or(isNull(bloqueiosProfissional.fim), gt(bloqueiosProfissional.fim, new Date())),
+        ),
+      )
+      .orderBy(asc(bloqueiosProfissional.inicio), asc(bloqueiosProfissional.dia), asc(bloqueiosProfissional.de));
+  }
+
+  /** O dono bloqueia horários do profissional: um período só, ou os mesmos dias toda semana. */
+  async bloquear(restauranteId: string, id: string, periodos: PeriodoBloqueado[], motivo: string | null) {
+    const f = await this.doRestaurante(restauranteId, id);
+    for (const p of periodos) {
+      if ('inicio' in p) {
+        if (p.inicio >= p.fim) throw new BadRequestException('O fim do bloqueio precisa ser depois do começo.');
+        if (p.fim.getTime() <= Date.now()) throw new BadRequestException('Este período já passou.');
+      } else if (!horarioDeBloqueioValido(p.de, p.ate)) {
+        throw new BadRequestException('Horário inválido. Use o formato 12:00, com o fim diferente do começo.');
+      }
+    }
+    const [{ atuais }] = await this.db
+      .select({ atuais: count() })
+      .from(bloqueiosProfissional)
+      .where(
+        and(
+          eq(bloqueiosProfissional.funcionarioId, f.id),
+          or(isNull(bloqueiosProfissional.fim), gt(bloqueiosProfissional.fim, new Date())),
+        ),
+      );
+    if (atuais + periodos.length > MAX_BLOQUEIOS)
+      throw new ConflictException(`${f.nome} já tem muitos bloqueios. Exclua os que não usa mais.`);
+    const novos = await this.db
+      .insert(bloqueiosProfissional)
+      .values(periodos.map((p) => ({ funcionarioId: f.id, ...p, motivo })))
+      .returning();
+    return novos.map(publicarBloqueio);
+  }
+
+  async desbloquear(restauranteId: string, id: string, bloqueioId: string) {
+    const f = await this.doRestaurante(restauranteId, id);
+    const apagados = idValido(bloqueioId)
+      ? await this.db
+          .delete(bloqueiosProfissional)
+          .where(and(eq(bloqueiosProfissional.id, bloqueioId), eq(bloqueiosProfissional.funcionarioId, f.id)))
+          .returning()
+      : [];
+    if (!apagados.length) throw new NotFoundException('Bloqueio não encontrado.');
   }
 
   async criar(restauranteId: string, dados: DadosFuncionario, senha?: string) {
@@ -112,6 +183,7 @@ export class FuncionariosService {
       .set({ ativo: false, usuarioId: null })
       .where(eq(funcionarios.id, id))
       .returning();
+    await this.db.delete(bloqueiosProfissional).where(eq(bloqueiosProfissional.funcionarioId, id));
     await this.sincronizarEntregador(removido!, {});
     await this.lancarSalario(removido!);
   }
@@ -298,6 +370,14 @@ export class FuncionariosService {
     if (f.cargo !== 'garcom') throw new BadRequestException(`${f.nome} não está cadastrado como garçom.`);
     return f;
   }
+
+  /** Garçom que pode atender agora: fora dos horários bloqueados. */
+  async garcomDisponivel(restauranteId: string, id: string): Promise<Funcionario> {
+    const f = await this.garcom(restauranteId, id);
+    const ate = (await profissionaisBloqueados(this.db, [f.id])).get(f.id);
+    if (ate) throw new ConflictException(`${f.nome} está com o horário bloqueado até ${horarioDeBrasilia(ate)}.`);
+    return f;
+  }
 }
 
 function paraBanco(d: DadosFuncionario, funcoes: FuncaoCriada[]) {
@@ -339,6 +419,10 @@ function paraBanco(d: DadosFuncionario, funcoes: FuncaoCriada[]) {
     salarioCentavos: d.salarioCentavos ?? null,
     fotoUrl: d.fotoUrl,
   };
+}
+
+function publicarBloqueio({ id, inicio, fim, dia, de, ate, motivo }: Bloqueio) {
+  return { id, inicio, fim, dia, de, ate, motivo };
 }
 
 export function publicarFuncionario(f: Funcionario, entregador?: Entregador | null, loja?: AcessosDaLoja) {

@@ -14,7 +14,7 @@ import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
 import { booleanoOpcional, inteiroAnulavel, fotoAnulavel, textoAnulavel, textoObrigatorio, textoOpcional } from '../comum/validar.js';
-import { type Area, AREAS } from '@pedeai/shared';
+import { type Area, AREAS, type PeriodoBloqueado } from '@pedeai/shared';
 import { type Cargo, CARGOS, type DadosFuncionario, FuncionariosService } from './funcionarios.service.js';
 
 /** Cadastro da equipe do restaurante (garçons, cozinha, caixa...). */
@@ -30,9 +30,9 @@ export class FuncionariosController {
   async listar(@UsuarioAtual() u: Usuario) {
     // Pedidos e mesas usam a lista para escolher o garçom.
     const lista = await this.funcionarios.listar(await this.cardapio.restauranteDoDono(u.id, 'pedidos', 'mesas'));
-    // O salário de cada um é só do dono.
+    // O salário e os bloqueios (com o motivo) de cada um são só do dono.
     if ((await this.cardapio.acesso(u.id))?.dono) return lista;
-    return lista.map(({ salarioCentavos: _salario, ...f }) => f);
+    return lista.map(({ salarioCentavos: _salario, bloqueios: _bloqueios, ...f }) => f);
   }
 
   /**
@@ -104,10 +104,44 @@ export class FuncionariosController {
   async remover(@UsuarioAtual() u: Usuario, @Param('id') id: string) {
     await this.funcionarios.remover(await this.cardapio.restauranteDoDono(u.id), id);
   }
+
+  /**
+   * Bloqueia horários do profissional (só o dono).
+   * Pontual: { "inicio": "2026-12-26T14:00:00-03:00", "fim": "2026-12-26T16:00:00-03:00", "motivo": "Consulta" }.
+   * Recorrente, toda semana: { "dias": [1, 3], "de": "12:00", "ate": "13:00" }; o dia todo é de 00:00 a 00:00.
+   */
+  @Post(':id/bloqueios')
+  async bloquear(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Body() corpo: unknown) {
+    const motivo = textoAnulavel(corpo, 'motivo')?.slice(0, 120) ?? null;
+    const restauranteId = await this.cardapio.restauranteDoDono(u.id);
+    return this.funcionarios.bloquear(restauranteId, id, lerPeriodos(corpo), motivo);
+  }
+
+  @Delete(':id/bloqueios/:bloqueioId')
+  @HttpCode(204)
+  async desbloquear(@UsuarioAtual() u: Usuario, @Param('id') id: string, @Param('bloqueioId') bloqueioId: string) {
+    await this.funcionarios.desbloquear(await this.cardapio.restauranteDoDono(u.id), id, bloqueioId);
+  }
 }
 
 function semCargo(): never {
   throw new BadRequestException('Informe o cargo.');
+}
+
+function lerPeriodos(corpo: unknown): PeriodoBloqueado[] {
+  const dias = (corpo as Record<string, unknown> | null | undefined)?.dias;
+  if (dias === undefined) {
+    const [inicio, fim] = ['inicio', 'fim'].map(
+      (campo) => new Date(textoObrigatorio(corpo, campo, 'o começo e o fim do bloqueio')),
+    );
+    if (Number.isNaN(inicio!.getTime()) || Number.isNaN(fim!.getTime())) throw new BadRequestException('Data inválida.');
+    return [{ inicio: inicio!, fim: fim! }];
+  }
+  if (!Array.isArray(dias) || !dias.length || dias.some((d) => !Number.isInteger(d) || d < 0 || d > 6))
+    throw new BadRequestException('Escolha pelo menos um dia da semana.');
+  const de = textoObrigatorio(corpo, 'de', 'a hora do começo');
+  const ate = textoObrigatorio(corpo, 'ate', 'a hora do fim');
+  return [...new Set(dias as number[])].map((dia) => ({ dia, de, ate }));
 }
 
 function lerCargo(corpo: unknown): Cargo | undefined {

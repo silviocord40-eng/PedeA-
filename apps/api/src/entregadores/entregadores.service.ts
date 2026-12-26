@@ -4,6 +4,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
 import { DB, type Db } from '../db/db.js';
 import { entregadores } from '../db/schema.js';
+import { entregadoresBloqueados, horarioDeBrasilia } from '../funcionarios/bloqueios.js';
 
 export interface DadosEntregador {
   nome: string;
@@ -20,13 +21,14 @@ type Entregador = typeof entregadores.$inferSelect;
 export class EntregadoresService {
   constructor(@Inject(DB) private readonly db: Db) {}
 
-  listar(restauranteId: string) {
+  async listar(restauranteId: string) {
+    const bloqueados = await entregadoresBloqueados(this.db, restauranteId);
     return this.db
       .select()
       .from(entregadores)
       .where(and(eq(entregadores.restauranteId, restauranteId), eq(entregadores.ativo, true)))
       .orderBy(asc(entregadores.nome))
-      .then((lista) => lista.map(publicar));
+      .then((lista) => lista.map((e) => ({ ...publicar(e), bloqueadoAte: bloqueados.get(e.id) ?? null })));
   }
 
   async criar(restauranteId: string, dados: DadosEntregador) {
@@ -79,6 +81,14 @@ export class EntregadoresService {
       .where(and(eq(entregadores.id, id), eq(entregadores.restauranteId, restauranteId), eq(entregadores.ativo, true)))
       .limit(1);
     if (!e) throw new NotFoundException('Entregador não encontrado.');
+    return e;
+  }
+
+  /** Entregador que pode levar um pedido agora: fora dos horários bloqueados. */
+  async disponivel(restauranteId: string, id: string): Promise<Entregador> {
+    const e = await this.doRestaurante(restauranteId, id);
+    const ate = (await entregadoresBloqueados(this.db, restauranteId)).get(e.id);
+    if (ate) throw new ConflictException(`${e.nome} está com o horário bloqueado até ${horarioDeBrasilia(ate)}.`);
     return e;
   }
 
