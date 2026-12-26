@@ -22,7 +22,7 @@ import { gerarSlug, slugValido } from '../comum/slug.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
-import { assinaturas, contasMesa, funcionarios, mesas, restaurantes, usuarios } from '../db/schema.js';
+import { assinaturas, contasFiscais, contasMesa, funcionarios, mesas, restaurantes, usuarios } from '../db/schema.js';
 
 export type Restaurante = typeof restaurantes.$inferSelect;
 
@@ -178,8 +178,14 @@ export class RestaurantesService {
     if (!acesso) throw new NotFoundException('Você ainda não cadastrou um restaurante.');
     const [r] = await this.db.select().from(restaurantes).where(eq(restaurantes.id, acesso.restauranteId)).limit(1);
     const completo = await this.doDono(r!.donoId);
+    const [fiscal] = await this.db
+      .select({ ativo: contasFiscais.ativo })
+      .from(contasFiscais)
+      .where(eq(contasFiscais.restauranteId, r!.id));
     return {
       ...completo,
+      /** "Com fiscal": o painel mostra o CPF na nota e os códigos de imposto dos produtos. */
+      emiteNota: !!fiscal?.ativo,
       permissoesCargos: permissoesCompletas(r!.permissoesCargos),
       acesso: {
         dono: acesso.dono,

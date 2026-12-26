@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { normalizarTelefone } from '@pedeai/shared';
+import type { AmbienteFiscal } from './fiscal/focus-nfe.js';
 import type { ConfigAsaas } from './pagamentos/gateway-asaas.js';
 import type { ConfigMercadoPago } from './pagamentos/mercado-pago.js';
 
@@ -19,6 +20,8 @@ export interface Config {
   mercadoPago?: ConfigMercadoPago;
   /** Chaves do Asaas, o gateway antigo: só para terminar o que foi cobrado por ele. */
   asaas?: ConfigAsaas;
+  /** Notas fiscais (Focus NFe): "homologacao" (padrão) só emite notas de teste, sem valor fiscal. */
+  ambienteFiscal: AmbienteFiscal;
   /** "expo" envia notificações de verdade; "console" só mostra no terminal. */
   push: 'expo' | 'console';
   /** Demonstração: o código de login volta na resposta, sem SMS. Nunca ligue com clientes reais. */
@@ -54,6 +57,7 @@ export function lerConfig(env: NodeJS.ProcessEnv = process.env): Config {
       .filter((t): t is string => !!t),
     appUrl: comEsquema(env.APP_URL ?? env.RENDER_EXTERNAL_URL ?? 'http://localhost:8081').replace(/\/$/, ''),
     ...lerGateway(env),
+    ambienteFiscal: env.FOCUS_NFE_AMBIENTE === 'producao' ? 'producao' : 'homologacao',
     push: env.PUSH === 'expo' ? 'expo' : 'console',
     modoDemo: env.MODO_DEMO === 'sim',
     expoAccessToken: env.EXPO_ACCESS_TOKEN || undefined,

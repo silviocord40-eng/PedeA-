@@ -48,6 +48,18 @@ Para ligar:
 
 Pedidos cobrados pelo Asaas, usado antes: enquanto `ASAAS_API_KEY`, `ASAAS_WEBHOOK_TOKEN` e `ASAAS_AMBIENTE` estiverem configurados, a API ainda recebe os avisos e faz os estornos deles. Lojas que tinham conta no Asaas precisam conectar o Mercado Pago; até lá, recebem na entrega.
 
+## Nota fiscal
+
+Em **Minha loja > Nota fiscal**, o dono escolhe **Sem fiscal** (o padrão: nada é emitido, e a comanda não vale como nota) ou **Com fiscal**. Com fiscal, a loja contrata a [Focus NFe](https://doc.focusnfe.com.br/) por conta própria, cola a chave de acesso e preenche os códigos de imposto com o contador. A chave fica cifrada, como os tokens do Mercado Pago.
+
+- **Quando sai:** ao fechar a comanda no caixa. O pedido pago pelo app emite quando fica pronto, antes de sair da loja. A mesa fechada de uma vez vira uma nota só.
+- **Fila:** o caixa não espera a Sefaz. Sem resposta do emissor, a API tenta de novo sozinha e, antes de reenviar, pergunta se a nota já existe, para não emitir duas vezes.
+- **Entrega:** a Sefaz exige o CPF e o endereço do cliente. O carrinho pede o CPF; se faltar parte do endereço, o caixa completa na comanda.
+- **Cancelamento:** cancelar o pedido ou reabrir a comanda cancela a nota. A NFC-e só aceita isso por 30 minutos; depois, o caixa vê o aviso para falar com o contador.
+- **Limites:** só Simples Nacional e MEI (CSOSN 102, 103, 300, 400 e 500). Brindes de fidelidade não entram na nota.
+
+`FOCUS_NFE_AMBIENTE` vazio emite só notas de teste (homologação), sem valor fiscal. Antes de usar `producao`: testar com a chave de homologação de uma loja real, validar as notas com um contador e incluir os campos novos do Simples Nacional (NT 2026.005, previstos para 01/03/2027).
+
 ## API
 
 | Rota | Quem usa | O que faz |
@@ -119,6 +131,8 @@ Pedidos cobrados pelo Asaas, usado antes: enquanto `ASAAS_API_KEY`, `ASAAS_WEBHO
 | `GET /mesas/:codigo` | Público | Página do QR Code: restaurante, mesa e conta |
 | `POST /mesas/:codigo/pedidos` | Público | Pedido feito na mesa, sem login |
 | `POST /mesas/:codigo/fechar-comanda` | Público | O cliente pede para fechar a comanda (opcional `forma`: dinheiro, debito, credito, pix); o garçom da mesa (e quem atendeu os pedidos dela) e o caixa recebem notificação na hora. `GET /mesas/:codigo` traz `conta.itens` com tudo o que a mesa consumiu |
+| `GET/PATCH /restaurantes/meu/fiscal` | Dono | Nota fiscal: `ativo` (com ou sem fiscal), `chave` da Focus NFe e `padrao` com os códigos de imposto (`ncm`, `cfop`, `csosn`, `cest`, `origem`). A chave nunca volta na resposta |
+| `POST /restaurantes/meu/fiscal/notas/:id/corrigir` | Caixa | Tenta emitir de novo a nota recusada, com os dados do cliente que faltavam |
 | `POST /pagamentos/simulado/:id/confirmar` | Dev | Simula o pagamento enquanto o gateway real não está ligado |
 | `POST /pagamentos/mercado-pago/webhook` | Mercado Pago | Algo mudou num pagamento: a API relê a situação com o token da loja e libera o pedido |
 | `POST /pagamentos/asaas/webhook` | Asaas | Só para pedidos antigos, cobrados pelo Asaas (confere o cabeçalho `asaas-access-token`) |

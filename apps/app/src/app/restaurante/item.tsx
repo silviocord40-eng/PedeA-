@@ -3,11 +3,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
 
 import { CampoFoto } from '@/components/campo-foto';
+import { CamposFiscais, type Codigos, codigosParaEnviar, SEM_CODIGOS, textosDosCodigos } from '@/components/campos-fiscais';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type Cardapio, ErroApi, type GrupoAdicionais, type ItemCardapio } from '@/lib/api';
+import { api, type Cardapio, ErroApi, type GrupoAdicionais, type ItemCardapio, type MeuRestaurante } from '@/lib/api';
 import { ESTOQUE_MINIMO_PADRAO } from '@/lib/estoque';
 import { formatarPreco, lerPreco, precoParaCampo } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
@@ -48,6 +49,9 @@ export default function ItemTela() {
   const [estoque, setEstoque] = useState('');
   const [estoqueSalvo, setEstoqueSalvo] = useState('');
   const [estoqueMinimo, setEstoqueMinimo] = useState('');
+  /** Só na loja "Com fiscal": códigos de imposto próprios deste produto. */
+  const [emiteNota, setEmiteNota] = useState(false);
+  const [codigos, setCodigos] = useState<Codigos>(SEM_CODIGOS);
   const [grupos, setGrupos] = useState<GrupoAdicionais[]>([]);
   const [erro, setErro] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
@@ -77,6 +81,7 @@ export default function ItemTela() {
         setEstoque(atual);
         setEstoqueSalvo(atual);
         setEstoqueMinimo(item.estoqueMinimo == null ? '' : String(item.estoqueMinimo));
+        setCodigos(textosDosCodigos(item));
         setGrupos(item.grupos);
       }
     } catch (e) {
@@ -89,6 +94,13 @@ export default function ItemTela() {
   useEffect(() => {
     carregar();
   }, [carregar]);
+
+  useEffect(() => {
+    if (!token) return;
+    api<MeuRestaurante>('/restaurantes/meu', { token })
+      .then((r) => setEmiteNota(r.emiteNota))
+      .catch(() => {});
+  }, [token]);
 
   async function executar(acao: () => Promise<void>) {
     setErro(null);
@@ -122,6 +134,7 @@ export default function ItemTela() {
         // Só vai se mudou: enquanto a tela estava aberta, um pedido pode ter baixado o estoque.
         ...(estoque !== estoqueSalvo ? { estoque: estoque === '' ? null : Number(estoque) } : {}),
         estoqueMinimo: estoque === '' || estoqueMinimo === '' ? null : Number(estoqueMinimo),
+        ...(emiteNota ? codigosParaEnviar(codigos) : {}),
       };
       if (id) {
         await api(`/restaurantes/meu/itens/${id}`, { metodo: 'PATCH', token, corpo });
@@ -232,6 +245,17 @@ export default function ItemTela() {
           value={estoqueMinimo}
           onChangeText={(v) => setEstoqueMinimo(v.replace(/\D/g, '').slice(0, 6))}
         />
+      ) : null}
+
+      {emiteNota ? (
+        <Cartao>
+          <ThemedText type="smallBold">Códigos de imposto da nota fiscal</ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Preencha só se este produto for diferente do padrão da loja, como as bebidas. Vazio, vale o padrão de Minha
+            loja. Na dúvida, pergunte ao contador.
+          </ThemedText>
+          <CamposFiscais valor={codigos} aoMudar={setCodigos} />
+        </Cartao>
       ) : null}
 
       <View style={{ gap: Spacing.one }}>

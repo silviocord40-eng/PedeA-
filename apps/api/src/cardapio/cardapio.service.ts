@@ -12,6 +12,7 @@ import {
   areasDoProfissional,
   calcularTaxaEntrega,
   type Cargo,
+  type CodigosFiscais,
   distanciaMetros,
   ESTOQUE_MAXIMO,
   formatarDistancia,
@@ -26,6 +27,7 @@ import {
   adicionais,
   assinaturas,
   categorias,
+  contasFiscais,
   funcionarios,
   gruposAdicionais,
   itensCardapio,
@@ -37,7 +39,7 @@ import { GatewayPagamento } from '../pagamentos/gateway.js';
 export type Categoria = typeof categorias.$inferSelect;
 export type Item = typeof itensCardapio.$inferSelect;
 
-export interface DadosItem {
+export interface DadosItem extends Partial<CodigosFiscais> {
   nome?: string;
   descricao?: string | null;
   precoCentavos?: number;
@@ -217,6 +219,11 @@ export class CardapioService {
         fidelidadeMeta: dados.fidelidadeMeta ?? null,
         estoque: dados.estoque ?? null,
         estoqueMinimo: dados.estoqueMinimo ?? null,
+        ncm: dados.ncm ?? null,
+        cfop: dados.cfop ?? null,
+        csosn: dados.csosn ?? null,
+        cest: dados.cest ?? null,
+        origem: dados.origem ?? null,
         disponivel: dados.disponivel ?? true,
         ordem: dados.ordem ?? 0,
       })
@@ -576,17 +583,30 @@ export class CardapioService {
       restauranteId,
       true,
     );
-    // O custo e o estoque do item são só da loja: nunca vão para o cliente.
+    // O custo, o estoque e os códigos de imposto do item são só da loja: nunca vão para o cliente.
     const semCusto = <
-      T extends { custoCentavos: number | null; estoque: number | null; estoqueMinimo: number | null },
+      T extends { custoCentavos: number | null; estoque: number | null; estoqueMinimo: number | null } & CodigosFiscais,
     >({
       custoCentavos: _custo,
       estoque: _estoque,
       estoqueMinimo: _minimo,
+      ncm: _ncm,
+      cfop: _cfop,
+      csosn: _csosn,
+      cest: _cest,
+      origem: _origem,
       ...item
     }: T) => item;
+    const [fiscal] = await this.db
+      .select({ ativo: contasFiscais.ativo })
+      .from(contasFiscais)
+      .where(eq(contasFiscais.restauranteId, restauranteId));
     return {
-      restaurante: this.resumoLoja(loja),
+      restaurante: {
+        ...this.resumoLoja(loja),
+        /** A loja emite nota fiscal: na entrega, o carrinho pede o CPF. */
+        emiteNota: !!fiscal?.ativo,
+      },
       categorias: cats.map((c) => ({ ...c, itens: c.itens.map(semCusto) })),
       semCategoria: semCategoria.map(semCusto),
     };

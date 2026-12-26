@@ -48,3 +48,6 @@ services:
       # "true" conecta contas de teste
       - key: MERCADO_PAGO_TEST_MODE
         sync: false
+      # Nota fiscal (Focus NFe). "homologacao" só emite notas de teste, sem valor fiscal. Veja "Nota fiscal" no README.
+      - key: FOCUS_NFE_AMBIENTE
+        value: homologacao

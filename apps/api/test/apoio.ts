@@ -4,6 +4,7 @@ import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from '../src/app.module.js';
 import { EnviadorSms } from '../src/auth/enviador-sms.js';
+import { HttpFocusNfe } from '../src/fiscal/focus-nfe.js';
 import { HttpMercadoPago } from '../src/pagamentos/mercado-pago.js';
 
 /** Guarda o código em vez de mandar o SMS. */
@@ -15,10 +16,11 @@ export class SmsDeTeste extends EnviadorSms {
 }
 
 /** API com o banco em memória, e atalhos para o que quase todo teste faz: entrar e montar uma loja aprovada. */
-export async function subirApi(mercadoPago?: HttpMercadoPago) {
+export async function subirApi(mercadoPago?: HttpMercadoPago, focus?: HttpFocusNfe) {
   const sms = new SmsDeTeste();
   const montagem = Test.createTestingModule({ imports: [AppModule] }).overrideProvider(EnviadorSms).useValue(sms);
   if (mercadoPago) montagem.overrideProvider(HttpMercadoPago).useValue(mercadoPago);
+  if (focus) montagem.overrideProvider(HttpFocusNfe).useValue(focus);
   const modulo = await montagem.compile();
   const app: INestApplication<App> = modulo.createNestApplication();
   await app.init();

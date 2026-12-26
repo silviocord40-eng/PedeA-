@@ -3,7 +3,7 @@ import { FORMAS_CONFERIDAS, FORMAS_RECEBIMENTO, type FormaRecebimento } from '@p
 import { AutenticadoGuard, UsuarioAtual } from '../auth/auth.guard.js';
 import type { Usuario } from '../auth/auth.service.js';
 import { CardapioService } from '../cardapio/cardapio.service.js';
-import { inteiroAnulavel, inteiroOpcional, textoOpcional } from '../comum/validar.js';
+import { inteiroAnulavel, inteiroOpcional, lerCpf, textoOpcional } from '../comum/validar.js';
 import { CaixaService } from './caixa.service.js';
 import { ComandasService } from './comandas.service.js';
 
@@ -29,7 +29,7 @@ export class ComandasController {
   /**
    * Ex.: { "forma": "dinheiro", "recebidoCentavos": 5000 } (o troco é calculado).
    * forma: dinheiro, debito, credito ou pix. Sem forma, vale a que o cliente escolheu ao pedir;
-   * pedido pago pelo app fecha sozinho como "app".
+   * pedido pago pelo app fecha sozinho como "app". Na loja "Com fiscal", `cpf` (opcional) vai na nota.
    */
   @Post(':id/fechar')
   @HttpCode(200)
@@ -37,6 +37,7 @@ export class ComandasController {
     return this.comandas.fechar(await this.loja(u), id, u.id, {
       forma: lerForma(corpo),
       recebidoCentavos: inteiroAnulavel(corpo, 'recebidoCentavos', 'O valor recebido', 1),
+      cpf: lerCpf(corpo),
     });
   }
 

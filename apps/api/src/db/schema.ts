@@ -14,7 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import type { Area, CardapioMesa, FuncaoCriada, PermissoesCargos } from '@pedeai/shared';
+import type { Area, CardapioMesa, CodigosFiscais, FuncaoCriada, PermissoesCargos } from '@pedeai/shared';
 import type { Horario } from '../comum/horarios.js';
 
 /*
@@ -396,6 +396,12 @@ export const itensCardapio = pgTable(
     estoque: integer('estoque'),
     /** Avisa para repor quando o estoque chega a esta quantidade. null = usa o padrão (@pedeai/shared). */
     estoqueMinimo: integer('estoque_minimo'),
+    /** Códigos de imposto da nota fiscal, passados pelo contador. null = usa o padrão da loja (contas_fiscais). */
+    ncm: text('ncm'),
+    cfop: text('cfop'),
+    csosn: text('csosn'),
+    cest: text('cest'),
+    origem: text('origem'),
     disponivel: boolean('disponivel').notNull().default(true),
     ordem: integer('ordem').notNull().default(0),
   },
@@ -456,6 +462,8 @@ export const pedidos = pgTable(
     contaMesaId: uuid('conta_mesa_id').references(() => contasMesa.id),
     /** Nome que o cliente da mesa informa (não precisa de conta para pedir na mesa). */
     nomeCliente: text('nome_cliente'),
+    /** CPF (só dígitos) para a nota fiscal, nas lojas que emitem. */
+    cpfNota: text('cpf_nota'),
     /** Garçom que atendeu o pedido da mesa e a comissão dele naquele momento (pontos-base: 1000 = 10%). */
     garcomId: uuid('garcom_id').references(() => funcionarios.id, { onDelete: 'set null' }),
     comissaoPontosBase: integer('comissao_pontos_base'),
@@ -520,6 +528,79 @@ export const caixas = pgTable(
   ],
 );
 
+/** Dados do cliente que o caixa completa quando a nota precisa deles (na entrega, a Sefaz exige CPF e endereço). */
+export interface DadosDaNota {
+  cpf?: string;
+  logradouro?: string;
+  numero?: string;
+  bairro?: string;
+  cidade?: string;
+  uf?: string;
+  cep?: string;
+}
+
+/**
+ * Loja que escolheu "Com fiscal" em Minha loja: a conta que o dono contratou no emissor (Focus NFe).
+ * Sem registro, ou com `ativo` desligado, a loja é "Sem fiscal" e nenhuma nota é emitida.
+ */
+export const contasFiscais = pgTable('contas_fiscais', {
+  restauranteId: uuid('restaurante_id')
+    .primaryKey()
+    .references(() => restaurantes.id, { onDelete: 'cascade' }),
+  ativo: boolean('ativo').notNull().default(false),
+  /** Chave de acesso do emissor, cifrada (comum/segredo.ts). */
+  chave: text('chave'),
+  /** Ambiente da chave: "homologacao" (teste, sem valor fiscal) ou "producao". */
+  ambiente: text('ambiente').$type<'homologacao' | 'producao'>().notNull().default('homologacao'),
+  /** O emissor recusou a chave: o dono precisa colar outra. */
+  chaveRecusada: boolean('chave_recusada').notNull().default(false),
+  /** Códigos de imposto dos produtos que não têm código próprio. */
+  padrao: jsonb('padrao').$type<CodigosFiscais>().notNull(),
+  criadoEm: criadoEm(),
+});
+
+/**
+ * Nota fiscal (NFC-e) de uma venda paga: uma comanda ou, na mesa fechada de uma vez, todas as comandas da conta.
+ * O registro continua mesmo se o pedido for excluído.
+ */
+export const notasFiscais = pgTable(
+  'notas_fiscais',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restauranteId: uuid('restaurante_id')
+      .notNull()
+      .references(() => restaurantes.id, { onDelete: 'cascade' }),
+    /** pendente = na fila; rejeitada = falta corrigir algo (o motivo está em `mensagem`). */
+    situacao: text('situacao')
+      .$type<'pendente' | 'autorizada' | 'rejeitada' | 'cancelada'>()
+      .notNull()
+      .default('pendente'),
+    ambiente: text('ambiente').$type<'homologacao' | 'producao'>().notNull(),
+    valorCentavos: integer('valor_centavos').notNull(),
+    /** Números das comandas, para achar a venda depois. */
+    numerosComandas: jsonb('numeros_comandas').$type<number[]>().notNull(),
+    dados: jsonb('dados').$type<DadosDaNota>().notNull().default({}),
+    mensagem: text('mensagem'),
+    numero: text('numero'),
+    serie: text('serie'),
+    chave: text('chave'),
+    /** Página da nota para ver e imprimir. */
+    url: text('url'),
+    autorizadaEm: timestamp('autorizada_em', { withTimezone: true }),
+    /** Pedido cancelado ou comanda reaberta: a nota precisa ser cancelada, com este motivo. */
+    cancelarMotivo: text('cancelar_motivo'),
+    /** O emissor não aceitou cancelar (ex.: passou do prazo): resolver com o contador. */
+    cancelamentoErro: text('cancelamento_erro'),
+    canceladaEm: timestamp('cancelada_em', { withTimezone: true }),
+    tentativas: integer('tentativas').notNull().default(0),
+    proximaTentativaEm: timestamp('proxima_tentativa_em', { withTimezone: true }).notNull().defaultNow(),
+    /** Trava de quem está falando com o emissor agora: evita enviar a mesma nota duas vezes. */
+    enviandoDesde: timestamp('enviando_desde', { withTimezone: true }),
+    criadoEm: criadoEm(),
+  },
+  (t) => [index('nota_fiscal_fila').on(t.situacao, t.proximaTentativaEm), index('nota_fiscal_restaurante').on(t.restauranteId, t.criadoEm)],
+);
+
 /**
  * Comanda de um pedido, para o caixa fechar. Nasce quando o pedido chega ao restaurante
  * (mesa, pagamento na entrega ou depois de pago pelo app) e é cancelada junto com o pedido.
@@ -548,6 +629,8 @@ export const comandas = pgTable(
     fechadaPor: uuid('fechada_por').references(() => usuarios.id, { onDelete: 'set null' }),
     /** Caixa (turno) em que a comanda foi recebida. */
     caixaId: uuid('caixa_id').references(() => caixas.id, { onDelete: 'set null' }),
+    /** Última nota fiscal emitida para esta venda (lojas "Com fiscal"). */
+    notaFiscalId: uuid('nota_fiscal_id').references(() => notasFiscais.id, { onDelete: 'set null' }),
     abertaEm: timestamp('aberta_em', { withTimezone: true }).notNull().defaultNow(),
     fechadaEm: timestamp('fechada_em', { withTimezone: true }),
   },

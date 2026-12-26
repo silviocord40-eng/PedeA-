@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { FechamentoCaixa } from '@/components/fechamento-caixa';
+import { NotaDaComanda } from '@/components/nota-da-comanda';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -17,7 +18,7 @@ import {
   ROTULO_STATUS,
   type SituacaoComanda,
 } from '@/lib/api';
-import { formatarPreco, lerPreco } from '@/lib/formatar';
+import { formatarPreco, lerPreco, mascaraCpf } from '@/lib/formatar';
 import { useExigirLogin } from '@/lib/use-exigir-login';
 import { useIntervalo } from '@/lib/use-intervalo';
 import { usePedidosAoVivo } from '@/lib/use-pedidos-ao-vivo';
@@ -172,7 +173,7 @@ export default function CaixaTela() {
         </ThemedText>
       ) : null}
       {lista.map((c) => (
-        <CartaoComanda key={c.id} comanda={c} token={token} aoMudar={carregar} />
+        <CartaoComanda key={c.id} comanda={c} emiteNota={!!dados?.emiteNota} token={token} aoMudar={carregar} />
       ))}
         </>
       ) : null}
@@ -232,10 +233,12 @@ function Resumo({ resumo }: { resumo: Caixa['resumo'] }) {
 
 function CartaoComanda({
   comanda: c,
+  emiteNota,
   token,
   aoMudar,
 }: {
   comanda: Comanda;
+  emiteNota: boolean;
   token: string | null | undefined;
   aoMudar: () => void;
 }) {
@@ -243,6 +246,7 @@ function CartaoComanda({
   const pagoPeloApp = c.formaSugerida === 'app';
   const [forma, setForma] = useState<FormaRecebimento | null>(pagoPeloApp ? null : c.formaSugerida);
   const [recebido, setRecebido] = useState('');
+  const [cpf, setCpf] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -275,6 +279,7 @@ function CartaoComanda({
     }
     return enviar('fechar', {
       forma,
+      ...(emiteNota && cpf ? { cpf } : {}),
       ...(forma === 'dinheiro' && recebidoCentavos !== null ? { recebidoCentavos } : {}),
     });
   }
@@ -366,6 +371,15 @@ function CartaoComanda({
                   ) : null}
                 </>
               ) : null}
+              {emiteNota && p.modo !== 'delivery' ? (
+                <Campo
+                  rotulo="CPF na nota (opcional)"
+                  placeholder="000.000.000-00"
+                  keyboardType="number-pad"
+                  value={cpf}
+                  onChangeText={(v) => setCpf(mascaraCpf(v))}
+                />
+              ) : null}
             </>
           )}
           <Erro mensagem={erro} />
@@ -399,6 +413,9 @@ function CartaoComanda({
         <ThemedText type="small" themeColor="textSecondary">
           Cancelada junto com o pedido ({ROTULO_STATUS[p.status].toLowerCase()}). Não há nada a receber.
         </ThemedText>
+      ) : null}
+      {c.nota ? (
+        <NotaDaComanda nota={c.nota} entrega={p.modo === 'delivery'} token={token} aoMudar={aoMudar} />
       ) : null}
     </Cartao>
   );

@@ -29,6 +29,7 @@ import {
   pontoOpcional,
 } from '../comum/validar.js';
 import { CardapioService, type DadosGrupo, type DadosItem } from './cardapio.service.js';
+import { lerCodigos } from '../fiscal/ler-codigos.js';
 import { cardapioEmHtml, cardapioEmPdf, nomeDoArquivo } from './impressao.js';
 
 function lerGrupo(corpo: unknown): DadosGrupo {
@@ -59,6 +60,8 @@ function lerItem(corpo: unknown): DadosItem {
     // Unidades em estoque: cada pedido baixa sozinho. null = sem controle.
     estoque: inteiroAnulavel(corpo, 'estoque', 'O estoque'),
     estoqueMinimo: inteiroAnulavel(corpo, 'estoqueMinimo', 'O estoque mínimo'),
+    // Códigos de imposto da nota fiscal; null = usa o padrão da loja.
+    ...lerCodigos(corpo),
     disponivel: booleanoOpcional(corpo, 'disponivel'),
     ordem: inteiroOpcional(corpo, 'ordem', 'A ordem'),
   };

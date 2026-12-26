@@ -8,3 +8,4 @@ export * from './comanda.js';
 export * from './mesa.js';
 export * from './estoque.js';
 export * from './bloqueio.js';
+export * from './fiscal.js';

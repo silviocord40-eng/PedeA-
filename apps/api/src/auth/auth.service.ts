@@ -18,17 +18,19 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { normalizarTelefone } from '@pedeai/shared';
-import { and, desc, eq, gt, inArray, isNull, notInArray } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, notInArray } from 'drizzle-orm';
 import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
 import {
   codigosLogin,
+  comandas,
   dispositivos,
   enderecos,
   entregadores,
   funcionarios,
   gestores,
   itensPedido,
+  notasFiscais,
   pedidos,
   usuarios,
 } from '../db/schema.js';
@@ -543,11 +545,17 @@ export class AuthService {
         throw new ConflictException('Você tem um pedido em andamento. Espere ele terminar para excluir a conta.');
       const dele = tx.select({ id: pedidos.id }).from(pedidos).where(eq(pedidos.clienteId, usuario.id));
       await tx.update(itensPedido).set({ observacao: null }).where(inArray(itensPedido.pedidoId, dele));
+      const notas = tx
+        .select({ id: comandas.notaFiscalId })
+        .from(comandas)
+        .where(and(inArray(comandas.pedidoId, dele), isNotNull(comandas.notaFiscalId)));
+      await tx.update(notasFiscais).set({ dados: {} }).where(inArray(notasFiscais.id, notas));
       await tx
         .update(pedidos)
         .set({
           clienteId: null,
           nomeCliente: null,
+          cpfNota: null,
           telefoneCliente: null,
           enderecoId: null,
           enderecoEntrega: null,

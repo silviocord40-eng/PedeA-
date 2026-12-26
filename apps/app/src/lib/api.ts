@@ -62,6 +62,8 @@ export interface Usuario {
   papel: Papel;
   /** false em contas antigas, criadas só com o código por SMS. */
   temSenha?: boolean;
+  /** Já tem CPF salvo (o número não vem). */
+  temCpf?: boolean;
   /** Cadastro do cliente: último endereço de entrega e o ponto no mapa. */
   endereco?: string | null;
   complemento?: string | null;
@@ -202,6 +204,8 @@ export interface MeuRestaurante {
   /** Formas de pagamento que o dono marcou. Sem nenhuma, a loja não recebe pedidos de entrega e retirada. */
   recebeOnline: boolean;
   recebeNaEntrega: boolean;
+  /** "Com fiscal": a loja emite nota fiscal pelo PedeAí. */
+  emiteNota: boolean;
   slug: string;
   aceitaRetirada: boolean;
   tempoEntregaMin: number;
@@ -262,6 +266,12 @@ export interface ItemCardapio {
   /** Só no painel: unidades em estoque (null = sem controle) e a partir de quanto avisar para repor. */
   estoque?: number | null;
   estoqueMinimo?: number | null;
+  /** Só no painel: códigos de imposto próprios do produto (null = o padrão da loja). */
+  ncm?: string | null;
+  cfop?: string | null;
+  csosn?: string | null;
+  cest?: string | null;
+  origem?: string | null;
   disponivel: boolean;
   grupos: GrupoAdicionais[];
 }
@@ -354,6 +364,8 @@ export interface Loja {
   pagamentoNaEntrega?: boolean;
   /** Pelo app, o cliente escolhe Pix ou cartão na página de pagamento, e não no carrinho. */
   formaNaPagina?: boolean;
+  /** A loja emite nota fiscal: na entrega, ela precisa do CPF do cliente. */
+  emiteNota?: boolean;
 }
 
 /** "40–60 min" */
@@ -416,6 +428,8 @@ export interface Pedido {
   codigoEntrega?: string;
   /** Pedido de antes de uma sessão só com o celular: vem com os dados pessoais escondidos. */
   mascarado?: boolean;
+  /** Nota fiscal do pedido, para o cliente. */
+  nota?: { url: string; teste: boolean } | null;
   entregador?: Entregador | null;
   /** Garçom que atendeu (pedidos de mesa). */
   garcom?: { id: string; nome: string } | null;
@@ -464,6 +478,44 @@ export interface Recebimento {
   estornosPendentes: { numero: string; valorCentavos: number; motivo: string | null }[];
   /** Como o cliente pode pagar hoje: pelo app, na entrega (ou retirada) ou os dois. */
   formas: { online: boolean; naEntrega: boolean };
+}
+
+/** Códigos de imposto da nota fiscal, passados pelo contador. */
+export interface CodigosFiscais {
+  ncm: string | null;
+  cfop: string | null;
+  csosn: string | null;
+  cest: string | null;
+  origem: string | null;
+}
+
+/** Nota fiscal, em Minha loja: com ou sem fiscal. */
+export interface Fiscal {
+  ativo: boolean;
+  temChave: boolean;
+  chaveRecusada: boolean;
+  /** Notas de teste, sem valor fiscal. */
+  teste: boolean;
+  /** O PedeAí passou a emitir de verdade, e a chave salva ainda é de teste. */
+  trocarChave: boolean;
+  /** Vale para os produtos sem código próprio. */
+  padrao: CodigosFiscais;
+  /** Notas dos últimos 30 dias que não saíram ou não foram canceladas. */
+  paraCorrigir: number;
+}
+
+/** Nota de uma comanda, na tela do caixa. */
+export interface NotaFiscal {
+  id: string;
+  situacao: 'pendente' | 'autorizada' | 'rejeitada' | 'cancelada';
+  teste: boolean;
+  numero: string | null;
+  url: string | null;
+  mensagem: string | null;
+  /** O pedido foi cancelado, mas a Sefaz não aceitou cancelar a nota. */
+  naoCancelou: boolean;
+  /** Números das comandas que estão nesta nota. */
+  comandas: number[];
 }
 
 export interface Pagamento {
@@ -827,6 +879,8 @@ export interface Comanda {
   abertaEm: string;
   fechadaEm: string | null;
   fechadaPorNome: string | null;
+  /** Loja "Com fiscal": a nota desta venda. */
+  nota?: NotaFiscal | null;
   /** Mesa: o cliente pediu pelo QR Code para fechar a comanda. */
   fechamentoPedidoEm: string | null;
   pedido: {
@@ -851,6 +905,8 @@ export interface Comanda {
 
 export interface Caixa {
   dia: string;
+  /** A loja emite nota fiscal. */
+  emiteNota?: boolean;
   comandas: Comanda[];
   resumo: {
     abertas: { quantidade: number; totalCentavos: number };
