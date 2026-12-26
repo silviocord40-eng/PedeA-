@@ -24,6 +24,7 @@ import {
   exigeEstorno,
   formatarPreco,
   pagaNaEntrega,
+  pagaNoLocal,
   gerarCodigoEntrega,
   podeTransicionar,
   type StatusPedido,
@@ -59,6 +60,7 @@ import { CONFIG, type Config } from '../config.js';
 import { DB, type Db } from '../db/db.js';
 import { EnderecosService } from '../enderecos/enderecos.service.js';
 import { EntregadoresService } from '../entregadores/entregadores.service.js';
+import { FiscalService } from '../fiscal/fiscal.service.js';
 import { FidelidadeService } from '../fidelidade/fidelidade.service.js';
 import { FuncionariosService } from '../funcionarios/funcionarios.service.js';
 import { NotificacoesService } from '../notificacoes/notificacoes.service.js';
@@ -170,6 +172,7 @@ export class PedidosService {
     private readonly fidelidade: FidelidadeService,
     private readonly enderecos: EnderecosService,
     private readonly comandas: ComandasService,
+    private readonly fiscal: FiscalService,
   ) {}
 
   // ---------- Criação ----------
@@ -247,6 +250,8 @@ export class PedidosService {
       foraDeCasa?: boolean;
       /** Produtos em que o cliente escolheu usar o brinde de fidelidade; sem a lista, usa todos. */
       usarBrindes?: string[];
+      /** CPF para a nota fiscal, nas lojas que emitem. */
+      cpf?: string;
     },
     acesso: Acesso = ACESSO_COMPLETO,
   ) {
@@ -353,6 +358,13 @@ export class PedidosService {
       throw new BadRequestException('Informe seu nome completo.');
     const ponto = retirada ? null : (dados.ponto ?? null);
     const complemento = retirada ? null : dados.complemento?.trim() || null;
+    // Loja que emite nota: na entrega, a Sefaz exige o CPF. O salvo só vale para quem entrou com senha.
+    const emiteNota = await this.fiscal.ativa(loja.id);
+    const cpfNota = emiteNota ? (dados.cpf ?? (escondido ? null : cliente.cpf)) : null;
+    if (emiteNota && !retirada && !cpfNota)
+      throw new BadRequestException(
+        'Este restaurante emite nota fiscal, e na entrega ela precisa do seu CPF. Informe o CPF para fechar o pedido.',
+      );
 
     const pedido = await this.db.transaction(async (tx) => {
       const [p] = await tx
@@ -365,6 +377,7 @@ export class PedidosService {
             ? 'recebido'
             : statusInicial(modo, dados.formaPagamento),
           nomeCliente: dados.nome ?? cliente.nome,
+          cpfNota,
           telefoneCliente: cliente.telefone,
           enderecoEntrega: endereco,
           complementoEntrega: complemento,
@@ -400,6 +413,7 @@ export class PedidosService {
       // Fora de casa, o endereço é só deste pedido: o da casa continua salvo.
       const cadastro = {
         ...(dados.nome && !escondido ? { nome: dados.nome } : {}),
+        ...(emiteNota && dados.cpf && !escondido ? { cpf: dados.cpf } : {}),
         ...(retirada ||
         !dados.endereco ||
         dados.usarEnderecoSalvo ||
@@ -886,6 +900,7 @@ export class PedidosService {
         'Este pedido foi pago pelo app. Cancele o pedido antes, para o cliente receber o estorno, e depois exclua.',
       );
     }
+    await this.fiscal.exigirSemNota(pedido.id);
     // Comanda, itens, histórico e cobrança saem junto (on delete cascade).
     const itens = await this.db
       .select({ nome: itensPedido.nome, quantidade: itensPedido.quantidade })
@@ -1075,7 +1090,10 @@ export class PedidosService {
     if (para === 'recusado' || para === 'cancelado') {
       await this.comandas.cancelarDoPedido(pedido.id);
       await this.db.transaction((tx) => this.devolverEstoque(tx, pedido.id));
+      await this.fiscal.cancelarDoPedido(pedido.id, motivo ?? 'pedido cancelado');
     }
+    if (para === 'pronto' && !pagaNoLocal(pedido.modo) && !pagaNaEntrega(pedido.formaPagamento))
+      await this.fiscal.pedidoPagoFicouPronto(pedido.restauranteId, pedido.id);
     this.notificacoes.aoMudarStatus(atualizado, para, ator);
 
     if (
@@ -1444,6 +1462,8 @@ export class PedidosService {
         ...detalhe,
         restaurante: loja?.nome,
         whatsappRestaurante: loja ? (loja.whatsapp ?? loja.telefone) : null,
+        // A nota traz o CPF e o endereço completos: não aparece para quem entrou só com o celular.
+        nota: dadosEscondidos(acesso, cliente) ? null : await this.fiscal.linkDoCliente(pedido.id),
       },
       pedido,
       cliente,
@@ -1676,6 +1696,7 @@ export class PedidosService {
       codigoEntrega,
       pagamentoGatewayId: _gateway,
       comissaoPontosBase: _comissao,
+      cpfNota: _cpf,
       ...resto
     } = p;
     return {
@@ -2042,6 +2063,7 @@ export class PedidosService {
     mesaId: string,
     usuarioId: string,
     forma: FormaRecebimento | null = null,
+    cpf?: string,
   ) {
     const mesa = await this.mesaDoRestaurante(restauranteId, mesaId);
     const conta = await this.contaAberta(mesa.id);
@@ -2058,6 +2080,7 @@ export class PedidosService {
       conta.id,
       usuarioId,
       forma,
+      cpf,
     );
     await this.db
       .update(contasMesa)

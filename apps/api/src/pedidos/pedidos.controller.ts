@@ -42,6 +42,7 @@ import {
   booleanoOpcional,
   inteiroAnulavel,
   inteiroObrigatorio,
+  lerCpf,
   pontoOpcional,
   textoObrigatorio,
   textoOpcional,
@@ -166,6 +167,7 @@ export class ClientePedidosController {
         foraDeCasa:
           (corpo as Record<string, unknown> | null)?.foraDeCasa === true,
         usarBrindes: lerUsarBrindes(corpo),
+        cpf: lerCpf(corpo),
       },
       acesso,
     );
@@ -538,6 +540,7 @@ export class RestaurantePedidosController {
       id,
       u.id,
       forma,
+      lerCpf(corpo),
     );
   }
 }

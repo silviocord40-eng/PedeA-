@@ -294,6 +294,20 @@ export default function PedidoTela() {
           </ThemedText>
         ) : null}
       </Cartao>
+      {pedido.nota ? (
+        <Cartao>
+          <Botao
+            titulo="Ver nota fiscal"
+            variante="secundario"
+            onPress={() => void Linking.openURL(pedido.nota!.url)}
+          />
+          {pedido.nota.teste ? (
+            <ThemedText type="small" themeColor="textSecondary">
+              Nota de teste, sem valor fiscal.
+            </ThemedText>
+          ) : null}
+        </Cartao>
+      ) : null}
       {pedido.restaurante ? (
         <FalarComRestaurante
           nome={pedido.restaurante}

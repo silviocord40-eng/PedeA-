@@ -5,6 +5,7 @@ import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
 import { AtendimentoDaLoja } from '@/components/atendimento-da-loja';
 import { CampoFoto } from '@/components/campo-foto';
 import { EditorHorarios, horariosDe, type Semana, semanaDe, semanaValida } from '@/components/editor-horarios';
+import { FiscalDaLoja } from '@/components/fiscal-da-loja';
 import { LinkDePedidos } from '@/components/link-pedidos';
 import { MesasDaLoja } from '@/components/mesas-da-loja';
 import { PagamentosDaLoja } from '@/components/pagamentos-da-loja';
@@ -50,9 +51,10 @@ export default function MinhaLojaTela() {
       <AjustesLoja restaurante={restaurante} aoMudar={aoMudar} />
       <TaxaEntrega restaurante={restaurante} aoMudar={aoMudar} />
       {restaurante.acesso.dono ? <PagamentosDaLoja /> : null}
+      {restaurante.acesso.dono ? <FiscalDaLoja /> : null}
       {restaurante.atendeMesas ? <MesasDaLoja restaurante={restaurante} aoMudar={aoMudar} /> : null}
       <Cartao>
-        <ThemedText type="smallBold">Dados fiscais</ThemedText>
+        <ThemedText type="smallBold">CNPJ e celular</ThemedText>
         <ThemedText type="small">CNPJ: {mascaraCnpj(restaurante.cnpj)}</ThemedText>
         <ThemedText type="small">Celular: {mascaraCelular(restaurante.telefone.replace('+55', ''))}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">

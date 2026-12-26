@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { normalizarCpf } from '@pedeai/shared';
 
 /** Lê um campo de texto obrigatório do corpo da requisição. */
 export function textoObrigatorio(corpo: unknown, campo: string, rotulo: string): string {
@@ -79,4 +80,13 @@ export function pontoOpcional(corpo: unknown): { latitude: number; longitude: nu
     throw new BadRequestException('Ponto do mapa inválido.');
   }
   return { latitude: lat, longitude: lng };
+}
+
+/** CPF para a nota fiscal (opcional), só com os dígitos. */
+export function lerCpf(corpo: unknown): string | undefined {
+  const texto = textoOpcional(corpo, 'cpf');
+  if (!texto) return undefined;
+  const cpf = normalizarCpf(texto);
+  if (!cpf) throw new BadRequestException('CPF inválido. Confira os números.');
+  return cpf;
 }

@@ -9,6 +9,7 @@ import {
 } from '@pedeai/shared';
 import { and, asc, desc, eq, gte, inArray, isNull, lt, or, sql } from 'drizzle-orm';
 import { idValido } from '../comum/validar.js';
+import { FiscalService } from '../fiscal/fiscal.service.js';
 import { DB, type Db } from '../db/db.js';
 import { caixas, comandas, contasMesa, funcionarios, itensPedido, mesas, pedidos, restaurantes, usuarios } from '../db/schema.js';
 
@@ -29,7 +30,10 @@ export type Situacao = 'aberta' | 'fechada' | 'cancelada';
  */
 @Injectable()
 export class ComandasService {
-  constructor(@Inject(DB) private readonly db: Db) {}
+  constructor(
+    @Inject(DB) private readonly db: Db,
+    private readonly fiscal: FiscalService,
+  ) {}
 
   /** Abre a comanda do pedido com o próximo número do dia. Se o pedido já tem comanda, não faz nada. */
   async abrir(ex: Executor, pedido: Pedido, agora = new Date()) {
@@ -128,9 +132,12 @@ export class ComandasService {
           .orderBy(asc(itensPedido.id))
       : [];
     const garcons = await this.nomesGarcons(linhas.map((l) => l.pedido.garcomId));
+    const notas = await this.fiscal.dasComandas(linhas.map((l) => l.comanda.notaFiscalId));
 
     const lista = linhas.map(({ comanda, pedido, mesa, fechamentoPedidoEm, formaPreferida, fechadaPorNome }) => ({
       ...this.publicar(comanda),
+      /** Loja "Com fiscal": a nota desta venda. */
+      nota: (comanda.notaFiscalId && notas.get(comanda.notaFiscalId)) || null,
       formaSugerida: formaSugerida(pedido.formaPagamento) ?? formaPreferida,
       /** Mesa: o cliente pediu pelo QR Code para fechar a comanda. */
       fechamentoPedidoEm,
@@ -177,6 +184,7 @@ export class ComandasService {
     }
     return {
       dia,
+      emiteNota: await this.fiscal.ativa(restauranteId),
       comandas: lista,
       resumo: {
         abertas: { quantidade: abertas.length, totalCentavos: soma(abertas) },
@@ -196,7 +204,7 @@ export class ComandasService {
     restauranteId: string,
     comandaId: string,
     usuarioId: string,
-    dados: { forma?: FormaRecebimento; recebidoCentavos?: number | null },
+    dados: { forma?: FormaRecebimento; recebidoCentavos?: number | null; cpf?: string },
   ) {
     const { comanda, pedido } = await this.buscar(restauranteId, comandaId);
     if (comanda.situacao === 'fechada') throw new ConflictException(`A comanda ${comanda.numero} já foi fechada.`);
@@ -222,19 +230,18 @@ export class ComandasService {
       if (e instanceof RecebimentoInvalidoError) throw new BadRequestException(e.message);
       throw e;
     }
-    const [fechada] = await this.db
-      .update(comandas)
-      .set({
-        situacao: 'fechada',
-        forma,
-        ...valores,
-        fechadaPor: usuarioId,
-        fechadaEm: new Date(),
-        caixaId: await this.caixaAberto(restauranteId),
-      })
-      .where(and(eq(comandas.id, comanda.id), eq(comandas.situacao, 'aberta')))
-      .returning();
-    if (!fechada) throw new ConflictException('A comanda mudou enquanto você mexia nela. Atualize a tela.');
+    const caixaId = await this.caixaAberto(restauranteId);
+    // A nota fiscal entra na fila junto com o fechamento: uma venda paga nunca fica sem ela.
+    const { fechada, nota } = await this.db.transaction(async (tx) => {
+      const [fechada] = await tx
+        .update(comandas)
+        .set({ situacao: 'fechada', forma, ...valores, fechadaPor: usuarioId, fechadaEm: new Date(), caixaId })
+        .where(and(eq(comandas.id, comanda.id), eq(comandas.situacao, 'aberta')))
+        .returning();
+      if (!fechada) throw new ConflictException('A comanda mudou enquanto você mexia nela. Atualize a tela.');
+      return { fechada, nota: await this.fiscal.criar(tx, restauranteId, [fechada.id], dados.cpf) };
+    });
+    this.fiscal.enviarLogo(nota);
     if (pedido.contaMesaId) await this.liberarMesaSeTudoPago(pedido.contaMesaId);
     return this.publicar(fechada);
   }
@@ -254,6 +261,8 @@ export class ComandasService {
       const [conta] = await this.db.select().from(contasMesa).where(eq(contasMesa.id, pedido.contaMesaId));
       if (conta?.pagaEm) throw new ConflictException('A conta desta mesa já foi fechada.');
     }
+    // A nota do pedido pago pelo app não depende do caixa: continua valendo.
+    if (comanda.notaFiscalId && comanda.forma !== 'app') await this.fiscal.desfazerParaReabrir(comanda.notaFiscalId);
     const [aberta] = await this.db
       .update(comandas)
       .set({
@@ -272,24 +281,44 @@ export class ComandasService {
   }
 
   /** Conta da mesa fechada de uma vez: fecha as comandas abertas dos pedidos dela. */
-  async fecharDaConta(restauranteId: string, contaMesaId: string, usuarioId: string, forma: FormaRecebimento | null) {
+  async fecharDaConta(
+    restauranteId: string,
+    contaMesaId: string,
+    usuarioId: string,
+    forma: FormaRecebimento | null,
+    cpf?: string,
+  ) {
     if (forma === 'app') throw new BadRequestException('Pedido da mesa não é pago pelo app.');
+    if (!forma && (await this.fiscal.ativa(restauranteId)))
+      throw new BadRequestException('Informe como a mesa pagou: a nota fiscal precisa da forma de pagamento.');
     const daConta = this.db
       .select({ id: pedidos.id })
       .from(pedidos)
       .where(eq(pedidos.contaMesaId, contaMesaId));
-    await this.db
-      .update(comandas)
-      .set({
-        situacao: 'fechada',
-        forma,
-        recebidoCentavos: comandas.valorCentavos,
-        trocoCentavos: 0,
-        fechadaPor: usuarioId,
-        fechadaEm: new Date(),
-        caixaId: await this.caixaAberto(restauranteId),
-      })
-      .where(and(inArray(comandas.pedidoId, daConta), eq(comandas.situacao, 'aberta')));
+    const caixaId = await this.caixaAberto(restauranteId);
+    // A mesa inteira sai numa nota só.
+    const nota = await this.db.transaction(async (tx) => {
+      const fechadas = await tx
+        .update(comandas)
+        .set({
+          situacao: 'fechada',
+          forma,
+          recebidoCentavos: comandas.valorCentavos,
+          trocoCentavos: 0,
+          fechadaPor: usuarioId,
+          fechadaEm: new Date(),
+          caixaId,
+        })
+        .where(and(inArray(comandas.pedidoId, daConta), eq(comandas.situacao, 'aberta')))
+        .returning({ id: comandas.id });
+      return this.fiscal.criar(
+        tx,
+        restauranteId,
+        fechadas.map((c) => c.id),
+        cpf,
+      );
+    });
+    this.fiscal.enviarLogo(nota);
   }
 
   /**
@@ -343,7 +372,7 @@ export class ComandasService {
   }
 
   private publicar(c: Comanda) {
-    const { restauranteId: _r, fechadaPor: _f, ...resto } = c;
+    const { restauranteId: _r, fechadaPor: _f, notaFiscalId: _n, ...resto } = c;
     return resto;
   }
 }

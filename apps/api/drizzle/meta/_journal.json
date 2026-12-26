@@ -281,6 +281,13 @@
       "when": 1798303588982,
       "tag": "0039_bloqueios_profissional",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798318139917,
+      "tag": "0040_nota_fiscal",
+      "breakpoints": true
     }
   ]
 }

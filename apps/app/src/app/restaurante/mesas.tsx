@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Botao, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
+import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
@@ -17,7 +17,7 @@ import {
   ROTULO_STATUS,
   type StatusPedido,
 } from '@/lib/api';
-import { formatarPreco } from '@/lib/formatar';
+import { formatarPreco, mascaraCpf } from '@/lib/formatar';
 import { imprimirComandaDaMesa } from '@/lib/imprimir-comanda';
 import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
@@ -46,6 +46,9 @@ export default function MesasTela() {
   const [ocupado, setOcupado] = useState(false);
   /** Como cada mesa pagou, para registrar nas comandas ao fechar a conta. */
   const [formas, setFormas] = useState<Record<string, FormaRecebimento>>({});
+  /** Loja que emite nota: CPF que a mesa pediu na nota (opcional). */
+  const [emiteNota, setEmiteNota] = useState(false);
+  const [cpfs, setCpfs] = useState<Record<string, string>>({});
 
   const carregar = useCallback(async () => {
     if (!token) return;
@@ -63,6 +66,7 @@ export default function MesasTela() {
         // Sem mesas distribuídas, nenhuma mesa é "minha": todos os garçons atendem todas.
         .then((r) => {
           setLoja(r.nome);
+          setEmiteNota(r.emiteNota);
           setDistribuir(r.distribuirMesas);
           setEu(r.distribuirMesas ? r.acesso.funcionarioId : null);
         })
@@ -227,19 +231,31 @@ export default function MesasTela() {
                   desativado={ocupado}
                   aoEscolher={(f) => setFormas({ ...formas, [m.id]: f })}
                 />
+                {emiteNota ? (
+                  <Campo
+                    rotulo="CPF na nota (opcional)"
+                    placeholder="000.000.000-00"
+                    keyboardType="number-pad"
+                    value={cpfs[m.id] ?? ''}
+                    onChangeText={(v) => setCpfs({ ...cpfs, [m.id]: mascaraCpf(v) })}
+                  />
+                ) : null}
                 <Botao
                   titulo="Conta paga, fechar mesa"
                   desativado={ocupado || !(formas[m.id] ?? m.conta.formaPreferida)}
                   onPress={() =>
-                    acao(() =>
-                      api(`/restaurantes/meu/mesas/${m.id}/fechar-conta`, {
+                    acao(async () => {
+                      await api(`/restaurantes/meu/mesas/${m.id}/fechar-conta`, {
                         metodo: 'POST',
                         token,
                         corpo: {
                           forma: formas[m.id] ?? m.conta?.formaPreferida,
+                          ...(cpfs[m.id] ? { cpf: cpfs[m.id] } : {}),
                         },
-                      }),
-                    )
+                      });
+                      // O CPF é só desta conta: os próximos clientes da mesa começam sem ele.
+                      setCpfs(({ [m.id]: _usado, ...resto }) => resto);
+                    })
                   }
                 />
               </>

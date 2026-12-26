@@ -24,7 +24,7 @@ import {
 } from '@/lib/api';
 import { useCarrinho } from '@/lib/carrinho';
 import { descontoDosBrindes, useFidelidade } from '@/lib/fidelidade';
-import { formatarDistancia, formatarPreco, lerPreco, mascaraCelular } from '@/lib/formatar';
+import { formatarDistancia, formatarPreco, lerPreco, mascaraCelular, mascaraCpf } from '@/lib/formatar';
 import { irPara } from '@/lib/ir-para';
 import { useSessao } from '@/lib/sessao';
 
@@ -48,6 +48,8 @@ export default function CarrinhoTela() {
   const [complementoFora, setComplementoFora] = useState('');
   const [forma, setForma] = useState<FormaPagamento>('pix_entrega');
   const [troco, setTroco] = useState('');
+  /** Loja que emite nota: CPF do cliente. */
+  const [cpf, setCpf] = useState('');
   const [observacao, setObservacao] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -58,6 +60,7 @@ export default function CarrinhoTela() {
     setEndereco({ endereco: '', latitude: null, longitude: null });
     setComplemento('');
     setEmCasa(null);
+    setCpf('');
     setNovoCliente(true);
     await sair();
   }
@@ -230,6 +233,11 @@ export default function CarrinhoTela() {
   const faltaEmCasa = !retirada && !!token && !!usuario && emCasa === null;
   const enderecoOk = retirada || (emCasa !== null && (usarSalvo || enderecoPedido.endereco.trim().length >= 5));
 
+  // Loja que emite nota fiscal: na entrega o CPF é obrigatório; na retirada, só se o cliente quiser.
+  const cpfDigitos = cpf.replace(/\D/g, '').length;
+  const cpfSalvo = !!usuario?.temCpf && !usuario.mascarado;
+  const cpfOk = !loja?.emiteNota || cpfDigitos === 11 || (cpfDigitos === 0 && (retirada || cpfSalvo));
+
   /** Volta ao cardápio do restaurante, sem perder o que já está no carrinho. */
   function continuar() {
     if (router.canGoBack()) router.back();
@@ -264,6 +272,7 @@ export default function CarrinhoTela() {
           formaPagamento: forma,
           trocoParaCentavos: forma === 'dinheiro' ? trocoCentavos : undefined,
           observacao: observacao || undefined,
+          ...(loja?.emiteNota && cpf ? { cpf } : {}),
           itens: carrinho.linhas.map((l) => ({ itemId: l.itemId, quantidade: l.quantidade, adicionais: l.adicionais })),
           usarBrindes,
         },
@@ -554,6 +563,22 @@ export default function CarrinhoTela() {
                 />
               </>
             )}
+            {loja?.emiteNota ? (
+              <Campo
+                rotulo={retirada || cpfSalvo ? 'CPF na nota (opcional)' : 'CPF para a nota fiscal'}
+                placeholder="000.000.000-00"
+                keyboardType="number-pad"
+                value={cpf}
+                onChangeText={(v) => setCpf(mascaraCpf(v))}
+                dica={
+                  cpfSalvo
+                    ? 'Vazio, usamos o CPF já salvo no seu cadastro.'
+                    : retirada
+                      ? undefined
+                      : 'Este restaurante emite nota fiscal, e na entrega ela precisa do CPF.'
+                }
+              />
+            ) : null}
             {salvo ? (
               <ThemedText type="small" style={{ color: tema.success }}>
                 ✓ Seus dados ficaram salvos para o próximo pedido.
@@ -602,7 +627,7 @@ export default function CarrinhoTela() {
         titulo={token ? `Fechar pedido · ${formatarPreco(total)}` : 'Informe seu celular para fechar o pedido'}
         onPress={finalizar}
         carregando={enviando}
-        desativado={!token || !nomeOk || !enderecoOk || trocoInvalido || !!foraDaArea || brindesSemResposta.length > 0 || semPagamento}
+        desativado={!token || !nomeOk || !enderecoOk || !cpfOk || trocoInvalido || !!foraDaArea || brindesSemResposta.length > 0 || semPagamento}
       />
       <Botao titulo="Continuar escolhendo" variante="secundario" onPress={continuar} />
     </Tela>
