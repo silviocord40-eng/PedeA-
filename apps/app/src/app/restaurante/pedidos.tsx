@@ -1,8 +1,9 @@
 import { router } from 'expo-router';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { AtivarAvisos } from '@/components/ativar-avisos';
+import { BotaoIcone, FaixaFiltro, FiltroDia, SeloAoVivo } from '@/components/filtros-pedidos';
 import { PedirMotivo } from '@/components/pedir-motivo';
 import { ThemedText } from '@/components/themed-text';
 import { Botao, Campo, Cartao, Erro, Pilulas, Tela } from '@/components/ui';
@@ -23,20 +24,20 @@ import {
   resumoPagamento,
 } from '@/lib/api';
 import { duracao, minutosDesde } from '@/lib/cozinha';
+import { diaCurto, diaDe, somarDias } from '@/lib/dias';
 import { ligar } from '@/lib/mapa';
 import {
   ETAPAS,
-  type FiltroEtapa,
   type FiltroModo,
-  confereEtapa,
-  contarPorEtapa,
-  deHoje,
+  SITUACOES,
+  type Situacao,
+  confereSituacao,
+  contarPorSituacao,
   etapaDoPedido,
-  etapaFinal,
   filtrarModoEBusca,
   ordenarPedidos,
 } from '@/lib/painel-pedidos';
-import { formatarData, formatarPreco, mascaraCelular, quando } from '@/lib/formatar';
+import { formatarPreco, mascaraCelular, quando } from '@/lib/formatar';
 import { imprimirComanda } from '@/lib/imprimir-comanda';
 import { useSessao } from '@/lib/sessao';
 import { useExigirLogin } from '@/lib/use-exigir-login';
@@ -62,7 +63,7 @@ const ROTULO_ETAPA = Object.fromEntries(ETAPAS.map((e) => [e.etapa, e.rotulo]));
 
 const MODOS: { valor: FiltroModo; rotulo: string }[] = [
   { valor: 'todos', rotulo: 'Todos' },
-  { valor: 'delivery', rotulo: 'Delivery' },
+  { valor: 'delivery', rotulo: 'Entrega' },
   { valor: 'retirada', rotulo: 'Retirada' },
   { valor: 'mesa', rotulo: 'Mesa' },
   { valor: 'balcao', rotulo: 'Balcão' },
@@ -75,34 +76,41 @@ export default function PainelPedidos() {
   const [entregadores, setEntregadores] = useState<Entregador[]>([]);
   const [garcons, setGarcons] = useState<Funcionario[]>([]);
   const [erro, setErro] = useState<string | null>(null);
-  const [etapa, setEtapa] = useState<FiltroEtapa>('andamento');
+  /** Dia filtrado (AAAA-MM-DD); null é hoje, e vira sozinho à meia-noite. */
+  const [diaFiltrado, setDiaFiltrado] = useState<string | null>(null);
+  const [situacao, setSituacao] = useState<Situacao>('andamento');
   const [modo, setModo] = useState<FiltroModo>('todos');
   const [busca, setBusca] = useState('');
+  const [buscando, setBuscando] = useState(false);
+  const [atualizando, setAtualizando] = useState(false);
   const [podeExcluir, setPodeExcluir] = useState(false);
   const [loja, setLoja] = useState<string | null>(null);
   const [atende, setAtende] = useState({ mesa: true, balcao: false });
   const [agora, setAgora] = useState(() => Date.now());
 
+  const hoje = diaDe(agora);
+  const pedidoDia = diaFiltrado ?? 'hoje';
+  const diaAtual = useRef(pedidoDia);
+  diaAtual.current = pedidoDia;
+
   const carregar = useCallback(async () => {
     if (!token) return;
+    // Se a pessoa trocar o dia no meio do caminho, a resposta do dia anterior é descartada.
+    const valeAinda = () => diaAtual.current === pedidoDia;
     try {
-      // Os em andamento (todos, mesmo os antigos) e os últimos pedidos, para mostrar os entregues e cancelados de hoje.
-      const [ativos, recentes] = await Promise.all([
-        api<Pedido[]>('/restaurantes/meu/pedidos', { token }),
-        api<Pedido[]>('/restaurantes/meu/pedidos?todos=sim', { token }),
-      ]);
-      const porId = new Map<string, Pedido>();
-      for (const p of recentes) if (etapaFinal(etapaDoPedido(p)) && deHoje(p.criadoEm)) porId.set(p.id, p);
-      for (const p of ativos) porId.set(p.id, p);
-      setLista([...porId.values()]);
+      const doDia = await api<Pedido[]>(`/restaurantes/meu/pedidos?dia=${pedidoDia}`, { token });
+      if (!valeAinda()) return;
+      setLista(doDia);
       setErro(null);
     } catch (e) {
-      setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
+      if (valeAinda()) setErro(e instanceof ErroApi ? e.message : 'Algo deu errado.');
     }
-  }, [token]);
+  }, [token, pedidoDia]);
 
   useEffect(() => {
     carregar();
+  }, [carregar]);
+  useEffect(() => {
     if (token)
       api<Entregador[]>('/restaurantes/meu/entregadores', { token })
         .then(setEntregadores)
@@ -119,7 +127,7 @@ export default function PainelPedidos() {
       api<Funcionario[]>('/restaurantes/meu/funcionarios', { token })
         .then((equipe) => setGarcons(equipe.filter((f) => f.cargo === 'garcom' && f.habilitado !== false && !f.bloqueadoAte)))
         .catch(() => {});
-  }, [carregar, token]);
+  }, [token]);
   // Tempo real: o servidor avisa na hora de cada pedido novo ou mudança.
   // A conferência periódica fica só de reserva: a cada 10 segundos sem conexão ao vivo, a cada minuto com ela.
   const aoVivo = usePedidosAoVivo(token, carregar);
@@ -127,70 +135,102 @@ export default function PainelPedidos() {
   // O "há quanto tempo" de cada pedido anda sozinho, sem esperar a próxima recarga.
   useIntervalo(() => setAgora(Date.now()), 30000);
 
-  const base = useMemo(() => filtrarModoEBusca(lista ?? [], { modo, busca }), [lista, modo, busca]);
-  const contagem = useMemo(() => contarPorEtapa(base), [base]);
-  const visiveis = useMemo(() => ordenarPedidos(base.filter((p) => confereEtapa(p, etapa))), [base, etapa]);
-  const filtrando = etapa !== 'andamento' || modo !== 'todos' || busca.trim() !== '';
+  function escolherDia(dia: string) {
+    const novo = dia === hoje ? null : dia;
+    if (novo === diaFiltrado) return;
+    setLista(null);
+    setErro(null);
+    setDiaFiltrado(novo);
+    // Num dia que já passou quase tudo terminou: abre em Todos. Hoje abre no que falta fazer.
+    setSituacao(novo ? 'todos' : 'andamento');
+  }
 
-  // Os filtros Mesa e Balcão só aparecem se a loja atende assim ou se ainda há pedido desses de hoje na lista.
+  async function atualizar() {
+    setAtualizando(true);
+    await carregar();
+    setAtualizando(false);
+  }
+
+  const base = useMemo(() => filtrarModoEBusca(lista ?? [], { modo, busca }), [lista, modo, busca]);
+  const contagem = useMemo(() => contarPorSituacao(base), [base]);
+  const visiveis = useMemo(() => ordenarPedidos(base.filter((p) => confereSituacao(p, situacao))), [base, situacao]);
+  const filtrando = modo !== 'todos' || busca.trim() !== '';
+  /** Em hoje, os de dias anteriores que ainda não terminaram. */
+  const atrasado = (p: Pedido) => !diaFiltrado && !statusFinal(p.status) && diaDe(p.criadoEm) < hoje;
+  const atrasados = (lista ?? []).filter(atrasado).length;
+
+  // Os filtros Mesa e Balcão só aparecem se a loja atende assim ou se ainda há pedido desses na lista.
   const modos = MODOS.filter(
     ({ valor }) => (valor !== 'mesa' && valor !== 'balcao') || atende[valor] || lista?.some((p) => p.modo === valor),
   );
 
-  const opcoesEtapa: { valor: FiltroEtapa; rotulo: string }[] = [
-    { valor: 'andamento', rotulo: `Em andamento e entregues hoje (${contagem.andamento})` },
-    ...ETAPAS.map((e) => ({
-      valor: e.etapa as FiltroEtapa,
-      rotulo: `${e.rotulo}${etapaFinal(e.etapa) ? ' hoje' : ''} (${contagem[e.etapa]})`,
-    })),
-    { valor: 'tudo', rotulo: `Tudo de hoje (${contagem.tudo})` },
-  ];
-
   return (
     <Tela>
       <View style={estilos.topo}>
-        <ThemedText type="subtitle" style={{ flex: 1 }}>
-          Acompanhar pedidos
+        <ThemedText type="smallBold" style={{ fontSize: 22, lineHeight: 28 }}>
+          Pedidos
         </ThemedText>
-        <ThemedText type="small" style={{ color: aoVivo ? tema.success : tema.textSecondary }}>
-          {aoVivo ? '● Ao vivo' : '○ Reconectando…'}
-        </ThemedText>
+        <View style={{ flex: 1, alignItems: 'flex-start' }}>
+          <SeloAoVivo aoVivo={aoVivo} />
+        </View>
+        <BotaoIcone
+          icone={buscando ? 'close' : 'search'}
+          rotulo={buscando ? 'Fechar a busca' : 'Buscar pedido'}
+          ativo={buscando}
+          onPress={() => {
+            setBusca('');
+            setBuscando(!buscando);
+          }}
+        />
+        <BotaoIcone icone="refresh" rotulo="Atualizar" carregando={atualizando} onPress={atualizar} />
       </View>
+      {buscando ? (
+        <Campo
+          rotulo="Buscar neste dia"
+          placeholder="Número, nome ou celular do cliente"
+          value={busca}
+          onChangeText={setBusca}
+          autoCorrect={false}
+          autoFocus
+        />
+      ) : null}
+      <FiltroDia dia={diaFiltrado ?? hoje} hoje={hoje} aoEscolher={escolherDia} />
+      {diaFiltrado ? (
+        <Botao titulo="Voltar para hoje" variante="secundario" onPress={() => escolherDia(hoje)} />
+      ) : null}
+      <FaixaFiltro
+        rotulo="Situação"
+        opcoes={SITUACOES.map((s) => ({ valor: s.valor, rotulo: lista ? `${s.rotulo} ${contagem[s.valor]}` : s.rotulo }))}
+        valor={situacao}
+        aoEscolher={setSituacao}
+      />
+      <FaixaFiltro rotulo="Tipo de pedido" opcoes={modos} valor={modo} aoEscolher={setModo} />
       <AtivarAvisos texto="Ative os avisos para ouvir um alerta e ver uma notificação a cada pedido novo, mesmo em outra aba." />
       <Erro mensagem={erro} />
       {!lista && !erro ? <ActivityIndicator /> : null}
 
-      {lista ? (
-        <View style={{ gap: Spacing.two }}>
-          <Pilulas opcoes={opcoesEtapa} valor={etapa} aoEscolher={setEtapa} />
-          <Pilulas opcoes={modos} valor={modo} aoEscolher={setModo} />
-          <Campo
-            rotulo="Buscar"
-            placeholder="Número do pedido, nome ou celular do cliente"
-            value={busca}
-            onChangeText={setBusca}
-            autoCorrect={false}
-          />
-          {filtrando ? (
-            <Botao
-              titulo="Limpar filtros"
-              variante="secundario"
-              onPress={() => {
-                setEtapa('andamento');
-                setModo('todos');
-                setBusca('');
-              }}
-            />
-          ) : null}
-        </View>
+      {atrasados > 0 ? (
+        <ThemedText type="smallBold" style={{ color: tema.danger }}>
+          {atrasados === 1
+            ? '⚠ 1 pedido de dia anterior ainda não terminou.'
+            : `⚠ ${atrasados} pedidos de dias anteriores ainda não terminaram.`}
+        </ThemedText>
       ) : null}
 
       {lista && visiveis.length === 0 ? (
-        <ThemedText themeColor="textSecondary">
-          {lista.length === 0
-            ? 'Nenhum pedido agora. Os novos aparecem aqui na hora.'
-            : 'Nenhum pedido com esses filtros.'}
-        </ThemedText>
+        <View style={[estilos.vazio, { borderColor: tema.border }]}>
+          <ThemedText themeColor="textSecondary" style={{ textAlign: 'center' }}>
+            {SITUACOES.find((s) => s.valor === situacao)!.vazio}
+            {filtrando ? ' com esses filtros.' : diaFiltrado ? ' neste dia.' : ' hoje.'}
+          </ThemedText>
+          {filtrando && base.length > 0 ? (
+            <Botao
+              titulo={`Ver em todas as situações (${base.length})`}
+              variante="secundario"
+              onPress={() => setSituacao('todos')}
+            />
+          ) : null}
+        </View>
       ) : null}
       {visiveis.map((p, i) => {
         const e = etapaDoPedido(p);
@@ -209,6 +249,8 @@ export default function PainelPedidos() {
               podeExcluir={podeExcluir}
               loja={loja}
               agora={agora}
+              atrasadoDe={atrasado(p) ? diaDe(p.criadoEm) : null}
+              hoje={hoje}
               token={token!}
               aoMudar={carregar}
             />
@@ -237,6 +279,8 @@ function CartaoPedido({
   podeExcluir,
   loja,
   agora,
+  atrasadoDe,
+  hoje,
   token,
   aoMudar,
 }: {
@@ -248,6 +292,9 @@ function CartaoPedido({
   /** Nome da loja, no topo da comanda impressa. */
   loja: string | null;
   agora: number;
+  /** Dia em que foi feito, quando é de um dia anterior e ainda não terminou. */
+  atrasadoDe: string | null;
+  hoje: string;
   token: string;
   aoMudar: () => void;
 }) {
@@ -344,7 +391,12 @@ function CartaoPedido({
   }
 
   return (
-    <Cartao>
+    <Cartao destaque={!!atrasadoDe}>
+      {atrasadoDe ? (
+        <ThemedText type="smallBold" style={{ color: tema.danger }}>
+          ⚠ Pedido de {atrasadoDe === somarDias(hoje, -1) ? 'ontem' : diaCurto(atrasadoDe)}, ainda não terminou
+        </ThemedText>
+      ) : null}
       <View style={estilos.topo}>
         <ThemedText type="smallBold" style={{ flex: 1 }}>
           {pedido.comanda ? `Comanda ${pedido.comanda.numero} · ` : ''}#{pedido.numero} ·{' '}
@@ -354,7 +406,7 @@ function CartaoPedido({
               ? 'Retirar na loja'
               : pedido.modo === 'balcao'
                 ? 'Balcão'
-                : 'Delivery'}
+                : 'Entrega'}
         </ThemedText>
         <ThemedText type="small" style={{ color: tema.primary }}>
           {ROTULO_STATUS[pedido.status]}
@@ -364,7 +416,7 @@ function CartaoPedido({
         </ThemedText>
       </View>
       <ThemedText type="small" themeColor="textSecondary">
-        {formatarData(pedido.criadoEm)} · {formatarPreco(pedido.totalCentavos)}
+        {quando(pedido.criadoEm)} · {formatarPreco(pedido.totalCentavos)}
       </ThemedText>
       {pedido.itens.map((i, n) => (
         <ThemedText key={n} type="small">
@@ -582,4 +634,5 @@ function CartaoPedido({
 
 const estilos = StyleSheet.create({
   topo: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
+  vazio: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 16, padding: Spacing.four, gap: Spacing.three },
 });
