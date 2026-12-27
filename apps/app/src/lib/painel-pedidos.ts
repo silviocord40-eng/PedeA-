@@ -54,11 +54,19 @@ export function ordenarPedidos(lista: Pedido[]): Pedido[] {
   });
 }
 
-export type FiltroEtapa = 'andamento' | 'tudo' | EtapaPainel;
+/** Situação do pedido, nos filtros do topo da tela. */
+export type Situacao = 'andamento' | 'concluidos' | 'cancelados' | 'todos';
+
+export const SITUACOES: { valor: Situacao; rotulo: string; vazio: string }[] = [
+  { valor: 'andamento', rotulo: 'Em andamento', vazio: 'Nenhum pedido em andamento' },
+  { valor: 'concluidos', rotulo: 'Concluídos', vazio: 'Nenhum pedido concluído' },
+  { valor: 'cancelados', rotulo: 'Cancelados', vazio: 'Nenhum pedido cancelado' },
+  { valor: 'todos', rotulo: 'Todos', vazio: 'Nenhum pedido' },
+];
+
 export type FiltroModo = 'todos' | Pedido['modo'];
 
-export interface Filtros {
-  etapa: FiltroEtapa;
+interface Filtros {
   modo: FiltroModo;
   busca: string;
 }
@@ -81,32 +89,25 @@ function confereBusca(p: Pedido, busca: string): boolean {
   return false;
 }
 
-/** Filtro por modo e busca: vale para todas as etapas, e é a base das contagens das pílulas. */
-export function filtrarModoEBusca(lista: Pedido[], filtros: Omit<Filtros, 'etapa'>): Pedido[] {
+/** Filtro por modo e busca: vale para todas as situações, e é a base das contagens das pílulas. */
+export function filtrarModoEBusca(lista: Pedido[], filtros: Filtros): Pedido[] {
   return lista.filter((p) => (filtros.modo === 'todos' || p.modo === filtros.modo) && confereBusca(p, filtros.busca));
 }
 
-export function confereEtapa(p: Pedido, etapa: FiltroEtapa): boolean {
+export function confereSituacao(p: Pedido, situacao: Situacao): boolean {
+  if (situacao === 'todos') return true;
   const e = etapaDoPedido(p);
-  if (etapa === 'tudo') return true;
-  // A visão de sempre mostra o que está andando e o que já foi entregue hoje, para o restaurante ver a entrega concluída.
-  if (etapa === 'andamento') return e !== 'cancelado';
-  return e === etapa;
+  if (situacao === 'concluidos') return e === 'entregue';
+  if (situacao === 'cancelados') return e === 'cancelado';
+  return !etapaFinal(e);
 }
 
-export function contarPorEtapa(lista: Pedido[]): Record<FiltroEtapa, number> {
-  const contagem = { andamento: 0, tudo: lista.length } as Record<FiltroEtapa, number>;
-  for (const { etapa } of ETAPAS) contagem[etapa] = 0;
-  for (const p of lista) {
-    const e = etapaDoPedido(p);
-    contagem[e] += 1;
-    if (e !== 'cancelado') contagem.andamento += 1;
-  }
-  return contagem;
-}
-
-/** Mesmo dia, no fuso do aparelho. */
-export function deHoje(iso: string, agora = new Date()): boolean {
-  const d = new Date(iso);
-  return d.getFullYear() === agora.getFullYear() && d.getMonth() === agora.getMonth() && d.getDate() === agora.getDate();
+export function contarPorSituacao(lista: Pedido[]): Record<Situacao, number> {
+  const contar = (s: Situacao) => lista.filter((p) => confereSituacao(p, s)).length;
+  return {
+    andamento: contar('andamento'),
+    concluidos: contar('concluidos'),
+    cancelados: contar('cancelados'),
+    todos: lista.length,
+  };
 }

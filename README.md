@@ -96,7 +96,7 @@ Em **Minha loja > Nota fiscal**, o dono escolhe **Sem fiscal** (o padrão: nada 
 | `POST /pedidos` | Cliente | Pedido de delivery: o preço é calculado no servidor e a cobrança Pix/cartão é criada |
 | `GET /pedidos`, `GET /pedidos/:id` | Cliente | Meus pedidos; o detalhe mostra o código de entrega e o histórico |
 | `POST /pedidos/:id/cancelar` | Cliente | Cancela enquanto não pagou |
-| `GET /restaurantes/meu/pedidos` | Dono | Painel: pedidos em andamento (`?todos=sim` para o histórico) |
+| `GET /restaurantes/meu/pedidos` | Dono | Painel: pedidos em andamento (`?todos=sim` para o histórico; `?dia=hoje` ou `?dia=AAAA-MM-DD` para todos os do dia, e hoje inclui os de dias anteriores que ainda não terminaram) |
 | `POST /restaurantes/meu/pedidos/:id/status` | Dono | Aceitar, recusar, em preparo, pronto, saiu para entrega (com `entregadorId`), entregue (com `codigoEntrega`), servido ou cancelar (com estorno automático). Recusar e cancelar exigem `motivo` |
 | `GET /restaurantes/meu/pedidos` (painel da cozinha) | Cozinha | Cada pedido traz `mesaNumero` e `statusDesde` (desde quando está no status atual). O painel da cozinha mostra só os pedidos a produzir (`aceito`) e em produção (`em_preparo`). Quem tem só o acesso "Painel da cozinha" muda o status apenas para `em_preparo` e `pronto` |
 | `DELETE /restaurantes/meu/pedidos/:id` | Dono ou acesso "Excluir pedidos" | Exclui de vez o pedido e a comanda dele, com `motivo` obrigatório (pedido pago pelo app precisa ser cancelado antes, para estornar) |

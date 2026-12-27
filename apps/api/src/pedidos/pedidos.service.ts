@@ -48,6 +48,7 @@ import {
   ne,
   notInArray,
   or,
+  type SQL,
   sql,
 } from 'drizzle-orm';
 import QRCode from 'qrcode';
@@ -1526,17 +1527,37 @@ export class PedidosService {
    * `ativos` mostra só o que ainda não terminou.
    */
   async listarDoRestaurante(restauranteId: string, ativos: boolean) {
-    const condicoes = [
-      eq(pedidos.restauranteId, restauranteId),
-      notInArray(pedidos.status, ['aguardando_pagamento']),
-    ];
-    if (ativos) condicoes.push(notInArray(pedidos.status, FINAIS));
-    const lista = await this.db
+    return this.listarParaOPainel(restauranteId, ativos ? notInArray(pedidos.status, FINAIS) : undefined, {
+      antigosPrimeiro: ativos,
+      limite: 100,
+    });
+  }
+
+  /**
+   * Acompanhar pedidos: todos os pedidos feitos num dia (AAAA-MM-DD, horário de Brasília). No dia de hoje entram
+   * também os de dias anteriores que ainda não terminaram, para quem trabalha depois da meia-noite não perder nenhum.
+   */
+  async listarDoDia(restauranteId: string, dia: string, agora = new Date()) {
+    const inicio = new Date(Date.parse(`${dia}T00:00:00Z`) + FUSO_BRASILIA_MS);
+    const fim = new Date(inicio.getTime() + 24 * 60 * 60 * 1000);
+    const doDia = and(gte(pedidos.criadoEm, inicio), lt(pedidos.criadoEm, fim));
+    const hoje = diaDeBrasilia(agora) === dia;
+    return this.listarParaOPainel(restauranteId, hoje ? or(doDia, notInArray(pedidos.status, FINAIS)) : doDia);
+  }
+
+  private async listarParaOPainel(
+    restauranteId: string,
+    filtro: SQL | undefined,
+    { antigosPrimeiro = false, limite }: { antigosPrimeiro?: boolean; limite?: number } = {},
+  ) {
+    const consulta = this.db
       .select()
       .from(pedidos)
-      .where(and(...condicoes))
-      .orderBy(ativos ? asc(pedidos.criadoEm) : desc(pedidos.criadoEm))
-      .limit(100);
+      .where(
+        and(eq(pedidos.restauranteId, restauranteId), notInArray(pedidos.status, ['aguardando_pagamento']), filtro),
+      )
+      .orderBy(antigosPrimeiro ? asc(pedidos.criadoEm) : desc(pedidos.criadoEm));
+    const lista = await (limite ? consulta.limit(limite) : consulta);
     const [comItens, doPedido, cozinha, motivos] = await Promise.all([
       this.comItens(lista),
       this.comandas.dosPedidos(lista.map((p) => p.id)),

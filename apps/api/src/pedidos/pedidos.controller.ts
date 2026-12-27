@@ -249,6 +249,11 @@ export class ClientePedidosController {
   }
 }
 
+function validarDia(dia: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dia) || Number.isNaN(Date.parse(`${dia}T00:00:00Z`)))
+    throw new BadRequestException('O dia deve estar no formato AAAA-MM-DD.');
+}
+
 /** Painel de pedidos e mesas do restaurante. */
 @Controller('restaurantes/meu')
 @UseGuards(AutenticadoGuard)
@@ -281,17 +286,28 @@ export class RestaurantePedidosController {
     );
   }
 
+  /**
+   * Sem filtro, os em andamento. ?dia=hoje ou ?dia=2026-12-26: todos os do dia, e hoje inclui os de dias anteriores
+   * que ainda não terminaram. "hoje" é decidido aqui, para não depender do relógio do aparelho.
+   */
   @Get('pedidos')
-  async listar(@UsuarioAtual() u: Usuario, @Query('todos') todos?: string) {
+  async listar(
+    @UsuarioAtual() u: Usuario,
+    @Query('todos') todos?: string,
+    @Query('dia') dia?: string,
+  ) {
+    if (dia && dia !== 'hoje') validarDia(dia);
     const restauranteId = await this.cardapio.restauranteDoDono(
       u.id,
       'pedidos',
       'cozinha',
     );
-    const lista = await this.pedidos.listarDoRestaurante(
-      restauranteId,
-      todos !== 'sim',
-    );
+    const lista = dia
+      ? await this.pedidos.listarDoDia(
+          restauranteId,
+          dia === 'hoje' ? diaDeBrasilia(new Date()) : dia,
+        )
+      : await this.pedidos.listarDoRestaurante(restauranteId, todos !== 'sim');
     // Quem tem só o painel da cozinha vê apenas o que a cozinha tem para fazer: a produzir e em produção.
     const acesso = await this.cardapio.acesso(u.id);
     if (acesso && !acesso.dono && !acesso.areas.includes('pedidos'))
@@ -307,13 +323,7 @@ export class RestaurantePedidosController {
    */
   @Get('entregas')
   async entregas(@UsuarioAtual() u: Usuario, @Query('dia') dia?: string) {
-    if (
-      dia !== undefined &&
-      dia !== '' &&
-      (!/^\d{4}-\d{2}-\d{2}$/.test(dia) ||
-        Number.isNaN(Date.parse(`${dia}T00:00:00Z`)))
-    )
-      throw new BadRequestException('O dia deve estar no formato AAAA-MM-DD.');
+    if (dia) validarDia(dia);
     return this.pedidos.entregasDoRestaurante(
       await this.cardapio.restauranteDoDono(u.id),
       dia || diaDeBrasilia(new Date()),
